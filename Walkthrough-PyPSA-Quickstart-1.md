@@ -1,6 +1,6 @@
 # Quickstart 1: a two-zone market with a congested line
 
-Built with dmg/20261108 (455f4f3f6): #1586, #1587, #1617, #1642–#1649
+Built with [76e2c6f2c](https://github.com/transition-zero/tz-ps-composer/commit/76e2c6f2ca1d8e952d982404d0a4331d741bbb6a) on 9 Nov 2026.
 
 [All walkthroughs](Walkthroughs)
 
@@ -16,110 +16,97 @@ Each zone has a 2,000 MW generator with a quadratic cost:
 The question: the least-cost dispatch, the price in each zone, the flow on the line, and
 the congestion rent.
 
-The Python version is `docs/examples/pypsa/example-1/build_the_two_zone_market.ipynb`.
-
 ## Steps
 
 ### 1. Create the project
 
 **Projects → New project.** Name: `Quickstart 1`. Press Enter.
 
-![New project](images/walkthroughs/quickstart-1/01-new-project.png)
+![Projects page](images/walkthroughs/pypsa-quickstart-1/01-projects.png)
+
+![New project](images/walkthroughs/pypsa-quickstart-1/02-new-project.png)
 
 ### 2. Create the network with one timestep
 
-**New network.** Name: `Two-zone market`. Framework: `PyPSA`.
-Under **Time axis**, choose **Define**:
+**New network.** Name: `Two-zone market`, Framework: PyPSA. Under **Time axis**, choose **Define** and make it one hourly step from 1 Jan 2026 00:00, then click **Create network**.
 
-| Field | Value |
-|---|---|
-| Starts | 01/01/2026 00:00 |
-| for | 1 hour |
-| Step | Hourly |
-
-The form shows "1 step · 2026-01-01 00:00". Click **Create network**.
-
-PyPSA's example uses its default snapshot `now`. The name does not change the answer.
-
-![New network with one timestep](images/walkthroughs/quickstart-1/02-new-network.png)
+![New network with one hourly timestep](images/walkthroughs/pypsa-quickstart-1/03-new-network.png)
 
 ### 3. Add the buses
 
-On the network page, click **Add component → Bus**.
+On the network page, click **Add component → Bus**. Name: `zone_1`. Click **Add to draft**. Do the same for `zone_2`.
 
-![Add component menu](images/walkthroughs/quickstart-1/03-add-component-menu.png)
+![Add component menu](images/walkthroughs/pypsa-quickstart-1/04-add-component-menu.png)
 
-Name: `zone_1`. Click **Add to draft**. Do the same for `zone_2`.
+![Add bus](images/walkthroughs/pypsa-quickstart-1/05-add-bus.png)
 
 ### 4. Add the loads
 
-**Add component → Load**:
+**Add component → Load**: `load_1` on bus `zone_1` with P Set 500 MW, and `load_2` on `zone_2` with P Set 1500 MW.
 
 | Name | Bus | P Set (MW) |
 |---|---|---|
 | load_1 | zone_1 | 500 |
 | load_2 | zone_2 | 1500 |
 
-![Add load](images/walkthroughs/quickstart-1/04-add-load.png)
+![Add load](images/walkthroughs/pypsa-quickstart-1/06-add-load.png)
 
 ### 5. Add the generators
 
-**Add component → Generator**. Marginal Cost Quadratic is not in the common fields: click
-**Show all 45 fields** and scroll to it.
+**Add component → Generator**: `gen_1` on `zone_1` and `gen_2` on `zone_2`, each with P Nom 2000 MW. Marginal Cost is 10 and 13; Marginal Cost Quadratic, under **Show all fields**, is 0.005 and 0.01.
 
 | Name | Bus | P Nom (MW) | Marginal Cost | Marginal Cost Quadratic |
 |---|---|---|---|---|
 | gen_1 | zone_1 | 2000 | 10 | 0.005 |
 | gen_2 | zone_2 | 2000 | 13 | 0.01 |
 
-![Add generator](images/walkthroughs/quickstart-1/05-add-generator.png)
+![Show all fields in the Add generator sheet](images/walkthroughs/pypsa-quickstart-1/07-show-all-fields.png)
+
+![Marginal Cost Quadratic filled in](images/walkthroughs/pypsa-quickstart-1/08-add-generator.png)
 
 ### 6. Add the line
 
-**Add component → Line**:
+**Add component → Line**: `line_1` from `zone_1` to `zone_2`, with X 0.01 Ohm and S Nom 400 MVA.
 
 | Name | Bus0 | Bus1 | X (Ohm) | S Nom (MVA) |
 |---|---|---|---|---|
 | line_1 | zone_1 | zone_2 | 0.01 | 400 |
 
-![Add line](images/walkthroughs/quickstart-1/06-add-line.png)
+![Add line](images/walkthroughs/pypsa-quickstart-1/09-add-line.png)
 
 ### 7. Save the draft
 
-The draft bar shows "7 unsaved changes". Click **Save version…**, give it the title
-`Quickstart 1: two-zone market`, and click **Save version**.
+The draft bar shows 7 unsaved changes. Click **Save version…**, give it the title `Quickstart 1: two-zone market`, and click **Save version**.
 
-![Draft with seven changes](images/walkthroughs/quickstart-1/07-draft.png)
+![Draft with seven changes](images/walkthroughs/pypsa-quickstart-1/10-draft.png)
 
 ### 8. Run
 
-Click **Run…** in the header. Keep the defaults (Solver `highs`, Method `Default`) and click
-**Run**. Then click the **Running** link to open the run page.
+Click **Run…** in the header, keep the defaults, and click **Run**. Then click the **Running** link to follow the run until it succeeds.
 
-![Run dialog](images/walkthroughs/quickstart-1/08-run.png)
+![Run button](images/walkthroughs/pypsa-quickstart-1/11-run-button.png)
 
-The run succeeds with objective 39,450.
+![Run dialog](images/walkthroughs/pypsa-quickstart-1/12-run-dialog.png)
 
-![Run succeeded](images/walkthroughs/quickstart-1/09-run-succeeded.png)
+![Run succeeded](images/walkthroughs/pypsa-quickstart-1/13-run-succeeded.png)
 
 ### 9. Read the prices, dispatch and flow
 
-Open **Bus** in the sidebar. The Results switch is on, and Marginal Price is shown.
+From the run page, open **Components**. On each of Bus, Generator and Line, click **Columns → Outputs only** to see Marginal Price, P, and P0 and P1.
 
-![Bus prices](images/walkthroughs/quickstart-1/10-bus-prices.png)
+![Columns, Outputs only](images/walkthroughs/pypsa-quickstart-1/14-outputs-only.png)
 
-Open **Generator**. P is an output column at the right end of the grid. Scroll the grid
-sideways to see it.
+![Bus marginal prices](images/walkthroughs/pypsa-quickstart-1/15-bus-prices.png)
 
-![Generator dispatch](images/walkthroughs/quickstart-1/11-generator-dispatch.png)
+![Generator dispatch](images/walkthroughs/pypsa-quickstart-1/16-generator-dispatch.png)
 
-Open **Line**. Tick P0 and P1 in **Columns** if they are not shown, then scroll right.
+![Line P0](images/walkthroughs/pypsa-quickstart-1/17-line-p0.png)
 
-![Line flow](images/walkthroughs/quickstart-1/12-line-flow.png)
+![Line P1](images/walkthroughs/pypsa-quickstart-1/18-line-p1.png)
 
 ### 10. Work out the congestion rent
 
-Open **Statistics** from the network page. Click **Add custom statistic**:
+On the network page, click **Open statistics**, then **Add custom statistic**. Name: `congestion_rent`, Unit: `currency`, Expression: the price difference between the zones times the line's flow. The panel previews the value for the run. Click **Save**.
 
 | Field | Value |
 |---|---|
@@ -127,9 +114,13 @@ Open **Statistics** from the network page. Click **Add custom statistic**:
 | Unit | currency |
 | Expression | `(Bus["zone_2"].marginal_price - Bus["zone_1"].marginal_price) * Line["line_1"].p0` |
 
-The panel previews the value for the run before you save. Click **Save**.
+![Statistics page](images/walkthroughs/pypsa-quickstart-1/19-statistics.png)
 
-![Congestion rent](images/walkthroughs/quickstart-1/13-congestion-rent.png)
+![Custom statistic preview](images/walkthroughs/pypsa-quickstart-1/20-preview.png)
+
+![Add custom statistic](images/walkthroughs/pypsa-quickstart-1/21-congestion-rent.png)
+
+![congestion_rent saved](images/walkthroughs/pypsa-quickstart-1/22-custom-statistics.png)
 
 ## Results compared with PyPSA
 
@@ -138,39 +129,26 @@ PyPSA 1.4.0 with HiGHS 1.15.1, built the same way.
 | Quantity | UI | PyPSA | Match |
 |---|---|---|---|
 | Objective | 39,450 | 39,450.0 | Yes |
-| gen_1 P | 900 MW | 900.0 MW | Yes |
-| gen_2 P | 1,100 MW | 1,100.0 MW | Yes |
+| gen_1 P (MW) | 900 | 900.0 | Yes |
+| gen_2 P (MW) | 1,100 | 1,100.0 | Yes |
 | zone_1 Marginal Price | 19.00009 | 19.00009 | Yes |
 | zone_2 Marginal Price | 35.00011 | 35.00011 | Yes |
-| line_1 P0 / P1 | 400 / -400 MW | 400.0 / -400.0 MW | Yes |
-| Congestion rent | 6.400008 k currency | 6,400.008 | Yes |
+| line_1 P0 (MW) | 400 | 400.0 | Yes |
+| line_1 P1 (MW) | -400 | -400.0 | Yes |
+| Congestion rent (currency) | 6,400.008 | 6,400.008 | Yes |
 
 The UI reproduces every number.
 
+## Bugs
+
+- [#1711](https://github.com/transition-zero/tz-ps-composer/issues/1711) A long unit is cut off in the Add sheet: Marginal Cost Quadratic reads currency/MW… (open)
+- [#1712](https://github.com/transition-zero/tz-ps-composer/issues/1712) History shows a raw request id (request urn:uuid:…) under a version with no description (open)
+
 ## Missing features
 
-- No built-in congestion rent or line loading statistic. A custom statistic does it, but
-  the user must know the expression grammar.
+- [#1714](https://github.com/transition-zero/tz-ps-composer/issues/1714) No built-in congestion rent or line loading statistic (open)
 
 ## Hard to do
 
-- **Marginal Cost Quadratic is hidden.** It sits under "Show all 45 fields", near the
-  bottom, and its unit reads `currency/MWh`. The quadratic coefficient is in
-  currency/MWh².
-- **Output columns are off screen.** P, P0 and P1 come after every input column. At
-  1440 px wide you scroll sideways to read the dispatch and the flow.
-- **Each new component type means going back.** After **Add to draft** the page moves to
-  that type's grid. **Add component** is only on the network page, so the next type needs
-  the breadcrumb first.
-- **The network page ignores the draft.** With 7 unsaved changes, Components still says
-  "No components yet." and the sidebar counts read 0.
-- **The run log shows PyPSA advice a UI user cannot follow.** "The following buses have
-  carriers which are not defined. Run n.sanitize() to add them." and "The following lines
-  have zero r, which could break the linear load flow". There is no sanitize in the UI.
-- **A custom statistic's unit is rescaled.** The unit `currency` became `k currency` and
-  the rent shows as 6.400008, not 6,400.
-- **Built-in statistics use attribute names as headings** (`optimal_capacity`, `supply`),
-  where the grids use Title Case. Capacities show in GW here (2 GW), and the 900 MW of
-  supply shows as 0.9 GWh.
-- **The run dialog speaks of linopy.** "The solver linopy hands the model to." A UI user
-  does not need to know about linopy.
+- [#1710](https://github.com/transition-zero/tz-ps-composer/issues/1710) Marginal Cost Quadratic is only under Show all fields in the Add generator sheet (open)
+- [#1713](https://github.com/transition-zero/tz-ps-composer/issues/1713) Dispatch and flow (P, P0, P1) are off screen even with Columns → Outputs only (open)
