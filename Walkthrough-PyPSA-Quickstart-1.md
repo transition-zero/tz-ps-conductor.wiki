@@ -1,8 +1,8 @@
 # Quickstart 1: a two-zone market with a congested line
 
-Built with [76e2c6f2c](https://github.com/transition-zero/tz-ps-composer/commit/76e2c6f2ca1d8e952d982404d0a4331d741bbb6a) on 9 Nov 2026.
+Built with [b59f6b545](https://github.com/transition-zero/tz-ps-composer/commit/b59f6b5458c141b2d87647133a500a7ece412d39) on 10 Nov 2026.
 
-https://github.com/user-attachments/assets/b8c14689-db51-4659-9077-2c480a47b033
+https://github.com/user-attachments/assets/e94ce249-4175-4a52-9fee-2e68fdf171da
 
 [All walkthroughs](Walkthroughs)
 
@@ -55,16 +55,14 @@ On the network page, click **Add component → Bus**. Name: `zone_1`. Click **Ad
 
 ### 5. Add the generators
 
-**Add component → Generator**: `gen_1` on `zone_1` and `gen_2` on `zone_2`, each with P Nom 2000 MW. Marginal Cost is 10 and 13; Marginal Cost Quadratic, under **Show all fields**, is 0.005 and 0.01.
+**Add component → Generator**: `gen_1` on `zone_1` and `gen_2` on `zone_2`, each with P Nom 2000 MW. Marginal Cost is 10 and 13, and Marginal Cost Quadratic is 0.005 and 0.01.
 
 | Name | Bus | P Nom (MW) | Marginal Cost | Marginal Cost Quadratic |
 |---|---|---|---|---|
 | gen_1 | zone_1 | 2000 | 10 | 0.005 |
 | gen_2 | zone_2 | 2000 | 13 | 0.01 |
 
-![Show all fields in the Add generator sheet](images/walkthroughs/pypsa-quickstart-1/07-show-all-fields.png)
-
-![Marginal Cost Quadratic filled in](images/walkthroughs/pypsa-quickstart-1/08-add-generator.png)
+![Marginal Cost Quadratic filled in](images/walkthroughs/pypsa-quickstart-1/07-add-generator.png)
 
 ### 6. Add the line
 
@@ -74,37 +72,37 @@ On the network page, click **Add component → Bus**. Name: `zone_1`. Click **Ad
 |---|---|---|---|---|
 | line_1 | zone_1 | zone_2 | 0.01 | 400 |
 
-![Add line](images/walkthroughs/pypsa-quickstart-1/09-add-line.png)
+![Add line](images/walkthroughs/pypsa-quickstart-1/08-add-line.png)
 
 ### 7. Save the draft
 
 The draft bar shows 7 unsaved changes. Click **Save version…**, give it the title `Quickstart 1: two-zone market`, and click **Save version**.
 
-![Draft with seven changes](images/walkthroughs/pypsa-quickstart-1/10-draft.png)
+![Draft with seven changes](images/walkthroughs/pypsa-quickstart-1/09-draft.png)
 
 ### 8. Run
 
-Click **Run…** in the header, keep the defaults, and click **Run**. Then click the **Running** link to follow the run until it succeeds.
+Click **Run…** in the header, keep the defaults (Method: Optimize, Solver: highs), and click **Run**. Then click the **Running** link to follow the run until it succeeds.
 
-![Run button](images/walkthroughs/pypsa-quickstart-1/11-run-button.png)
+![Run button](images/walkthroughs/pypsa-quickstart-1/10-run-button.png)
 
-![Run dialog](images/walkthroughs/pypsa-quickstart-1/12-run-dialog.png)
+![Run dialog](images/walkthroughs/pypsa-quickstart-1/11-run-dialog.png)
 
-![Run succeeded](images/walkthroughs/pypsa-quickstart-1/13-run-succeeded.png)
+![Run succeeded](images/walkthroughs/pypsa-quickstart-1/12-run-succeeded.png)
 
 ### 9. Read the prices, dispatch and flow
 
 From the run page, open **Components**. On each of Bus, Generator and Line, click **Columns → Outputs only** to see Marginal Price, P, and P0 and P1.
 
-![Columns, Outputs only](images/walkthroughs/pypsa-quickstart-1/14-outputs-only.png)
+![Columns, Outputs only](images/walkthroughs/pypsa-quickstart-1/13-outputs-only.png)
 
-![Bus marginal prices](images/walkthroughs/pypsa-quickstart-1/15-bus-prices.png)
+![Bus marginal prices](images/walkthroughs/pypsa-quickstart-1/14-bus-prices.png)
 
-![Generator dispatch](images/walkthroughs/pypsa-quickstart-1/16-generator-dispatch.png)
+![Generator dispatch](images/walkthroughs/pypsa-quickstart-1/15-generator-dispatch.png)
 
-![Line P0](images/walkthroughs/pypsa-quickstart-1/17-line-p0.png)
+![Line P0](images/walkthroughs/pypsa-quickstart-1/16-line-p0.png)
 
-![Line P1](images/walkthroughs/pypsa-quickstart-1/18-line-p1.png)
+![Line P1](images/walkthroughs/pypsa-quickstart-1/17-line-p1.png)
 
 ### 10. Work out the congestion rent
 
@@ -116,13 +114,13 @@ On the network page, click **Open statistics**, then **Add custom statistic**. N
 | Unit | currency |
 | Expression | `(Bus["zone_2"].marginal_price - Bus["zone_1"].marginal_price) * Line["line_1"].p0` |
 
-![Statistics page](images/walkthroughs/pypsa-quickstart-1/19-statistics.png)
+![Statistics page](images/walkthroughs/pypsa-quickstart-1/18-statistics.png)
 
-![Custom statistic preview](images/walkthroughs/pypsa-quickstart-1/20-preview.png)
+![Custom statistic preview](images/walkthroughs/pypsa-quickstart-1/19-preview.png)
 
-![Add custom statistic](images/walkthroughs/pypsa-quickstart-1/21-congestion-rent.png)
+![Add custom statistic](images/walkthroughs/pypsa-quickstart-1/20-congestion-rent.png)
 
-![congestion_rent saved](images/walkthroughs/pypsa-quickstart-1/22-custom-statistics.png)
+![congestion_rent saved](images/walkthroughs/pypsa-quickstart-1/21-custom-statistics.png)
 
 ## Results compared with PyPSA
 
@@ -145,6 +143,7 @@ The UI reproduces every number.
 
 - [#1711](https://github.com/transition-zero/tz-ps-composer/issues/1711) A long unit is cut off in the Add sheet: Marginal Cost Quadratic reads currency/MW… (open)
 - [#1712](https://github.com/transition-zero/tz-ps-composer/issues/1712) History shows a raw request id (request urn:uuid:…) under a version with no description (open)
+- [#1778](https://github.com/transition-zero/tz-ps-composer/issues/1778) A run's page is titled with its raw 32-character id (open)
 
 ## Missing features
 
@@ -152,5 +151,5 @@ The UI reproduces every number.
 
 ## Hard to do
 
-- [#1710](https://github.com/transition-zero/tz-ps-composer/issues/1710) Marginal Cost Quadratic is only under Show all fields in the Add generator sheet (open)
+- [#1710](https://github.com/transition-zero/tz-ps-composer/issues/1710) Marginal Cost Quadratic is only under Show all fields in the Add generator sheet (closed)
 - [#1713](https://github.com/transition-zero/tz-ps-composer/issues/1713) Dispatch and flow (P, P0, P1) are off screen even with Columns → Outputs only (open)

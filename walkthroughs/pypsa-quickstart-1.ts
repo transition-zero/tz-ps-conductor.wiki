@@ -130,7 +130,7 @@ export default async function (w: Walk) {
 	// 5. Add the generators
 	w.step(
 		"Add the generators",
-		"**Add component → Generator**: `gen_1` on `zone_1` and `gen_2` on `zone_2`, each with P Nom 2000 MW. Marginal Cost is 10 and 13; Marginal Cost Quadratic, under **Show all fields**, is 0.005 and 0.01.",
+		"**Add component → Generator**: `gen_1` on `zone_1` and `gen_2` on `zone_2`, each with P Nom 2000 MW. Marginal Cost is 10 and 13, and Marginal Cost Quadratic is 0.005 and 0.01.",
 	);
 	for (const [name, bus, linear, quadratic] of [
 		["gen_1", "zone_1", "10", "0.005"],
@@ -156,9 +156,6 @@ export default async function (w: Walk) {
 		}
 		const showAll = sheet.getByRole("button", { name: /^Show all \d+ fields$/ });
 		if ((await quadraticBox.count()) === 0 && (await showAll.count()) > 0) {
-			if (name === "gen_1") {
-				await w.shot("07-show-all-fields", showAll);
-			}
 			await showAll.click();
 		}
 		await quadraticBox.fill(quadratic);
@@ -175,7 +172,7 @@ export default async function (w: Walk) {
 			.last();
 		if (name === "gen_1") {
 			await quadraticBox.scrollIntoViewIfNeeded();
-			await w.shot("08-add-generator", quadraticBox);
+			await w.shot("07-add-generator", quadraticBox);
 			await w.finding(
 				"quadratic-unit",
 				"Marginal Cost Quadratic's unit reads currency/MWh",
@@ -206,7 +203,7 @@ export default async function (w: Walk) {
 	await pick(sheet, "Bus1", "zone_2");
 	await sheet.getByRole("textbox", { name: "X", exact: true }).fill("0.01");
 	await sheet.getByRole("textbox", { name: "S Nom", exact: true }).fill("400");
-	await w.shot("09-add-line", sheet.getByRole("button", { name: "Add to draft" }));
+	await w.shot("08-add-line", sheet.getByRole("button", { name: "Add to draft" }));
 	await addToDraft(sheet);
 
 	// 7. Save the draft
@@ -228,7 +225,7 @@ export default async function (w: Walk) {
 		async () => /urn:uuid:/.test(await main.getByRole("region", { name: "History" }).innerText()),
 	);
 	const saveButton = draft.getByRole("button", { name: "Save version…" });
-	await w.shot("10-draft", saveButton);
+	await w.shot("09-draft", saveButton);
 	await saveButton.click();
 	const saveDialog = page.getByRole("dialog", { name: "Save a new version" });
 	await saveDialog
@@ -241,22 +238,24 @@ export default async function (w: Walk) {
 	// 8. Run
 	w.step(
 		"Run",
-		"Click **Run…** in the header, keep the defaults, and click **Run**. Then click the **Running** link to follow the run until it succeeds.",
+		"Click **Run…** in the header, keep the defaults (Method: Optimize, Solver: highs), and click **Run**. Then click the **Running** link to follow the run until it succeeds.",
 		{ clip: true },
 	);
 	await toNetworkPage();
 	const runButton = banner.getByRole("button", { name: "Run…" });
-	await w.shot("11-run-button", runButton);
+	await w.shot("10-run-button", runButton);
 	await runButton.click();
 	const runDialog = page.getByRole("alertdialog", { name: `Run ${NETWORK}?` });
 	const go = runDialog.getByRole("button", { name: "Run", exact: true });
 	await expect(go).toBeEnabled();
+	const method = runDialog.getByRole("combobox", { name: "Method" });
+	await expect(method).toHaveText(/Optimi[sz]e/);
 	await w.finding(
 		"run-dialog-linopy",
 		"The run dialog names linopy",
 		async () => (await runDialog.innerText()).includes("linopy"),
 	);
-	await w.shot("12-run-dialog", go);
+	await w.shot("11-run-dialog", go);
 	await go.click();
 	await page.getByRole("link", { name: /^(Queued|Running)/ }).click();
 	await expect(banner.getByText(/^(Succeeded|Failed)/).first()).toBeVisible({
@@ -265,10 +264,18 @@ export default async function (w: Walk) {
 	await expect(banner.getByText(/^Succeeded/).first()).toBeVisible();
 	const objective = main.getByRole("region", { name: "Objective" });
 	await expect(objective).toContainText(/\d/);
-	await w.shot("13-run-succeeded", objective);
+	await w.shot("12-run-succeeded", objective);
 	// The card shows the value rounded, then in full; the last number is the full one.
 	const objectiveText = (await objective.innerText()).match(/-?[\d,]+(\.\d+)?/g)?.at(-1);
 	w.result("Objective", objectiveText ?? "", 39450);
+	await w.finding(
+		"#1778",
+		"A run's page is titled with its raw 32-character id",
+		async () =>
+			/\b[0-9a-f]{32}\b/.test(
+				await page.getByRole("navigation", { name: "breadcrumb" }).innerText(),
+			),
+	);
 	await w.finding(
 		"run-log-advice",
 		"The run log tells a UI user to run n.sanitize() or warns of lines with zero r",
@@ -335,10 +342,10 @@ export default async function (w: Walk) {
 			return missing;
 		},
 	);
-	await outputsOnly("14-outputs-only");
+	await outputsOnly("13-outputs-only");
 	w.result("zone_1 Marginal Price", await read("zone_1", "marginal_price"), 19.00009, 1e-4);
 	w.result("zone_2 Marginal Price", await read("zone_2", "marginal_price"), 35.00011, 1e-4);
-	await w.shot("15-bus-prices", main.locator('[row-id="zone_1"] [col-id="marginal_price"]'));
+	await w.shot("14-bus-prices", main.locator('[row-id="zone_1"] [col-id="marginal_price"]'));
 	const sidebarType = async (type: string) => {
 		await page
 			.getByRole("navigation", { name: "Projects" })
@@ -356,13 +363,13 @@ export default async function (w: Walk) {
 	);
 	w.result("gen_1 P", await read("gen_1", "p"), 900, 1e-4);
 	w.result("gen_2 P", await read("gen_2", "p"), 1100, 1e-4);
-	await w.shot("16-generator-dispatch", main.locator('[row-id="gen_1"] [col-id="p"]'));
+	await w.shot("15-generator-dispatch", main.locator('[row-id="gen_1"] [col-id="p"]'));
 	await sidebarType("Line");
 	await outputsOnly();
 	w.result("line_1 P0", await read("line_1", "p0"), 400, 1e-4);
-	await w.shot("17-line-p0", main.locator('[row-id="line_1"] [col-id="p0"]'));
+	await w.shot("16-line-p0", main.locator('[row-id="line_1"] [col-id="p0"]'));
 	w.result("line_1 P1", await read("line_1", "p1"), -400, 1e-4);
-	await w.shot("18-line-p1", main.locator('[row-id="line_1"] [col-id="p1"]'));
+	await w.shot("17-line-p1", main.locator('[row-id="line_1"] [col-id="p1"]'));
 
 	// 10. Work out the congestion rent
 	w.step(
@@ -385,7 +392,7 @@ export default async function (w: Walk) {
 		"No built-in congestion rent statistic",
 		async () => !/congestion/i.test(await builtIn.innerText()),
 	);
-	await w.shot("19-statistics", addStatistic);
+	await w.shot("18-statistics", addStatistic);
 	await addStatistic.click();
 	const panel = page.getByRole("dialog", { name: "Add custom statistic" });
 	await panel.getByRole("textbox", { name: "Name" }).fill("congestion_rent");
@@ -400,9 +407,9 @@ export default async function (w: Walk) {
 	const value = panel.getByRole("region", { name: "Value" });
 	const previewed = value.getByRole("gridcell").last();
 	await expect(previewed).toContainText(/\d/, { timeout: 30_000 });
-	await w.shot("20-preview", previewed);
+	await w.shot("19-preview", previewed);
 	const save = panel.getByRole("button", { name: "Save" });
-	await w.shot("21-congestion-rent", save);
+	await w.shot("20-congestion-rent", save);
 	await save.click();
 	await expect(panel).toBeHidden({ timeout: 30_000 });
 	const custom = main.getByRole("region", { name: "Custom statistics" });
@@ -415,5 +422,5 @@ export default async function (w: Walk) {
 		"A custom statistic in currency shows as k currency",
 		async () => /k currency/.test(await custom.innerText()),
 	);
-	await w.shot("22-custom-statistics", rentCell);
+	await w.shot("21-custom-statistics", rentCell);
 }
