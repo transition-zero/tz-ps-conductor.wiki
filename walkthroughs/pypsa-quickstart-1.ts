@@ -392,6 +392,16 @@ export default async function (w: Walk) {
 		"No built-in congestion rent statistic",
 		async () => !/congestion/i.test(await builtIn.innerText()),
 	);
+	await w.finding(
+		"#2104",
+		"Built-in statistics cut off their headers and put columns past the right edge at 1440 px",
+		async () =>
+			builtIn.evaluate((el) =>
+				[...el.querySelectorAll(".ag-body-horizontal-scroll-viewport, .ag-header-cell-text")].some(
+					(e) => e.scrollWidth > e.clientWidth,
+				),
+			),
+	);
 	await w.shot("18-statistics", addStatistic);
 	await addStatistic.click();
 	const panel = page.getByRole("dialog", { name: "Add custom statistic" });

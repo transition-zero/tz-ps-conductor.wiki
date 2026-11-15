@@ -5,7 +5,7 @@ runs it, and checks the answer against PyPSA.
 
 | Walkthrough | Models | Matches PyPSA | Built with |
 |---|---|---|---|
-| [Quickstart 1](Walkthrough-PyPSA-Quickstart-1) | Two-zone market with a congested line and quadratic costs | Yes: objective 39,450, prices 19.00009 / 35.00011, rent 6,400.008 | [b59f6b545](https://github.com/transition-zero/tz-ps-composer/commit/b59f6b5458c141b2d87647133a500a7ece412d39), 10 Nov 2026 |
+| [Quickstart 1](Walkthrough-PyPSA-Quickstart-1) | Two-zone market with a congested line and quadratic costs | Yes: objective 39,450, prices 19.00009 / 35.00011, rent 6,400.008 | [d1d8dfab9](https://github.com/transition-zero/tz-ps-composer/commit/d1d8dfab97a2b19ede286bf5b5d19b7e4e273155), 15 Nov 2026, on the `integration/fixes-2026-11-15` branch (`main` plus open fix PRs) |
 | [Quickstart 2](Walkthrough-PyPSA-Quickstart-2) | Three-zone market with linear and AC power flow | Yes: objective 2,835; AC power flow losses 3.860704 MW, V Mag Pu 1 / 0.9902 / 0.985278 | [b59f6b545](https://github.com/transition-zero/tz-ps-composer/commit/b59f6b5458c141b2d87647133a500a7ece412d39), 10 Nov 2026 |
 | [Quickstart 3](Walkthrough-PyPSA-Quickstart-3) | Solar and battery sizing for a data centre over 8,760 hours | Yes: objective 41,292,841.86, solar 709.685014 MW, battery 342.58008 MW | [b59f6b545](https://github.com/transition-zero/tz-ps-composer/commit/b59f6b5458c141b2d87647133a500a7ece412d39), 10 Nov 2026 |
 | [Capacity expansion, single node](Walkthrough-PyPSA-Capacity-Expansion-Single-Node) | Wind, solar, battery and hydrogen for one node over 2,920 3-hour timesteps | Only with the rescaling: objective 10,132,586,933.38, every capacity to the digit. As written: 7,859,735,241.62, 22% low | [b59f6b545](https://github.com/transition-zero/tz-ps-composer/commit/b59f6b5458c141b2d87647133a500a7ece412d39), 10 Nov 2026 |
@@ -24,10 +24,7 @@ hit in more walkthroughs.
 
 | Issue | Finding | Kind | State | Hit in |
 |---|---|---|---|---|
-| [#1712](https://github.com/transition-zero/tz-ps-composer/issues/1712) | History shows a raw request id (request urn:uuid:…) under a version with no description | Bug | open | Capacity expansion, single node, Capacity expansion, three nodes, Quickstart 1, Quickstart 2, Quickstart 3, Unit commitment |
 | [#1095](https://github.com/transition-zero/tz-ps-composer/issues/1095) | Hold series edits locally with the component draft and save them together | Hard to do | open | Capacity expansion, single node, Capacity expansion, three nodes, Quickstart 3, Unit commitment |
-| [#1711](https://github.com/transition-zero/tz-ps-composer/issues/1711) | A long unit is cut off in the Add sheet: Marginal Cost Quadratic reads currency/MW… | Bug | open | Capacity expansion, single node, Quickstart 1, Quickstart 3, Unit commitment |
-| [#1713](https://github.com/transition-zero/tz-ps-composer/issues/1713) | Dispatch and flow (P, P0, P1) are off screen even with Columns → Outputs only | Hard to do | open | Quickstart 1, Quickstart 2, Quickstart 3, Unit commitment |
 | [#1773](https://github.com/transition-zero/tz-ps-composer/issues/1773) | After a run succeeds, the network page and header can still show it as Running or Run queued | Bug | open | Capacity expansion, single node, Capacity expansion, three nodes, Unit commitment |
 | [#1800](https://github.com/transition-zero/tz-ps-composer/issues/1800) | Built-in statistics put Capex, Opex and Revenue past the right edge at 1440 px | Hard to do | open | Capacity expansion, single node, Quickstart 3, Unit commitment |
 | [#1801](https://github.com/transition-zero/tz-ps-composer/issues/1801) | No energy balance chart, and no sum of one attribute across components over time | Missing feature | open | Capacity expansion, single node, Capacity expansion, three nodes, Quickstart 3 |
@@ -45,7 +42,6 @@ hit in more walkthroughs.
 | [#1775](https://github.com/transition-zero/tz-ps-composer/issues/1775) | After a second run, a grid opened before it shows the first run's outputs under the new run's name | Bug | open | Capacity expansion, single node |
 | [#1776](https://github.com/transition-zero/tz-ps-composer/issues/1776) | After a custom statistic is saved, History shows Unknown version until the page is reloaded | Bug | open | Capacity expansion, single node |
 | [#1777](https://github.com/transition-zero/tz-ps-composer/issues/1777) | After a Fix optimal dispatch run, the network page and the Run dialog still name the version before it | Bug | open | Quickstart 2 |
-| [#1778](https://github.com/transition-zero/tz-ps-composer/issues/1778) | A run's page is titled with its raw 32-character id | Bug | open | Quickstart 1 |
 | [#1781](https://github.com/transition-zero/tz-ps-composer/issues/1781) | Series charts end at the last timestep, so its value shows only as a vertical line at the right edge | Bug | open | Unit commitment |
 | [#1783](https://github.com/transition-zero/tz-ps-composer/issues/1783) | Typing into a selected cell of the series panel drops the keys | Bug | open | Unit commitment |
 | [#1784](https://github.com/transition-zero/tz-ps-composer/issues/1784) | An edited series cell reads 3000 while the saved cells beside it read 4,000 | Bug | open | Unit commitment |
@@ -67,8 +63,12 @@ hit in more walkthroughs.
 | [#1804](https://github.com/transition-zero/tz-ps-composer/issues/1804) | Built-in opex mixes start-up and shut-down costs with fuel cost | Missing feature | open | Unit commitment |
 | [#1805](https://github.com/transition-zero/tz-ps-composer/issues/1805) | V Ang is shown in radians only | Missing feature | open | Quickstart 2 |
 | [#1806](https://github.com/transition-zero/tz-ps-composer/issues/1806) | No Initial Status field for a committable generator | Missing feature | open | Unit commitment |
+| [#2104](https://github.com/transition-zero/tz-ps-composer/issues/2104) | Built-in statistics cut off their headers and put Opex past the right edge at 1440 px | Hard to do | open | Quickstart 1 |
+| [#1712](https://github.com/transition-zero/tz-ps-composer/issues/1712) | History shows a raw request id (request urn:uuid:…) under a version with no description | Bug | closed | Capacity expansion, single node, Capacity expansion, three nodes, Quickstart 1, Quickstart 2, Quickstart 3, Unit commitment |
+| [#1711](https://github.com/transition-zero/tz-ps-composer/issues/1711) | A long unit is cut off in the Add sheet: Marginal Cost Quadratic reads currency/MW… | Bug | closed | Capacity expansion, single node, Quickstart 1, Quickstart 3, Unit commitment |
+| [#1713](https://github.com/transition-zero/tz-ps-composer/issues/1713) | Dispatch and flow (P, P0, P1) are off screen even with Columns → Outputs only | Hard to do | closed | Quickstart 1, Quickstart 2, Quickstart 3, Unit commitment |
 | [#1371](https://github.com/transition-zero/tz-ps-composer/issues/1371) | A geographic Map tab for a network | Missing feature | closed | Capacity expansion, three nodes |
-| [#1710](https://github.com/transition-zero/tz-ps-composer/issues/1710) | Marginal Cost Quadratic is only under Show all fields in the Add generator sheet | Hard to do | closed | Quickstart 1 |
+| [#1778](https://github.com/transition-zero/tz-ps-composer/issues/1778) | A run's page is titled with its raw 32-character id | Bug | closed | Quickstart 1 |
 
 ## What worked well
 

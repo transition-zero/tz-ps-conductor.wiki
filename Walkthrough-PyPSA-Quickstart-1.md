@@ -1,8 +1,8 @@
 # Quickstart 1: a two-zone market with a congested line
 
-Built with [b59f6b545](https://github.com/transition-zero/tz-ps-composer/commit/b59f6b5458c141b2d87647133a500a7ece412d39) on 10 Nov 2026.
+Built with [d1d8dfab9](https://github.com/transition-zero/tz-ps-composer/commit/d1d8dfab97a2b19ede286bf5b5d19b7e4e273155) on 15 Nov 2026, from the `integration/fixes-2026-11-15` branch: `main` plus open fix PRs, not `main` alone.
 
-https://github.com/user-attachments/assets/e94ce249-4175-4a52-9fee-2e68fdf171da
+https://github.com/user-attachments/assets/c747245c-beb9-4e5e-88f4-3e412d698c0b
 
 [All walkthroughs](Walkthroughs)
 
@@ -141,9 +141,9 @@ The UI reproduces every number.
 
 ## Bugs
 
-- [#1711](https://github.com/transition-zero/tz-ps-composer/issues/1711) A long unit is cut off in the Add sheet: Marginal Cost Quadratic reads currency/MW… (open)
-- [#1712](https://github.com/transition-zero/tz-ps-composer/issues/1712) History shows a raw request id (request urn:uuid:…) under a version with no description (open)
-- [#1778](https://github.com/transition-zero/tz-ps-composer/issues/1778) A run's page is titled with its raw 32-character id (open)
+- [#1711](https://github.com/transition-zero/tz-ps-composer/issues/1711) A long unit is cut off in the Add sheet: Marginal Cost Quadratic reads currency/MW… (closed)
+- [#1712](https://github.com/transition-zero/tz-ps-composer/issues/1712) History shows a raw request id (request urn:uuid:…) under a version with no description (closed)
+- [#1778](https://github.com/transition-zero/tz-ps-composer/issues/1778) A run's page is titled with its raw 32-character id (closed)
 
 ## Missing features
 
@@ -151,5 +151,5 @@ The UI reproduces every number.
 
 ## Hard to do
 
-- [#1710](https://github.com/transition-zero/tz-ps-composer/issues/1710) Marginal Cost Quadratic is only under Show all fields in the Add generator sheet (closed)
-- [#1713](https://github.com/transition-zero/tz-ps-composer/issues/1713) Dispatch and flow (P, P0, P1) are off screen even with Columns → Outputs only (open)
+- [#1713](https://github.com/transition-zero/tz-ps-composer/issues/1713) Dispatch and flow (P, P0, P1) are off screen even with Columns → Outputs only (closed)
+- [#2104](https://github.com/transition-zero/tz-ps-composer/issues/2104) Built-in statistics cut off their headers and put Opex past the right edge at 1440 px (open)
