@@ -278,17 +278,13 @@ export default async function (w: Walk) {
 		await expect(dialog.getByRole("combobox", { name: "Method" })).toContainText(label);
 	}
 
-	async function follow(dialog: Locator, changedShot?: string) {
+	async function follow(dialog: Locator) {
 		await dialog.getByRole("button", { name: "Run", exact: true }).click();
 		const changed = dialog.getByText(/changed since this dialog was opened/);
 		const started = page.getByRole("link", { name: /^(Queued|Running)/ }).first();
 		await expect(changed.or(started)).toBeVisible();
 		if (await changed.isVisible()) {
-			const again = dialog.getByRole("button", { name: "Run the current version" });
-			if (changedShot !== undefined) {
-				await w.shot(changedShot, again);
-			}
-			await again.click();
+			await dialog.getByRole("button", { name: "Run the current version" }).click();
 		}
 		await expect(dialog).toBeHidden();
 		await started.click();
@@ -401,7 +397,7 @@ export default async function (w: Walk) {
 	// 8. Read the optimisation results
 	w.step(
 		"Read the prices, dispatch and flows",
-		"From the run page, open **Components**. On each of Bus, Generator and Line, click **Columns → Outputs only** to see Marginal Price and V Ang (radians), P, and P0 and P1. line_1 is at its 126 MW limit.",
+		"From the run page, open **Components**. On each of Bus, Generator and Line, click **Columns → Outputs only** to see Marginal Price and V Ang (degrees), P, and P0 and P1. line_1 is at its 126 MW limit.",
 	);
 	await main.getByRole("link", { name: "Components", exact: true }).click();
 	await expect(main.locator('[row-id="zone_1"]').first()).toBeVisible();
@@ -413,19 +409,19 @@ export default async function (w: Walk) {
 	] as const) {
 		w.result(`${bus} Marginal Price`, await read(bus, "marginal_price"), price, 1e-4);
 	}
+	await w.shot("11-bus-prices", main.locator('[row-id="zone_1"] [col-id="marginal_price"]'));
 	for (const [bus, angle] of [
-		["zone_1", 0.0157024793],
-		["zone_2", -0.0051239669],
-		["zone_3", -0.0105785124],
+		["zone_1", 0.8996857918],
+		["zone_2", -0.2935816777],
+		["zone_3", -0.606104114],
 	] as const) {
-		w.result(`${bus} V Ang after optimising (rad)`, await read(bus, "v_ang"), angle, 1e-5);
+		w.result(`${bus} V Ang after optimising (degrees)`, await read(bus, "v_ang"), angle, 1e-5);
 	}
 	await w.finding(
 		"#1805",
 		"V Ang is shown in radians only; upstream shows degrees",
 		async () => !/°|deg/i.test(await main.innerText()),
 	);
-	await w.shot("11-bus-prices", main.locator('[row-id="zone_1"] [col-id="marginal_price"]'));
 	await sidebarType("Generator", optimised);
 	await outputsOnly();
 	await w.finding(
@@ -469,7 +465,7 @@ export default async function (w: Walk) {
 	// 10. Run the power flow
 	w.step(
 		"Run the AC power flow",
-		"Click **Three-zone market** in the sidebar, then **Run…**. Choose **Method → Power flow** and click **Run**. The dialog says the network changed since it was opened, so click **Run the current version**. The run page's Objective reads \"None for this method\".",
+		"Click **Three-zone market** in the sidebar, then **Run…**. Choose **Method → Power flow** and click **Run**. The dialog names v4, the version the fix wrote. The run page's Objective reads \"None for this method\".",
 		{ clip: true },
 	);
 	runDialog = await openRun();
@@ -477,13 +473,27 @@ export default async function (w: Walk) {
 	await w.finding(
 		"#1777",
 		"After a Fix optimal dispatch run, the network page and the Run dialog still name the version before it",
-		async () => /This runs v\d+ results of run/.test(await runDialog.innerText()),
+		async () => !/This runs v\d+ Fix optimal dispatch run of/.test(await runDialog.innerText()),
 	);
 	await w.shot("17-power-flow", runDialog.getByRole("button", { name: "Run", exact: true }));
-	const flowed = await follow(runDialog, "18-changed-since-opened");
-	await expect(banner.getByText(/Fix optimal dispatch by run/).first()).toBeVisible();
+	const flowed = await follow(runDialog);
+	await expect(banner.getByText(/Fix optimal dispatch run of v\d+/).first()).toBeVisible();
 	await expect(objective).toContainText("None for this method");
-	await w.shot("19-pf-succeeded", objective);
+	await w.shot("18-pf-succeeded", objective);
+	await w.finding(
+		"#2105",
+		"On a run's page, the run id's Copy button wraps onto a line of its own",
+		async () => {
+			const id = page.getByText(flowed, { exact: true }).first();
+			const copy = id.locator("xpath=following-sibling::button[1]");
+			const idBox = await id.boundingBox();
+			const copyBox = await copy.boundingBox();
+			if (idBox === null || copyBox === null) {
+				throw new Error("run id or its Copy button not found");
+			}
+			return copyBox.y > idBox.y + idBox.height / 2;
+		},
+	);
 	await w.finding(
 		"#1793",
 		"A power flow run's solver output shows only \"Running pf()\": no iterations, error or convergence",
@@ -513,7 +523,7 @@ export default async function (w: Walk) {
 	w.result("gen_A P after power flow", await read("gen_A", "p"), 53.8607046647, 1e-4);
 	w.result("gen_B P after power flow", await read("gen_B", "p"), 285, 1e-4);
 	w.result("gen_D P after power flow", await read("gen_D", "p"), 75, 1e-4);
-	await w.shot("20-pf-generators", main.locator('[row-id="gen_A"] [col-id="p"]'));
+	await w.shot("19-pf-generators", main.locator('[row-id="gen_A"] [col-id="p"]'));
 	await sidebarType("Line", flowed);
 	await outputsOnly();
 	let losses = 0;
@@ -533,16 +543,16 @@ export default async function (w: Walk) {
 		losses += number(shownP0) + number(shownP1);
 	}
 	w.result("Losses, sum of P0 + P1 (MW)", losses.toFixed(6), 3.860704666, 1e-4);
-	await w.shot("21-pf-lines", main.locator('[row-id="line_1"] [col-id="p0"]'));
+	await w.shot("20-pf-lines", main.locator('[row-id="line_1"] [col-id="p0"]'));
 	await sidebarType("Bus", flowed);
 	await outputsOnly();
 	for (const [bus, mag, angle] of [
 		["zone_1", 1.0, 0.0],
-		["zone_2", 0.9901999827, -0.0209922048],
-		["zone_3", 0.9852781092, -0.0267476738],
+		["zone_2", 0.9901999827, -1.2027647377],
+		["zone_3", 0.9852781092, -1.5325288205],
 	] as const) {
 		w.result(`${bus} V Mag Pu after power flow`, await read(bus, "v_mag_pu"), mag, 1e-5);
-		w.result(`${bus} V Ang after power flow (rad)`, await read(bus, "v_ang"), angle, 1e-5);
+		w.result(`${bus} V Ang after power flow (degrees)`, await read(bus, "v_ang"), angle, 1e-5);
 	}
-	await w.shot("22-pf-buses", main.locator('[row-id="zone_2"] [col-id="v_mag_pu"]'));
+	await w.shot("21-pf-buses", main.locator('[row-id="zone_2"] [col-id="v_mag_pu"]'));
 }

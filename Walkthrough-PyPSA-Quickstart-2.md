@@ -1,8 +1,8 @@
 # Quickstart 2: a three-zone market with linear and AC power flow
 
-Built with [b59f6b545](https://github.com/transition-zero/tz-ps-composer/commit/b59f6b5458c141b2d87647133a500a7ece412d39) on 10 Nov 2026.
+Built with [d1d8dfab9](https://github.com/transition-zero/tz-ps-composer/commit/d1d8dfab97a2b19ede286bf5b5d19b7e4e273155) on 15 Nov 2026, from the `integration/fixes-2026-11-15` branch: `main` plus open fix PRs, not `main` alone.
 
-https://github.com/user-attachments/assets/5a7cad4c-e128-4a01-a873-a79b3c467069
+https://github.com/user-attachments/assets/bcd570cb-85e5-45e4-a75a-6b150bb4f9ab
 
 [All walkthroughs](Walkthroughs)
 
@@ -98,7 +98,7 @@ Click **Run…** in the header. Keep **Method: Optimize** and the other defaults
 
 ### 8. Read the prices, dispatch and flows
 
-From the run page, open **Components**. On each of Bus, Generator and Line, click **Columns → Outputs only** to see Marginal Price and V Ang (radians), P, and P0 and P1. line_1 is at its 126 MW limit.
+From the run page, open **Components**. On each of Bus, Generator and Line, click **Columns → Outputs only** to see Marginal Price and V Ang (degrees), P, and P0 and P1. line_1 is at its 126 MW limit.
 
 ![Bus results](images/walkthroughs/pypsa-quickstart-2/11-bus-prices.png)
 
@@ -118,23 +118,21 @@ Click **Run…** in the header again. Choose **Method → Fix optimal dispatch**
 
 ### 10. Run the AC power flow
 
-Click **Three-zone market** in the sidebar, then **Run…**. Choose **Method → Power flow** and click **Run**. The dialog says the network changed since it was opened, so click **Run the current version**. The run page's Objective reads "None for this method".
+Click **Three-zone market** in the sidebar, then **Run…**. Choose **Method → Power flow** and click **Run**. The dialog names v4, the version the fix wrote. The run page's Objective reads "None for this method".
 
 ![Power flow options](images/walkthroughs/pypsa-quickstart-2/17-power-flow.png)
 
-![Changed since the dialog was opened](images/walkthroughs/pypsa-quickstart-2/18-changed-since-opened.png)
-
-![Power flow succeeded](images/walkthroughs/pypsa-quickstart-2/19-pf-succeeded.png)
+![Power flow succeeded](images/walkthroughs/pypsa-quickstart-2/18-pf-succeeded.png)
 
 ### 11. Read the losses, reactive power and voltages
 
 Open **Components** from the run page. Generator: gen_A, the slack, now makes 53.861 MW, covering the losses. Line: P0 + P1 is no longer 0, and Q0 and Q1 carry reactive power. Bus: V Mag Pu and V Ang.
 
-![Generators after the power flow](images/walkthroughs/pypsa-quickstart-2/20-pf-generators.png)
+![Generators after the power flow](images/walkthroughs/pypsa-quickstart-2/19-pf-generators.png)
 
-![Lines after the power flow](images/walkthroughs/pypsa-quickstart-2/21-pf-lines.png)
+![Lines after the power flow](images/walkthroughs/pypsa-quickstart-2/20-pf-lines.png)
 
-![Buses after the power flow](images/walkthroughs/pypsa-quickstart-2/22-pf-buses.png)
+![Buses after the power flow](images/walkthroughs/pypsa-quickstart-2/21-pf-buses.png)
 
 ## Results compared with PyPSA
 
@@ -148,7 +146,7 @@ they come from running it.
 | P gen_A / gen_B / gen_C / gen_D (MW) | 50 / 285 / 0 / 75 | 50 / 285 / 0 / 75 | Yes |
 | P0 line_1 / line_2 / line_3 (MW) | 126 / 159 / 66 | 126 / 159 / 66 | Yes |
 | P1 line_1 / line_2 / line_3 (MW) | -126 / -159 / -66 | -126 / -159 / -66 | Yes |
-| V Ang zone_1 / zone_2 / zone_3, linear (rad) | 0.015702 / -0.005124 / -0.010579 | 0.0157025 / -0.0051240 / -0.0105785 | Yes |
+| V Ang zone_1 / zone_2 / zone_3, linear (degrees) | 0.899686 / -0.293582 / -0.606104 | 0.8996858 / -0.2935817 / -0.6061041 | Yes |
 | **AC power flow** | | | |
 | P gen_A, the slack (MW) | 53.860705 | 53.8607047 | Yes |
 | P gen_B / gen_D (MW) | 285 / 75 | 285 / 75 | Yes |
@@ -159,22 +157,23 @@ they come from running it.
 | Q1 line_1 / line_2 / line_3 (MVar) | 4.388279 / -4.730362 / 4.730362 | 4.3882786 / -4.7303617 / 4.7303617 | Yes |
 | Losses, sum of P0 + P1 (MW) | 3.860704 | 3.8607047 | Yes |
 | V Mag Pu zone_1 / zone_2 / zone_3 | 1 / 0.9902 / 0.985278 | 1.0 / 0.9901999827 / 0.9852781 | Yes |
-| V Ang zone_1 / zone_2 / zone_3, AC (rad) | 0 / -0.020992 / -0.026748 | 0 / -0.0209922 / -0.0267477 | Yes |
+| V Ang zone_1 / zone_2 / zone_3, AC (degrees) | 0 / -1.202765 / -1.532529 | 0 / -1.2027647 / -1.5325288 | Yes |
 
-The UI reproduces both halves of the example, the AC power flow included. Upstream shows
-the AC angles in degrees (0 / -1.203 / -1.533); the UI shows radians only.
+The UI reproduces both halves of the example, the AC power flow included, and shows the
+angles in degrees, as upstream does.
 
 ## Bugs
 
-- [#1777](https://github.com/transition-zero/tz-ps-composer/issues/1777) After a Fix optimal dispatch run, the network page and the Run dialog still name the version before it (open)
-- [#1712](https://github.com/transition-zero/tz-ps-composer/issues/1712) History shows a raw request id (request urn:uuid:…) under a version with no description (open)
+- [#1777](https://github.com/transition-zero/tz-ps-composer/issues/1777) After a Fix optimal dispatch run, the network page and the Run dialog still name the version before it (closed)
+- [#1712](https://github.com/transition-zero/tz-ps-composer/issues/1712) History shows a raw request id (request urn:uuid:…) under a version with no description (closed)
+- [#2105](https://github.com/transition-zero/tz-ps-composer/issues/2105) On a run's page, the run id's Copy button wraps onto a line of its own (open)
 
 ## Missing features
 
 - [#1793](https://github.com/transition-zero/tz-ps-composer/issues/1793) A power flow run's solver output shows only "Running pf()" (open)
 - [#1803](https://github.com/transition-zero/tz-ps-composer/issues/1803) No view of the optimisation model (open)
-- [#1805](https://github.com/transition-zero/tz-ps-composer/issues/1805) V Ang is shown in radians only (open)
+- [#1805](https://github.com/transition-zero/tz-ps-composer/issues/1805) V Ang is shown in radians only (closed)
 
 ## Hard to do
 
-- [#1713](https://github.com/transition-zero/tz-ps-composer/issues/1713) Dispatch and flow (P, P0, P1) are off screen even with Columns → Outputs only (open)
+- [#1713](https://github.com/transition-zero/tz-ps-composer/issues/1713) Dispatch and flow (P, P0, P1) are off screen even with Columns → Outputs only (closed)
