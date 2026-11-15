@@ -276,6 +276,7 @@ cost.
 
 ## Bugs
 
+- [#2116](https://github.com/transition-zero/tz-ps-composer/issues/2116) A toast covers the text at the foot of a dialog, such as the series count in Import a sheet (open)
 - [#2108](https://github.com/transition-zero/tz-ps-composer/issues/2108) On a type's page after a run, the breadcrumb cuts the network and type names to a few letters (open)
 - [#2109](https://github.com/transition-zero/tz-ps-composer/issues/2109) A series chart clips its last time-axis label at the right edge (open)
 - [#2106](https://github.com/transition-zero/tz-ps-composer/issues/2106) Saving a custom statistic adds a version titled "replace derived values" (open)
@@ -296,6 +297,7 @@ cost.
 
 ## Hard to do
 
+- [#2117](https://github.com/transition-zero/tz-ps-composer/issues/2117) Built-in statistics show Optimal Energy Capacity in TWh and Installed Energy Capacity in MWh (open)
 - [#2104](https://github.com/transition-zero/tz-ps-composer/issues/2104) Built-in statistics cut off their headers and put Opex past the right edge at 1440 px (open)
 - [#1794](https://github.com/transition-zero/tz-ps-composer/issues/1794) A series finer than the time axis is averaged, with no option to take the value at the timestep (closed)
 - [#1095](https://github.com/transition-zero/tz-ps-composer/issues/1095) Hold series edits locally with the component draft and save them together (closed)

@@ -323,6 +323,7 @@ windows; with a longer load profile it need not.
 
 ## Hard to do
 
+- [#2118](https://github.com/transition-zero/tz-ps-composer/issues/2118) With Columns → Outputs only, a committable generator's Status comes after every other output (open)
 - [#2104](https://github.com/transition-zero/tz-ps-composer/issues/2104) Built-in statistics cut off their headers and put Opex past the right edge at 1440 px (open)
 - [#1798](https://github.com/transition-zero/tz-ps-composer/issues/1798) Committable, the unit commitment fields and the ramp limits are only under Show all fields (closed)
 - [#1713](https://github.com/transition-zero/tz-ps-composer/issues/1713) Dispatch and flow (P, P0, P1) are off screen even with Columns → Outputs only (closed)
