@@ -26,7 +26,9 @@ export default async function (w: Walk) {
 	async function toNetworkPage(name = network) {
 		network = name;
 		if (!(await heading().isVisible())) {
-			await rail.getByRole("link", { name, exact: true }).click();
+			const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+			const link = rail.getByRole("link", { name: new RegExp(`^${escaped}\\s*(,\\s*unsaved changes)?$`) });
+			await link.click();
 		}
 		await expect(heading()).toBeVisible();
 	}
@@ -56,14 +58,15 @@ export default async function (w: Walk) {
 		}
 	}
 
+	// Ticks first: the unit commitment fields appear only once Committable is ticked.
 	async function fill(sheet: Locator, values: Values = {}, ticks: string[] = []) {
-		for (const [field, value] of Object.entries(values)) {
-			await sheet.getByRole("textbox", { name: field, exact: true }).fill(value);
-		}
 		for (const field of ticks) {
 			const box = sheet.getByRole("checkbox", { name: new RegExp(`^${field}(,|$)`) });
 			await box.click();
 			await expect(box).toBeChecked();
+		}
+		for (const [field, value] of Object.entries(values)) {
+			await sheet.getByRole("textbox", { name: field, exact: true }).fill(value);
 		}
 	}
 
@@ -205,16 +208,16 @@ export default async function (w: Walk) {
 	}
 
 	async function saveSeriesDraft(title: string, shot?: string) {
-		const bar = page.getByRole("region", { name: "Series draft" });
-		const save = bar.getByRole("button", { name: "Save as version…" });
+		const bar = page.getByRole("region", { name: "Draft" });
+		const save = bar.getByRole("button", { name: "Save version…" });
 		if (shot !== undefined) {
 			await w.shot(shot, save);
 		}
 		await save.click();
-		const dialog = page.getByRole("dialog", { name: "Save the series draft" });
-		await dialog.getByRole("textbox", { name: "Version title" }).fill(title);
-		await dialog.getByRole("button", { name: "Save as a new version" }).click();
-		await expect(dialog).toBeHidden();
+		const dialog = page.getByRole("dialog", { name: "Save a new version" });
+		await dialog.getByRole("textbox", { name: "Title" }).fill(title);
+		await dialog.getByRole("button", { name: "Save version" }).click();
+		await expect(dialog).toBeHidden({ timeout: 60_000 });
 		await expect(bar).toBeHidden();
 	}
 
@@ -270,6 +273,7 @@ export default async function (w: Walk) {
 		attribute: string,
 		shots?: [string, string],
 		beforeOutputs?: () => Promise<void>,
+		atChip?: () => Promise<void>,
 	) {
 		if (!(await main.getByRole("heading", { name: type, level: 1 }).isVisible())) {
 			await main.getByRole("link", { name: "Components", exact: true }).click();
@@ -283,18 +287,25 @@ export default async function (w: Walk) {
 		await page.keyboard.press("Escape");
 		const chip = main.getByRole("button", { name: `Open the ${attribute} series of ${component}` });
 		await expect(main.getByRole("columnheader").filter({ hasText: "output" }).first()).toBeVisible();
-		// Walks right from the name with the arrow keys, as a user scrolls the grid; a
-		// walk that ends on the pinned actions column starts again from the name.
-		for (let attempt = 0; attempt < 3 && !(await chip.isVisible()); attempt++) {
-			await main.locator(`[row-id="${component}"] [col-id="name"]`).click();
-			for (let step = 0; step < 40 && !(await chip.isVisible()); step++) {
-				await page.keyboard.press("ArrowRight");
-			}
+		// Walks right from the name with the arrow keys, as a user scrolls the grid, until
+		// the attribute's cell has the focus; the grid then has it in view.
+		const focused = () =>
+			page.evaluate(() => document.activeElement?.closest("[col-id]")?.getAttribute("col-id") ?? null);
+		await main.locator(`[row-id="${component}"] [col-id="name"]`).click();
+		for (let step = 0; step < 80 && (await focused()) !== attribute; step++) {
+			await page.keyboard.press("ArrowRight");
 		}
+		await expect(chip).toBeVisible();
+		await atChip?.();
 		if (shots !== undefined) {
 			await w.shot(shots[0], chip);
 		}
 		await chip.click();
+		if (shots !== undefined) {
+			await w.finding("#2109", "A series chart clips its last time-axis label at the right edge", async () => {
+				throw new Error("judged from the status panel shot: the chart draws its axes on a canvas");
+			});
+		}
 		const panel = page.getByRole("dialog", { name: new RegExp(`^${component} · ${attribute}`) });
 		const open = panel.getByRole("link", { name: "Open in grid" });
 		await expect(panel.getByRole("grid", { name: "Timesteps" })).toBeVisible();
@@ -357,7 +368,7 @@ export default async function (w: Walk) {
 	// 3. Add the components
 	w.step(
 		"Add the components",
-		"On the network page, **Add component** adds a bus, a load and two generators, coal and gas, with the values in the table. **Committable** and every other unit commitment field are under **Show all 45 fields**.",
+		"On the network page, **Add component** adds a bus, a load and two generators, coal and gas, with the values in the table. **Committable** is a common field; ticking it shows a **Unit commitment** section with the rest.",
 	);
 	await add({ type: "Bus", name: "bus" });
 	await w.finding(
@@ -397,7 +408,7 @@ export default async function (w: Walk) {
 					"Committable and the unit commitment fields are only under Show all fields",
 					async () => (await committable.count()) === 0 || !(await committable.isVisible()),
 				);
-				await w.shot("03-show-all-fields", sheet.getByRole("button", { name: /^Show all \d+ fields$/ }));
+				await w.shot("03-show-all-fields", committable);
 			},
 			afterFill: async (sheet) => {
 				await w.finding(
@@ -446,7 +457,7 @@ export default async function (w: Walk) {
 	// 5. Type the demand series
 	w.step(
 		"Type the demand series",
-		"Open **Load** and click **Add series** in load's P Set cell: the panel now offers **Start from the static value**. To type the values, click **Edit series**, choose **p_set**, click load's first cell, press Enter, type `4000` and press Enter; move down for 6000, 5000 and 800, then **Save as version…**.",
+		"Open **Load** and click **Add series** in load's P Set cell: the panel now offers **Start from the static value**. To type the values, click **Edit series**, choose **p_set**, click load's first cell, press Enter, type `4000` and press Enter; move down for 6000, 5000 and 800, then **Save version…**.",
 	);
 	await toType("Load");
 	{
@@ -459,7 +470,7 @@ export default async function (w: Walk) {
 		await fromStatic.click();
 		const first = panel.locator('[row-id="0"] [col-id="load"]');
 		await first.click();
-		await page.keyboard.type("4000");
+		await page.keyboard.type("4000", { delay: 150 });
 		const editor = page.locator("input:focus");
 		await expect(editor).toHaveCount(1);
 		await w.finding(
@@ -487,7 +498,7 @@ export default async function (w: Walk) {
 	await w.finding(
 		"unfiled-9",
 		"A series cannot be typed in: a load with no series offers only Load from CSV",
-		async () => !(await page.getByRole("region", { name: "Series draft" }).isVisible()),
+		async () => !(await page.getByRole("region", { name: "Draft" }).isVisible()),
 	);
 	await w.shot("08-typed-series", board());
 	await saveSeriesDraft("Demand", "09-series-draft");
@@ -513,6 +524,20 @@ export default async function (w: Walk) {
 		await expect(dialog).toBeVisible();
 		const objective = await follow(dialog, "11-run-dialog");
 		await w.shot("12-run-succeeded", objective);
+		await w.finding(
+			"#2105",
+			"On a run's page, the run id's Copy button wraps onto a line of its own",
+			async () => {
+				const id = page.getByText(/^[0-9a-f]{32}$/).first();
+				const copy = id.locator("xpath=following-sibling::button[1]");
+				const idBox = await id.boundingBox();
+				const copyBox = await copy.boundingBox();
+				if (idBox === null || copyBox === null) {
+					throw new Error("run id or its Copy button not found");
+				}
+				return copyBox.y > idBox.y + idBox.height / 2;
+			},
+		);
 		const shown = (await objective.innerText()).match(/-?[\d,]+(\.\d+)?/g)?.at(-1) ?? "";
 		w.result("Minimum part load: objective", shown, 356000);
 	}
@@ -520,17 +545,60 @@ export default async function (w: Walk) {
 	// 7. Read the commitment
 	w.step(
 		"Read the commitment",
-		"From the run page, open **Components → Generator** and click **Columns → Outputs only**. Click coal's Status chip, then **Open in grid**: the page shows the status of coal and gas over time. The **Attribute** picker switches to p and start_up.",
+		"From the run page, open **Components → Generator** and click **Columns → Outputs only**. Move right to coal's Status chip, click it, then **Open in grid**: the page shows the status of coal and gas over time. The **Attribute** picker switches to p and start_up.",
 	);
-	await openResultSeries("Generator", "coal", "status", ["13-status-chip", "14-status-panel"], async () => {
-		const status = page.getByRole("checkbox", { name: "Show Status", exact: true });
-		await expect(status).toBeVisible();
-		await w.finding(
-			"#1713",
-			"Status, Start Up and Shut Down are off in the default columns, after every input column",
-			async () => !(await status.isChecked()),
-		);
-	});
+	await openResultSeries(
+		"Generator",
+		"coal",
+		"status",
+		["13-status-chip", "14-status-panel"],
+		async () => {
+			const status = page.getByRole("checkbox", { name: "Show Status", exact: true });
+			await expect(status).toBeVisible();
+			await w.finding(
+				"#1713",
+				"Status, Start Up and Shut Down are off in the default columns, after every input column",
+				async () => !(await status.isChecked()),
+			);
+		},
+		async () => {
+			await w.finding(
+				"#2108",
+				"On a type's page after a run, the breadcrumb cuts the network and type names to a few letters",
+				async () =>
+					page.getByRole("navigation", { name: "breadcrumb" }).evaluateAll((navs) =>
+						// scrollWidth rounds, and a cut name can read only 1 px wider, so this
+						// measures the text itself against the box it has.
+						navs.flatMap((nav) => [...nav.querySelectorAll("*")]).some((e) => {
+							const style = getComputedStyle(e);
+							if (style.textOverflow !== "ellipsis" || e.textContent === "") {
+								return false;
+							}
+							const range = document.createRange();
+							range.selectNodeContents(e);
+							const room = e.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+							return range.getBoundingClientRect().width > room + 0.5;
+						}),
+					),
+			);
+			await w.finding(
+				"#1799",
+				"Start Up and Shut Down read 1 when they carry no cost, with no note",
+				async () => {
+					const header = main.locator('.ag-header-cell[col-id="start_up"]');
+					if ((await header.count()) === 0) {
+						throw new Error("the Start Up header is not rendered");
+					}
+					try {
+						await expect(header.locator('[title*="Not events"]')).toHaveCount(1, { timeout: 5_000 });
+						return false;
+					} catch {
+						return true;
+					}
+				},
+			);
+		},
+	);
 	await compare("status", { coal: [1, 1, 1, 0], gas: [0, 0, 0, 1] });
 	await w.shot("15-status-grid", board());
 	await compare("p", { coal: [4000, 6000, 5000, 0], gas: [0, 0, 0, 800] });
@@ -538,11 +606,7 @@ export default async function (w: Walk) {
 	{
 		const read = await download();
 		await w.shot("16-start-up", board());
-		await w.finding(
-			"#1799",
-			"Start Up reads 1 where coal does not start, because it carries no cost",
-			async () => (read.coal ?? []).slice(1).some((value) => value === 1),
-		);
+		w.result("Minimum part load: coal start_up, which PyPSA also sets to 1 with no cost", read.coal?.join(", ") === "0, 1, 1, 1" ? "1" : "0", 1);
 	}
 	await w.finding(
 		"unfiled-29",
@@ -555,12 +619,11 @@ export default async function (w: Walk) {
 	// 8. Minimum up time
 	w.step(
 		"Minimum up time",
-		"On the network page, **Network actions → Save as new network…**, name `Minimum up time`. On **Generator**, click gas's **Edit** button and set Stand By Cost 50, Up Time Before 0 and Min Up Time 3; **Apply to draft** and save the version. Type the load as 4000, 800, 5000, 3000, save it and run: objective 306,150.",
+		"On the network page, **Network actions → Save as new network…**, name `Minimum up time`. On **Generator**, click gas's **Edit** button, set Stand By Cost 50, Up Time Before 0 and Min Up Time 3, and click **Apply to draft**. On **Edit series**, type the load as 4000, 800, 5000, 3000: the draft holds both changes. Save the version and run: objective 306,150.",
 	);
 	await saveAs("Minimum part load", "Minimum up time", "17-save-as");
 	await toType("Generator");
 	await edit("gas", { "Stand By Cost": "50", "Up Time Before": "0", "Min Up Time": "3" }, [], "18-edit-gas");
-	await saveDraft("Gas minimum up time");
 	await openSeriesPage("Load", "p_set");
 	await typeColumn("load", [4000, 800, 5000, 3000]);
 	{
@@ -574,7 +637,15 @@ export default async function (w: Walk) {
 		);
 	}
 	await w.shot("19-edit-series", board());
-	await saveSeriesDraft("Demand for minimum up time", "20-save-series");
+	{
+		const draftText = await page.getByRole("region", { name: "Draft" }).innerText();
+		await w.finding(
+			"#1095",
+			"Series edits are not held with the component draft and saved with it",
+			async () => !(/Generator/.test(draftText) && /p_set/.test(draftText)),
+		);
+	}
+	await saveSeriesDraft("Minimum up time", "20-save-series");
 	await run(306150);
 	await openResultSeries("Generator", "coal", "status");
 	await compare("status", { coal: [1, 0, 1, 1], gas: [1, 1, 1, 0] });
@@ -600,7 +671,7 @@ export default async function (w: Walk) {
 	// 10. Start-up and shut-down costs
 	w.step(
 		"Start-up and shut-down costs",
-		"**Save as new network…** from `Minimum down time`, name `Start-up and shut-down costs`. Edit coal: Down Time Before 0, Start Up Cost 5000; gas: Shut Down Cost 25. Run: objective 491,025. **Open statistics → Add custom statistic** counts coal's start-ups: `sum(Generator[\"coal\"].start_up)` is 1.",
+		"**Save as new network…** from `Minimum down time`, name `Start-up and shut-down costs`. Edit coal: Down Time Before 0, Start Up Cost 5000; gas: Shut Down Cost 25. Run: objective 491,025. **Open statistics**: Start Up Opex reads coal's 5,000 and Shut Down Opex gas's 25. **Add custom statistic** counts coal's start-ups: `sum(Generator[\"coal\"].start_up)` is 1.",
 	);
 	await saveAs("Minimum down time", "Start-up and shut-down costs");
 	await toType("Generator");
@@ -613,8 +684,6 @@ export default async function (w: Walk) {
 	await compare("shut_down", { coal: [1, 0, 0, 0], gas: [0, 0, 1, 0] });
 	await toNetworkPage();
 	{
-		const latest = () => main.getByRole("region", { name: "History" }).getByRole("listitem").first().innerText();
-		const versionsBefore = await latest();
 		await main.getByRole("link", { name: "Open statistics" }).click();
 		const addStatistic = main.getByRole("button", { name: "Add custom statistic" });
 		await expect(addStatistic).toBeVisible({ timeout: 30_000 });
@@ -629,10 +698,40 @@ export default async function (w: Walk) {
 			async () => !/start.?up/i.test(builtInText),
 		);
 		await w.finding(
-			"#1800",
-			"Built-in statistics use attribute names as headings and scale units (GW, k currency)",
-			async () => /optimal_capacity|\bsupply\b/.test(builtInText) || /\bGW\b|k currency/.test(builtInText),
+			"#2104",
+			"Built-in statistics cut off their headers and put Opex past the right edge at 1440 px",
+			async () =>
+				builtIn.getByRole("grid").first().evaluate((el) =>
+					[...el.querySelectorAll("*")].some(
+						(e) => getComputedStyle(e).overflowX !== "visible" && e.scrollWidth > e.clientWidth + 1,
+					),
+				),
 		);
+		const measure = async (component: string, label: RegExp) => {
+			const header = builtIn.locator(".ag-header-cell").filter({ hasText: label }).first();
+			await builtIn.getByRole("grid").first().hover();
+			for (let i = 0; i < 30 && (await header.count()) === 0; i++) {
+				await page.mouse.wheel(300, 0);
+			}
+			const colId = await header.getAttribute("col-id");
+			const rowId = await builtIn
+				.getByRole("gridcell", { name: component, exact: true })
+				.locator("xpath=ancestor-or-self::*[@row-id][1]")
+				.getAttribute("row-id");
+			const cell = builtIn.locator(`[row-id="${rowId}"] [col-id="${colId}"]`).first();
+			await expect(cell).toContainText(/\d/);
+			const unit = ((await header.innerText()).trim().split("\n").at(-1) ?? "").split(" · ")[0];
+			return `${(await cell.innerText()).trim()} ${unit}`;
+		};
+		const coalStartUp = await measure("coal", /^\s*Start Up Opex/);
+		const gasShutDown = await measure("gas", /^\s*Shut Down Opex/);
+		const coalOpex = await measure("coal", /^\s*Opex/);
+		const gasOpex = await measure("gas", /^\s*Opex/);
+		await w.shot("23-statistics-costs", builtIn.locator(".ag-header-cell").filter({ hasText: /^\s*Start Up Opex/ }).first());
+		w.result("Start-up and shut-down costs: coal start-up cost", coalStartUp, 5000);
+		w.result("Start-up and shut-down costs: gas shut-down cost", gasShutDown, 25);
+		w.result("Start-up and shut-down costs: coal opex", coalOpex, 225000);
+		w.result("Start-up and shut-down costs: gas opex", gasOpex, 266025);
 		const panel = page.getByRole("dialog", { name: "Add custom statistic" });
 		await expect(async () => {
 			if (!(await panel.isVisible())) {
@@ -647,18 +746,22 @@ export default async function (w: Walk) {
 		await expect(previewed).toHaveAttribute("aria-busy", "false", { timeout: 30_000 });
 		await expect(previewed).toContainText(/Run [0-9a-f]{8}\s*-?\d/, { timeout: 30_000 });
 		const save = panel.getByRole("button", { name: "Save" });
-		await w.shot("23-start-ups-statistic", previewed);
+		await w.shot("24-start-ups-statistic", previewed);
 		const previewText = (await previewed.innerText()).split("\n").filter((line) => line.trim() !== "");
 		w.result("Start-up and shut-down costs: coal_start_ups preview", previewText.at(-1) ?? "", 1);
 		await save.click();
 		await expect(panel).toBeHidden({ timeout: 30_000 });
 		await toNetworkPage();
 		await expect(main.getByRole("region", { name: "History" }).getByRole("listitem").first()).toBeVisible();
-		const versionsAfter = await latest();
 		await w.finding(
-			"#1095",
-			"A custom statistic saves its own version, outside the draft",
-			async () => versionsAfter !== versionsBefore,
+			"#2106",
+			"Saving a custom statistic adds a version titled replace derived values",
+			async () => {
+				await page.reload();
+				const history = main.getByRole("region", { name: "History" });
+				await expect(history).toContainText("current");
+				return /replace derived values/.test(await history.innerText());
+			},
 		);
 	}
 
@@ -689,10 +792,10 @@ export default async function (w: Walk) {
 	await saveSeriesDraft("Demand");
 	await openSeriesPage("Generator", "start_up_cost");
 	await typeColumn("cheap-committable", [0, 0, 100, 100, 100]);
-	await w.shot("24-start-up-cost-series", board());
+	await w.shot("25-start-up-cost-series", board());
 	await chooseAttribute("shut_down_cost");
 	await typeColumn("cheap-committable", [100, 100, 100, 100, 0]);
-	await saveSeriesDraft("Start-up and shut-down cost series", "25-save-cost-series");
+	await saveSeriesDraft("Start-up and shut-down cost series", "26-save-cost-series");
 	await run(40);
 	await openResultSeries("Generator", "cheap-committable", "status");
 	await compare("status", { "cheap-committable": [0, 1, 1, 1, 1] });
@@ -720,7 +823,7 @@ export default async function (w: Walk) {
 	await run(950000);
 	await openResultSeries("Generator", "coal", "p");
 	await compare("p", { coal: [4000, 5000, 6000, 7000, 5000, 3000], gas: [0, 2000, 1000, 0, 2000, 0] });
-	await w.shot("26-ramp-coal-p", board());
+	await w.shot("27-ramp-coal-p", board());
 
 	// 13. Ramp limits with expansion
 	w.step(
@@ -729,7 +832,7 @@ export default async function (w: Walk) {
 	);
 	await saveAs("Ramp limits", "Ramp limits with expansion");
 	await toType("Generator");
-	await edit("coal", { "Capital Cost": "100", "P Nom": "0" }, ["P Nom Extendable"], "27-coal-extendable");
+	await edit("coal", { "Capital Cost": "100", "P Nom": "0" }, ["P Nom Extendable"], "28-coal-extendable");
 	await saveDraft("Coal extendable");
 	await run(1675000);
 	{
@@ -746,7 +849,7 @@ export default async function (w: Walk) {
 		await page.keyboard.press("Escape");
 		const cell = main.locator('[row-id="coal"] [col-id="p_nom_opt"]');
 		await expect(cell).toContainText(/\d/);
-		await w.shot("28-p-nom-opt", cell);
+		await w.shot("29-p-nom-opt", cell);
 		w.result("Ramp limits with expansion: coal P Nom Opt", await cell.innerText(), 5000);
 	}
 	await openResultSeries("Generator", "coal", "p");
@@ -781,7 +884,7 @@ export default async function (w: Walk) {
 	await run(1149000);
 	await openResultSeries("Generator", "coal", "p");
 	await compare("p", { coal: [0, 0, 1000, 3000, 4000, 1500, 0], gas: [0, 200, 6000, 4000, 3000, 500, 0] });
-	await w.shot("29-start-up-ramp-p", board());
+	await w.shot("30-start-up-ramp-p", board());
 	await compare("status", { coal: [0, 0, 1, 1, 1, 1, 0] });
 
 	// 15. Rolling horizon
@@ -834,50 +937,50 @@ export default async function (w: Walk) {
 				[el, ...el.querySelectorAll("*")].some((e) => e.scrollWidth > e.clientWidth + 1),
 			),
 	);
-	await w.shot("30-rail", rail.getByRole("link", { name: "Ramp limits at start-up and shut-down", exact: true }));
+	await w.shot("31-rail", rail.getByRole("link", { name: "Ramp limits at start-up and shut-down", exact: true }));
 	await saveDraft("Rolling horizon");
-	await typeSeries("Load", "p_set", { load: ROLLING_LOAD }, "Demand", ["31-rolling-load", "32-save-rolling-load"]);
+	await typeSeries("Load", "p_set", { load: ROLLING_LOAD }, "Demand", ["32-rolling-load", "33-save-rolling-load"]);
 	await run(2227450);
 	await openResultSeries("Generator", "coal", "status");
 	await compare("status", { coal: ROLLING_COAL_STATUS });
-	await w.shot("33-rolling-status", board());
+	await w.shot("34-rolling-status", board());
 
 	// 16. Run again with a MIP gap
 	w.step(
 		"Run again with a MIP gap",
-		"On the solved `Rolling horizon`, **Run…** says the version is already solved with these options, and **Run** is off. Open **Advanced**, set **Mip gap** to 0.5, and **Run** is on again. The log shows the 50% tolerance, and the objective is still 2,227,450.",
+		"On the solved `Rolling horizon`, **Run…** says the version is already solved with these options, and **Run** is off. Open **Advanced**, set **MIP gap** to 0.5, and **Run** is on again. The log shows the 50% tolerance, and the objective is still 2,227,450.",
 		{ clip: true },
 	);
 	{
 		await toNetworkPage();
 		const latest = main.getByRole("region", { name: "Latest run" });
 		await expect(latest).toContainText(/\d/);
-		await w.shot("34-latest-run", latest);
+		await w.shot("35-latest-run", latest);
 		const dialog = await openRunDialog();
 		const go = dialog.getByRole("button", { name: "Run", exact: true });
 		const repeated = dialog.getByRole("status").filter({ hasText: /already solved/ });
 		await expect(repeated).toBeVisible();
-		await w.shot("35-already-solved", repeated);
+		await w.shot("36-already-solved", repeated);
 		await dialog.getByRole("button", { name: "Advanced" }).click();
-		const linearized = dialog.getByRole("checkbox", { name: "Linearized unit commitment" });
+		const linearized = dialog.getByRole("checkbox", { name: "Linearised unit commitment" });
 		await linearized.click();
 		await w.finding(
 			"unfiled-10",
-			"Run is greyed out on a solved version, so another MIP gap or Linearized unit commitment needs a copy",
+			"Run is greyed out on a solved version, so another MIP gap or Linearised unit commitment needs a copy",
 			async () => !(await go.isEnabled()),
 		);
 		await linearized.click();
 		await expect(go).toBeDisabled();
-		const gap = dialog.getByRole("spinbutton", { name: "Mip gap" });
+		const gap = dialog.getByLabel("MIP gap", { exact: true });
 		await gap.fill("0.5");
 		await gap.scrollIntoViewIfNeeded();
-		await w.shot("36-mip-gap", gap);
+		await w.shot("37-mip-gap", gap);
 		const objective = await follow(dialog);
 		const log = main.getByRole("log", { name: "Solver output" });
 		await expect(log).toContainText("tolerance: 50%");
 		await log.getByText("tolerance: 50%").scrollIntoViewIfNeeded();
-		await w.shot("37-mip-gap-log", log.getByText("tolerance: 50%"));
+		await w.shot("38-mip-gap-log", log.getByText("tolerance: 50%"));
 		const shown = (await objective.innerText()).match(/-?[\d,]+(\.\d+)?/g)?.at(-1) ?? "";
-		w.result("Rolling horizon, Mip gap 0.5: objective", shown, 2227450);
+		w.result("Rolling horizon, MIP gap 0.5: objective", shown, 2227450);
 	}
 }

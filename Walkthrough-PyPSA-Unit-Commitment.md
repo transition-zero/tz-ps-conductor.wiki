@@ -1,10 +1,10 @@
 # Unit commitment: coal and gas on one bus
 
-Built with [b59f6b545](https://github.com/transition-zero/tz-ps-composer/commit/b59f6b5458c141b2d87647133a500a7ece412d39) on 10 Nov 2026.
+Built with [d1d8dfab9](https://github.com/transition-zero/tz-ps-composer/commit/d1d8dfab97a2b19ede286bf5b5d19b7e4e273155) on 15 Nov 2026, from the `integration/fixes-2026-11-15` branch: `main` plus open fix PRs, not `main` alone.
 
 [All walkthroughs](Walkthroughs)
 
-https://github.com/user-attachments/assets/d27b889e-7bf7-43c8-acbe-3545abb94be2
+https://github.com/user-attachments/assets/96f824d7-a6c9-4b5f-a167-7d9d1c6cb342
 
 ## What it models
 
@@ -32,6 +32,7 @@ earlier one with a few cells changed. Every series, the demands and the time-var
 costs, is typed into the UI. Upstream's timesteps are the integers 0, 1, 2 and so on;
 here they are hours from 1 January 2026, which does not change the answer.
 
+
 ## Steps
 
 ### 1. Create the project
@@ -48,7 +49,7 @@ here they are hours from 1 January 2026, which does not change the answer.
 
 ### 3. Add the components
 
-On the network page, **Add component** adds a bus, a load and two generators, coal and gas, with the values in the table. **Committable** and every other unit commitment field are under **Show all 45 fields**.
+On the network page, **Add component** adds a bus, a load and two generators, coal and gas, with the values in the table. **Committable** is a common field; ticking it shows a **Unit commitment** section with the rest.
 
 | Type | Name | Bus | Values |
 |---|---|---|---|
@@ -57,7 +58,7 @@ On the network page, **Add component** adds a bus, a load and two generators, co
 | Generator | coal | bus | P Nom 10000, Marginal Cost 20, P Min Pu 0.3, Committable |
 | Generator | gas | bus | P Nom 1000, Marginal Cost 70, P Min Pu 0.1, Committable |
 
-![Show all fields](images/walkthroughs/pypsa-unit-commitment/03-show-all-fields.png)
+![Committable](images/walkthroughs/pypsa-unit-commitment/03-show-all-fields.png)
 
 ![Add coal](images/walkthroughs/pypsa-unit-commitment/04-add-coal.png)
 
@@ -69,15 +70,15 @@ The draft bar reads 4 unsaved changes, and the network page lists the types in t
 
 ### 5. Type the demand series
 
-Open **Load** and click **Add series** in load's P Set cell: the panel now offers **Start from the static value**. To type the values, click **Edit series**, choose **p_set**, click load's first cell, press Enter, type `4000` and press Enter; move down for 6000, 5000 and 800, then **Save as version…**.
+Open **Load** and click **Add series** in load's P Set cell: the panel now offers **Start from the static value**. To type the values, click **Edit series**, choose **p_set**, click load's first cell, press Enter, type `4000` and press Enter; move down for 6000, 5000 and 800, then **Save version…**.
 
 ![No series held](images/walkthroughs/pypsa-unit-commitment/06-no-series.png)
 
-In the panel, typing into a selected cell opens its editor on the old value, and the keys
-typed are lost; Escape then closes the whole panel. The **Edit series** page takes the
-same values without either problem.
+In the panel, typing `4000` into a selected cell at a person's pace replaces its value, and
+Escape cancels the edit without closing the panel. The **Edit series** page is still the
+quicker way to type a whole column.
 
-![The panel drops the keys typed](images/walkthroughs/pypsa-unit-commitment/07-panel-drops-keys.png)
+![Typing into the panel](images/walkthroughs/pypsa-unit-commitment/07-panel-drops-keys.png)
 
 ![Typed series](images/walkthroughs/pypsa-unit-commitment/08-typed-series.png)
 
@@ -88,7 +89,8 @@ same values without either problem.
 **Run…** in the header. The Method is **Optimize**, the Solver `highs` and the Algorithm `Default`. Click **Run**, then the **Running** link. The run succeeds with objective 356,000.
 
 The Method list holds Optimize, Power flow, Fix optimal capacities and Fix optimal
-dispatch. None is a rolling horizon.
+dispatch. None is a rolling horizon. On the run's page, the run id's Copy button wraps onto
+a line of its own.
 
 ![Run methods](images/walkthroughs/pypsa-unit-commitment/10-run-methods.png)
 
@@ -98,41 +100,42 @@ dispatch. None is a rolling horizon.
 
 ### 7. Read the commitment
 
-From the run page, open **Components → Generator** and click **Columns → Outputs only**. Click coal's Status chip, then **Open in grid**: the page shows the status of coal and gas over time. The **Attribute** picker switches to p and start_up.
-
-Status, Start Up and Shut Down are not among the default columns; **Outputs only** shows
-them, after the other outputs, so the grid needs a scroll to the right.
+From the run page, open **Components → Generator** and click **Columns → Outputs only**. Move right to coal's Status chip, click it, then **Open in grid**: the page shows the status of coal and gas over time. The **Attribute** picker switches to p and start_up.
 
 ![Status chip](images/walkthroughs/pypsa-unit-commitment/13-status-chip.png)
+
+Status, Start Up and Shut Down are default columns for a committable generator. **Outputs
+only** puts them after the other outputs, so the grid scrolls to the right; the breadcrumb
+cuts the project, network and type names short.
 
 ![Status panel](images/walkthroughs/pypsa-unit-commitment/14-status-panel.png)
 
 coal · status reads 1, 1, 1, 0: coal is off in the last hour, where the 800 MW load is
-below its 3,000 MW part load. gas · status reads 0, 0, 0, 1. The chart ends at the last
-timestep, so that hour shows only as a vertical line at the right edge.
+below its 3,000 MW part load. gas · status reads 0, 0, 0, 1. The charts draw each value as a
+step to the end of its timestep; the last time-axis label is cut at the right edge.
 
 ![Status of coal and gas](images/walkthroughs/pypsa-unit-commitment/15-status-grid.png)
 
-coal · start_up reads 0, 1, 1, 1, though coal starts no time. Start Up and Shut Down are
-start-ups and shut-downs only when they carry a cost; with no cost the solver may set
-them to 1. PyPSA returns the same values.
+coal · start_up reads 0, 1, 1, 1, though coal starts no time. With no start-up cost the
+solver may set it to 1, as PyPSA does; the Start Up column header's tooltip now says
+"Not events: the start-up cost is 0."
 
 ![Start-up](images/walkthroughs/pypsa-unit-commitment/16-start-up.png)
 
 ### 8. Minimum up time
 
-On the network page, **Network actions → Save as new network…**, name `Minimum up time`. On **Generator**, click gas's **Edit** button and set Stand By Cost 50, Up Time Before 0 and Min Up Time 3; **Apply to draft** and save the version. Type the load as 4000, 800, 5000, 3000, save it and run: objective 306,150.
+On the network page, **Network actions → Save as new network…**, name `Minimum up time`. On **Generator**, click gas's **Edit** button, set Stand By Cost 50, Up Time Before 0 and Min Up Time 3, and click **Apply to draft**. On **Edit series**, type the load as 4000, 800, 5000, 3000: the draft holds both changes. Save the version and run: objective 306,150.
 
 ![Save as new network](images/walkthroughs/pypsa-unit-commitment/17-save-as.png)
 
 ![Edit gas](images/walkthroughs/pypsa-unit-commitment/18-edit-gas.png)
 
-The copy holds the load series, so only the two changed cells are typed. They read 800
-and 3000, beside the saved 4,000 and 5,000.
+The copy holds the load series, so only the two changed cells are typed. The draft holds
+the generator edit and the series edit together, and one **Save version…** saves both.
 
 ![Edit the series](images/walkthroughs/pypsa-unit-commitment/19-edit-series.png)
 
-![Save the series](images/walkthroughs/pypsa-unit-commitment/20-save-series.png)
+![Save the draft](images/walkthroughs/pypsa-unit-commitment/20-save-series.png)
 
 ### 9. Minimum down time
 
@@ -142,16 +145,20 @@ and 3000, beside the saved 4,000 and 5,000.
 
 ### 10. Start-up and shut-down costs
 
-**Save as new network…** from `Minimum down time`, name `Start-up and shut-down costs`. Edit coal: Down Time Before 0, Start Up Cost 5000; gas: Shut Down Cost 25. Run: objective 491,025. **Open statistics → Add custom statistic** counts coal's start-ups: `sum(Generator["coal"].start_up)` is 1.
+**Save as new network…** from `Minimum down time`, name `Start-up and shut-down costs`. Edit coal: Down Time Before 0, Start Up Cost 5000; gas: Shut Down Cost 25. Run: objective 491,025. **Open statistics**: Start Up Opex reads coal's 5,000 and Shut Down Opex gas's 25. **Add custom statistic** counts coal's start-ups: `sum(Generator["coal"].start_up)` is 1.
 
 Now Start Up and Shut Down are the events: coal start_up 0, 0, 1, 0; gas shut_down 0, 0,
-1, 0. The built-in statistics read capacities in GW and opex in k currency, and opex is
-past the right edge at 1440 px. Coal's opex, 225 k, is 220,000 of fuel plus the 5,000
-start-up, with no split. Saving the custom statistic saves a new version.
+1, 0. The built-in statistics cut their headers ("Optimal Capaci…") and put Opex past the
+right edge at 1440 px, so the grid scrolls. There, **Start Up Opex** and **Shut Down Opex**
+split the start-up and shut-down costs out of Opex: coal's opex, 225 k, is 220,000 of fuel
+plus the 5,000 start-up. Saving the custom statistic saves a new version, titled "replace
+derived values".
 
 ![Statistics](images/walkthroughs/pypsa-unit-commitment/22-statistics.png)
 
-![Start-ups statistic](images/walkthroughs/pypsa-unit-commitment/23-start-ups-statistic.png)
+![Start-up and shut-down costs](images/walkthroughs/pypsa-unit-commitment/23-statistics-costs.png)
+
+![Start-ups statistic](images/walkthroughs/pypsa-unit-commitment/24-start-ups-statistic.png)
 
 ### 11. Time-varying start-up and shut-down costs
 
@@ -168,12 +175,9 @@ start-up, with no split. Saving the custom statistic saves a new version.
 | cheap-committable start_up_cost | 0, 0, 100, 100, 100 |
 | cheap-committable shut_down_cost | 100, 100, 100, 100, 0 |
 
-A cell of a generator with no series can be typed into directly on the **Edit series**
-page; the series draft then holds both attributes, saved as one version.
+![Start-up cost series](images/walkthroughs/pypsa-unit-commitment/25-start-up-cost-series.png)
 
-![Start-up cost series](images/walkthroughs/pypsa-unit-commitment/24-start-up-cost-series.png)
-
-![Save the cost series](images/walkthroughs/pypsa-unit-commitment/25-save-cost-series.png)
+![Save the cost series](images/walkthroughs/pypsa-unit-commitment/26-save-cost-series.png)
 
 ### 12. Ramp limits
 
@@ -184,9 +188,11 @@ page; the series draft then holds both attributes, saved as one version.
 | coal | P Nom 10000, Marginal Cost 20, Ramp Limit Up 0.1, Ramp Limit Down 0.2 |
 | gas | P Nom 4000, Marginal Cost 70 |
 
-Load p_set: 4000, 7000, 7000, 7000, 7000, 3000.
+Load p_set: 4000, 7000, 7000, 7000, 7000, 3000. For a generator that is not committable,
+the ramp limits stay under **Show all 45 fields**; ticking **Committable** shows them in the
+**Unit commitment** section.
 
-![Coal dispatch with ramp limits](images/walkthroughs/pypsa-unit-commitment/26-ramp-coal-p.png)
+![Coal dispatch with ramp limits](images/walkthroughs/pypsa-unit-commitment/27-ramp-coal-p.png)
 
 ### 13. Ramp limits with expansion
 
@@ -195,9 +201,9 @@ Load p_set: 4000, 7000, 7000, 7000, 7000, 3000.
 Upstream gives no P Nom; 0 is PyPSA's default. With 5,000 MW, coal ramps 500 MW up and
 1,000 MW down per timestep.
 
-![Coal extendable](images/walkthroughs/pypsa-unit-commitment/27-coal-extendable.png)
+![Coal extendable](images/walkthroughs/pypsa-unit-commitment/28-coal-extendable.png)
 
-![P Nom Opt](images/walkthroughs/pypsa-unit-commitment/28-p-nom-opt.png)
+![P Nom Opt](images/walkthroughs/pypsa-unit-commitment/29-p-nom-opt.png)
 
 ### 14. Ramp limits at start-up and shut-down
 
@@ -209,10 +215,11 @@ Upstream gives no P Nom; 0 is PyPSA's default. With 5,000 MW, coal ramps 500 MW 
 | gas | P Nom 10000, Marginal Cost 70 |
 
 Load p_set: 0, 200, 7000, 7000, 7000, 2000, 0. Upstream also sets `initial_status=0` on
-coal. The sheet has no such field; PyPSA 1.4.0 does not read it either, so the answer is
-the same without it.
+coal. PyPSA 1.4.0 has no such attribute and ignores it, so the answer is the same without
+it; Up Time Before and Down Time Before are the attributes that set the state before the
+first timestep.
 
-![Coal dispatch with start-up ramps](images/walkthroughs/pypsa-unit-commitment/29-start-up-ramp-p.png)
+![Coal dispatch with start-up ramps](images/walkthroughs/pypsa-unit-commitment/30-start-up-ramp-p.png)
 
 ### 15. Rolling horizon
 
@@ -225,34 +232,35 @@ the same without it.
 
 The sidebar wraps long network names rather than cutting them.
 
-![Sidebar](images/walkthroughs/pypsa-unit-commitment/30-rail.png)
+![Sidebar](images/walkthroughs/pypsa-unit-commitment/31-rail.png)
 
-![Rolling horizon load](images/walkthroughs/pypsa-unit-commitment/31-rolling-load.png)
+![Rolling horizon load](images/walkthroughs/pypsa-unit-commitment/32-rolling-load.png)
 
-![Save the rolling horizon load](images/walkthroughs/pypsa-unit-commitment/32-save-rolling-load.png)
+![Save the rolling horizon load](images/walkthroughs/pypsa-unit-commitment/33-save-rolling-load.png)
 
-![Rolling horizon status](images/walkthroughs/pypsa-unit-commitment/33-rolling-status.png)
+![Rolling horizon status](images/walkthroughs/pypsa-unit-commitment/34-rolling-status.png)
 
 ### 16. Run again with a MIP gap
 
-On the solved `Rolling horizon`, **Run…** says the version is already solved with these options, and **Run** is off. Open **Advanced**, set **Mip gap** to 0.5, and **Run** is on again. The log shows the 50% tolerance, and the objective is still 2,227,450.
+On the solved `Rolling horizon`, **Run…** says the version is already solved with these options, and **Run** is off. Open **Advanced**, set **MIP gap** to 0.5, and **Run** is on again. The log shows the 50% tolerance, and the objective is still 2,227,450.
 
-The network page's Latest run shows the objective as 2.227 × 10⁶ only, and the History
-card cuts its All runs button at the right edge. Ticking **Linearized unit commitment**
-also turns **Run** on, on the same version; no copy of the network is needed.
+The network page's Latest run shows the objective as 2,227,450. Ticking **Linearised unit
+commitment** also turns **Run** on, on the same version; no copy of the network is needed.
 
-![Latest run](images/walkthroughs/pypsa-unit-commitment/34-latest-run.png)
+![Latest run](images/walkthroughs/pypsa-unit-commitment/35-latest-run.png)
 
-![Already solved](images/walkthroughs/pypsa-unit-commitment/35-already-solved.png)
+![Already solved](images/walkthroughs/pypsa-unit-commitment/36-already-solved.png)
 
-![Mip gap](images/walkthroughs/pypsa-unit-commitment/36-mip-gap.png)
+![MIP gap](images/walkthroughs/pypsa-unit-commitment/37-mip-gap.png)
 
-![Mip gap log](images/walkthroughs/pypsa-unit-commitment/37-mip-gap-log.png)
+![MIP gap log](images/walkthroughs/pypsa-unit-commitment/38-mip-gap-log.png)
 
 ## Results compared with PyPSA
 
 PyPSA 1.4.0 with HiGHS 1.15.1, upstream's code for each case. "Status" is each committable
-generator's on/off series, read from the series page's **Download CSV**.
+generator's on/off series, read from the series page's **Download CSV**. The start-up and
+shut-down costs are PyPSA's `n.statistics.opex(cost_types=["start_up_cost"])` and
+`["shut_down_cost"]`, which the notebook does not print.
 
 | Case | Quantity | UI | PyPSA | Match |
 |---|---|---|---|---|
@@ -268,6 +276,8 @@ generator's on/off series, read from the series page's **Download CSV**.
 | Start-up and shut-down costs | Objective | 491,025 | 491,025 | Yes |
 | | coal start_up / shut_down | 0, 0, 1, 0 / 1, 0, 0, 0 | same | Yes |
 | | gas shut_down | 0, 0, 1, 0 | same | Yes |
+| | coal Start Up Opex / gas Shut Down Opex | 5 k / 25 currency | 5,000 / 25 | Yes |
+| | coal / gas Opex | 225 k / 266.025 k currency | 225,000 / 266,025 | Yes |
 | | coal_start_ups (custom statistic) | 1 | 1 | Yes |
 | Time-varying costs | Objective | 40 | 40 | Yes |
 | | cheap-committable p / status | 0, 0.1, 10, 0.1, 0.1 / 0, 1, 1, 1, 1 | same | Yes |
@@ -283,36 +293,39 @@ generator's on/off series, read from the series page's **Download CSV**.
 | | gas p | 0, 200, 6000, 4000, 3000, 500, 0 | same | Yes |
 | Rolling horizon, one window | Objective | 2,227,450 | 2,227,450 | Yes |
 | | coal status | 1, 1, 0, 0, then 1, 1, 1, 0, 0 five times, then 1 | same | Yes |
-| | Objective with Mip gap 0.5, same version | 2,227,450 | 2,227,450 | Yes |
+| | Objective with MIP gap 0.5, same version | 2,227,450 | 2,227,450 | Yes |
 | Rolling horizon, upstream's six windows | Total cost of the joined result | 2,227,450 | 2,225,000 fuel + 1,450 start-up + 1,000 shut-down = 2,227,450 | Same cost |
 
 The UI reproduces every one of the nine answers, on/off series included. The rolling
 horizon is solved as one 30-timestep problem, which here costs the same as upstream's six
 windows; with a longer load profile it need not.
-
 ## Bugs
 
-- [#1783](https://github.com/transition-zero/tz-ps-composer/issues/1783) Typing into a selected cell of the series panel drops the keys (open)
-- [#1779](https://github.com/transition-zero/tz-ps-composer/issues/1779) Escape inside an editor closes the whole sheet or panel, not just the editor (open)
-- [#1781](https://github.com/transition-zero/tz-ps-composer/issues/1781) Series charts end at the last timestep, so its value shows only as a vertical line at the right edge (open)
-- [#1773](https://github.com/transition-zero/tz-ps-composer/issues/1773) After a run succeeds, the network page and header can still show it as Running or Run queued (open)
-- [#1787](https://github.com/transition-zero/tz-ps-composer/issues/1787) The History card cuts its All runs button at the right edge (open)
-- [#1784](https://github.com/transition-zero/tz-ps-composer/issues/1784) An edited series cell reads 3000 while the saved cells beside it read 4,000 (open)
-- [#1711](https://github.com/transition-zero/tz-ps-composer/issues/1711) A long unit is cut off in the Add sheet: Marginal Cost Quadratic reads currency/MW… (open)
-- [#1712](https://github.com/transition-zero/tz-ps-composer/issues/1712) History shows a raw request id (request urn:uuid:…) under a version with no description (open)
-- [#1780](https://github.com/transition-zero/tz-ps-composer/issues/1780) Series charts label the time axis with US dates and a 12-hour clock (open)
+- [#2105](https://github.com/transition-zero/tz-ps-composer/issues/2105) On a run's page, the run id's Copy button wraps onto a line of its own (open)
+- [#2106](https://github.com/transition-zero/tz-ps-composer/issues/2106) Saving a custom statistic adds a version titled "replace derived values" (open)
+- [#2108](https://github.com/transition-zero/tz-ps-composer/issues/2108) On a type's page after a run, the breadcrumb cuts the network and type names to a few letters (open)
+- [#2109](https://github.com/transition-zero/tz-ps-composer/issues/2109) A series chart clips its last time-axis label at the right edge (open)
+- [#1783](https://github.com/transition-zero/tz-ps-composer/issues/1783) Typing into a selected cell of the series panel drops the keys (closed)
+- [#1779](https://github.com/transition-zero/tz-ps-composer/issues/1779) Escape inside an editor closes the whole sheet or panel, not just the editor (closed)
+- [#1781](https://github.com/transition-zero/tz-ps-composer/issues/1781) Series charts end at the last timestep, so its value shows only as a vertical line at the right edge (closed)
+- [#1773](https://github.com/transition-zero/tz-ps-composer/issues/1773) After a run succeeds, the network page and header can still show it as Running or Run queued (closed)
+- [#1787](https://github.com/transition-zero/tz-ps-composer/issues/1787) The History card cuts its All runs button at the right edge (closed)
+- [#1784](https://github.com/transition-zero/tz-ps-composer/issues/1784) An edited series cell reads 3000 while the saved cells beside it read 4,000 (closed)
+- [#1711](https://github.com/transition-zero/tz-ps-composer/issues/1711) A long unit is cut off in the Add sheet: Marginal Cost Quadratic reads currency/MW… (closed)
+- [#1712](https://github.com/transition-zero/tz-ps-composer/issues/1712) History shows a raw request id (request urn:uuid:…) under a version with no description (closed)
+- [#1780](https://github.com/transition-zero/tz-ps-composer/issues/1780) Series charts label the time axis with US dates and a 12-hour clock (closed)
 
 ## Missing features
 
 - [#1413](https://github.com/transition-zero/tz-ps-composer/issues/1413) Support PyPSA's other optimisation methods (rolling horizon, SCLOPF, MGA, AC power-flow check, …) (open)
 - [#1804](https://github.com/transition-zero/tz-ps-composer/issues/1804) Built-in opex mixes start-up and shut-down costs with fuel cost (open)
-- [#1806](https://github.com/transition-zero/tz-ps-composer/issues/1806) No Initial Status field for a committable generator (open)
+- [#1806](https://github.com/transition-zero/tz-ps-composer/issues/1806) No Initial Status field for a committable generator (closed)
 
 ## Hard to do
 
-- [#1798](https://github.com/transition-zero/tz-ps-composer/issues/1798) Committable, the unit commitment fields and the ramp limits are only under Show all fields (open)
-- [#1713](https://github.com/transition-zero/tz-ps-composer/issues/1713) Dispatch and flow (P, P0, P1) are off screen even with Columns → Outputs only (open)
-- [#1799](https://github.com/transition-zero/tz-ps-composer/issues/1799) Start Up and Shut Down read 1 when they carry no cost, with no note (open)
-- [#1800](https://github.com/transition-zero/tz-ps-composer/issues/1800) Built-in statistics put Capex, Opex and Revenue past the right edge at 1440 px (open)
-- [#1095](https://github.com/transition-zero/tz-ps-composer/issues/1095) Hold series edits locally with the component draft and save them together (open)
-- [#1792](https://github.com/transition-zero/tz-ps-composer/issues/1792) The network page's Latest run shows the objective only in scientific notation (open)
+- [#2104](https://github.com/transition-zero/tz-ps-composer/issues/2104) Built-in statistics cut off their headers and put Opex past the right edge at 1440 px (open)
+- [#1798](https://github.com/transition-zero/tz-ps-composer/issues/1798) Committable, the unit commitment fields and the ramp limits are only under Show all fields (closed)
+- [#1713](https://github.com/transition-zero/tz-ps-composer/issues/1713) Dispatch and flow (P, P0, P1) are off screen even with Columns → Outputs only (closed)
+- [#1799](https://github.com/transition-zero/tz-ps-composer/issues/1799) Start Up and Shut Down read 1 when they carry no cost, with no note (closed)
+- [#1792](https://github.com/transition-zero/tz-ps-composer/issues/1792) The network page's Latest run shows the objective only in scientific notation (closed)
+- [#1095](https://github.com/transition-zero/tz-ps-composer/issues/1095) Hold series edits locally with the component draft and save them together (closed)
