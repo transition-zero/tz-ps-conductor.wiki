@@ -282,7 +282,7 @@ export default async function (w: Walk) {
 	// 6. Add the battery
 	w.step(
 		"Add the battery",
-		"**Add component → StorageUnit.** Name `battery`, Bus `seville`, Carrier `battery`; tick **P Nom Extendable**; Max Hours 4; Efficiency Store and Efficiency Dispatch 0.9486832980505138, the square root of 0.9. The calculator takes one overnight cost, so enter 770 per kW, the inverter's 170 plus four hours of storage at 150, with 0.05 and 25 years. Click **Use**.",
+		"**Add component → StorageUnit.** Name `battery`, Bus `seville`, Carrier `battery`; tick **P Nom Extendable**; Max Hours 4; Efficiency Store and Efficiency Dispatch 0.9486832980505138, the square root of 0.9. In the Capital Cost calculator, enter a discount rate of 0.05 and the inverter, 170 per kW over 25 years; then click **Add a part** and enter the storage, 150 per **kWh × Max Hours** over 25 years. Click **Use**.",
 	);
 	sheet = await openAdd("StorageUnit");
 	await textbox(sheet, "Name").fill("battery");
@@ -292,14 +292,22 @@ export default async function (w: Walk) {
 	await textbox(sheet, "Max Hours").fill("4");
 	await textbox(sheet, "Efficiency Store").fill(EFFICIENCY);
 	await textbox(sheet, "Efficiency Dispatch").fill(EFFICIENCY);
-	panel = await calculate(sheet, "770", "11-battery-cost-calculator");
+	panel = await calculate(sheet, "170");
+	const addPart = panel.getByRole("button", { name: "Add a part" });
 	await w.finding(
 		"#1795",
 		"A capital cost with several parts cannot be entered: the calculator takes one overnight cost and one lifetime",
-		async () =>
-			(await panel.getByLabel("Overnight cost", { exact: true }).count()) === 1 &&
-			(await panel.getByLabel("Lifetime", { exact: true }).count()) === 1,
+		async () => (await addPart.count()) === 0,
 	);
+	await addPart.click();
+	const storage = panel.getByRole("group", { name: "Part 2" });
+	await storage.getByLabel("Overnight cost", { exact: true }).fill("150");
+	await storage.getByRole("button", { name: "kWh × Max Hours", exact: true }).click();
+	await storage.getByLabel("Lifetime", { exact: true }).fill("25");
+	const breakdown = panel.getByRole("list", { name: "Breakdown" });
+	await expect(breakdown).toContainText("Part 2: Annual cost");
+	await breakdown.locator("li").last().scrollIntoViewIfNeeded();
+	await w.shot("11-battery-cost-calculator", panel.getByRole("button", { name: "Use", exact: true }));
 	await panel.getByRole("button", { name: "Use", exact: true }).click();
 	await expect(textbox(sheet, "Capital Cost")).not.toHaveValue("");
 	const batteryWritten = Number(await textbox(sheet, "Capital Cost").inputValue());
@@ -358,6 +366,7 @@ export default async function (w: Walk) {
 	await addSeries.click();
 	const seriesSheet = page.getByRole("dialog").filter({ hasText: "Load from CSV" }).last();
 	const loadFromCsv = seriesSheet.getByRole("button", { name: "Load from CSV" });
+	await expect(loadFromCsv).toBeInViewport({ ratio: 1 });
 	await w.shot("15-series-sheet", loadFromCsv);
 	await loadFromCsv.click();
 	const loadDialog = page.getByRole("dialog", { name: "Load p_max_pu for solar" });
@@ -382,11 +391,6 @@ export default async function (w: Walk) {
 	await toNetworkPage();
 	const history = main.getByRole("region", { name: "History" });
 	await expect(history).toContainText("Components");
-	await w.finding(
-		"#1095",
-		"A CSV series load saves a version at once, outside the draft",
-		async () => /Load p_max_pu for solar/.test(await history.innerText()),
-	);
 
 	if ((await seriesDraft.count()) > 0) {
 		const saveSeries = seriesDraft.getByRole("button", { name: /^Save/ }).first();
@@ -469,8 +473,8 @@ export default async function (w: Walk) {
 	const builtIn = main.getByRole("region", { name: "Built-in statistics" });
 	await expect(builtIn.getByRole("table").or(builtIn.getByRole("grid")).first()).toBeVisible({ timeout: 60_000 });
 	await w.finding(
-		"#1800",
-		"Built-in statistics use attribute names as headings and run past the right edge at 1440 px",
+		"#2104",
+		"Built-in statistics cut off their headers and put Opex past the right edge at 1440 px",
 		async () =>
 			/optimal_capacity|\bsupply\b/.test(await builtIn.innerText()) ||
 			(await builtIn.getByRole("grid").first().evaluate((el) =>
@@ -518,6 +522,35 @@ export default async function (w: Walk) {
 	await statPanel.getByRole("textbox", { name: "Name" }).fill("average_cost");
 	await statPanel.getByRole("textbox", { name: "Unit (optional)" }).fill("currency/MWh");
 	await statPanel.getByLabel("Expression").fill("objective() / sum(withdrawal(Load))");
+	await w.finding(
+		"#1779",
+		"Escape inside an editor closes the whole sheet or panel, not just the editor",
+		async () => {
+			await statPanel.getByLabel("Expression").press("Escape");
+			// A sheet that closes fades out; wait for that before asking.
+			await page.evaluate(() =>
+				Promise.all(
+					document
+						.getAnimations()
+						.filter((a) => a.effect?.getComputedTiming().endTime !== Infinity)
+						.map((a) => a.finished.catch(() => {})),
+				),
+			);
+			const hidden = !(await statPanel.isVisible());
+			const keep = page.getByRole("button", { name: "Keep editing" });
+			if (await keep.isVisible()) {
+				await keep.click();
+				await expect(keep).toBeHidden();
+			}
+			return hidden;
+		},
+	);
+	if (!(await statPanel.isVisible())) {
+		await addStatistic.click();
+		await statPanel.getByRole("textbox", { name: "Name" }).fill("average_cost");
+		await statPanel.getByRole("textbox", { name: "Unit (optional)" }).fill("currency/MWh");
+		await statPanel.getByLabel("Expression").fill("objective() / sum(withdrawal(Load))");
+	}
 	await statPanel.getByRole("heading", { name: "Add custom statistic" }).click();
 	const previewed = statPanel.getByRole("region", { name: "Value" }).locator("p").filter({ hasText: /\d\.\d/ }).last();
 	await expect(previewed).toBeVisible({ timeout: 60_000 });
@@ -587,6 +620,11 @@ export default async function (w: Walk) {
 		},
 	);
 	await toNetworkPage();
+	await w.finding(
+		"#2106",
+		"Saving a custom statistic adds a version titled replace derived values",
+		async () => /replace derived values/.test(await history.innerText()),
+	);
 	await w.finding(
 		"#1659",
 		"No export of the whole network to a file",

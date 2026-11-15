@@ -1,10 +1,10 @@
 # Quickstart 3: sizing solar and a battery for a data centre
 
-Built with [b59f6b545](https://github.com/transition-zero/tz-ps-composer/commit/b59f6b5458c141b2d87647133a500a7ece412d39) on 10 Nov 2026.
+Built with [d1d8dfab9](https://github.com/transition-zero/tz-ps-composer/commit/d1d8dfab97a2b19ede286bf5b5d19b7e4e273155) on 15 Nov 2026, from the `integration/fixes-2026-11-15` branch: `main` plus open fix PRs, not `main` alone.
 
 [All walkthroughs](Walkthroughs)
 
-https://github.com/user-attachments/assets/01c75e52-9ad9-43e0-9ede-3e74558017ec
+https://github.com/user-attachments/assets/5fd4835e-b590-423c-add4-bd4a986933a5
 
 ## What it models
 
@@ -80,7 +80,7 @@ Capital Cost becomes 28380.98291969184 currency/MW.
 
 ### 6. Add the battery
 
-**Add component → StorageUnit.** Name `battery`, Bus `seville`, Carrier `battery`; tick **P Nom Extendable**; Max Hours 4; Efficiency Store and Efficiency Dispatch 0.9486832980505138, the square root of 0.9. The calculator takes one overnight cost, so enter 770 per kW, the inverter's 170 plus four hours of storage at 150, with 0.05 and 25 years. Click **Use**.
+**Add component → StorageUnit.** Name `battery`, Bus `seville`, Carrier `battery`; tick **P Nom Extendable**; Max Hours 4; Efficiency Store and Efficiency Dispatch 0.9486832980505138, the square root of 0.9. In the Capital Cost calculator, enter a discount rate of 0.05 and the inverter, 170 per kW over 25 years; then click **Add a part** and enter the storage, 150 per **kWh × Max Hours** over 25 years. Click **Use**.
 
 | Field | Value |
 |---|---|
@@ -88,7 +88,9 @@ Capital Cost becomes 28380.98291969184 currency/MW.
 | Max Hours | 4 |
 | Efficiency Store | 0.9486832980505138 |
 | Efficiency Dispatch | 0.9486832980505138 |
-| Capital Cost | calculator: 770 per kW, 0.05, 25 years |
+| Capital Cost, discount rate | 0.05 per unit |
+| Capital Cost, part 1 (inverter) | 170, Units, per kW; 25 years |
+| Capital Cost, part 2 (storage) | 150, Units, per kWh × Max Hours; 25 years |
 
 Capital Cost becomes 54633.39212040679 currency/MW.
 
@@ -174,11 +176,12 @@ The UI reproduces PyPSA's answer to every digit shown, the objective included.
 
 ## Bugs
 
-- [#1780](https://github.com/transition-zero/tz-ps-composer/issues/1780) Series charts label the time axis with US dates and a 12-hour clock (open)
-- [#1711](https://github.com/transition-zero/tz-ps-composer/issues/1711) A long unit is cut off in the Add sheet: Marginal Cost Quadratic reads currency/MW… (open)
-- [#1712](https://github.com/transition-zero/tz-ps-composer/issues/1712) History shows a raw request id (request urn:uuid:…) under a version with no description (open)
-- [#1785](https://github.com/transition-zero/tz-ps-composer/issues/1785) A toast covers the buttons at the foot of a dialog or sheet (open)
-- [#1779](https://github.com/transition-zero/tz-ps-composer/issues/1779) Escape inside an editor closes the whole sheet or panel, not just the editor (open)
+- [#2106](https://github.com/transition-zero/tz-ps-composer/issues/2106) Saving a custom statistic adds a version titled "replace derived values" (open)
+- [#1780](https://github.com/transition-zero/tz-ps-composer/issues/1780) Series charts label the time axis with US dates and a 12-hour clock (closed)
+- [#1711](https://github.com/transition-zero/tz-ps-composer/issues/1711) A long unit is cut off in the Add sheet: Marginal Cost Quadratic reads currency/MW… (closed)
+- [#1712](https://github.com/transition-zero/tz-ps-composer/issues/1712) History shows a raw request id (request urn:uuid:…) under a version with no description (closed)
+- [#1785](https://github.com/transition-zero/tz-ps-composer/issues/1785) A toast covers the buttons at the foot of a dialog or sheet (closed)
+- [#1779](https://github.com/transition-zero/tz-ps-composer/issues/1779) Escape inside an editor closes the whole sheet or panel, not just the editor (closed)
 
 ## Missing features
 
@@ -188,6 +191,6 @@ The UI reproduces PyPSA's answer to every digit shown, the objective included.
 
 ## Hard to do
 
-- [#1095](https://github.com/transition-zero/tz-ps-composer/issues/1095) Hold series edits locally with the component draft and save them together (open)
-- [#1800](https://github.com/transition-zero/tz-ps-composer/issues/1800) Built-in statistics put Capex, Opex and Revenue past the right edge at 1440 px (open)
-- [#1713](https://github.com/transition-zero/tz-ps-composer/issues/1713) Dispatch and flow (P, P0, P1) are off screen even with Columns → Outputs only (open)
+- [#2104](https://github.com/transition-zero/tz-ps-composer/issues/2104) Built-in statistics cut off their headers and put Opex past the right edge at 1440 px (open)
+- [#1095](https://github.com/transition-zero/tz-ps-composer/issues/1095) Hold series edits locally with the component draft and save them together (closed)
+- [#1713](https://github.com/transition-zero/tz-ps-composer/issues/1713) Dispatch and flow (P, P0, P1) are off screen even with Columns → Outputs only (closed)
