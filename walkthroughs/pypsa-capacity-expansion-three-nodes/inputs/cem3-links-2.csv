@@ -1,0 +1,13 @@
+name,bus0,bus1,carrier,p_nom_extendable,efficiency,capital_cost
+VIC electrolysis,VIC,VIC hydrogen,electrolysis,true,0.7,177381.143248074
+VIC turbine,VIC hydrogen,VIC,turbine,true,0.4,141904.9145984592
+VIC battery charger,VIC,VIC battery,battery charger,true,0.95,38851.37248963698
+VIC battery discharger,VIC battery,VIC,battery discharger,true,0.95,
+SA electrolysis,SA,SA hydrogen,electrolysis,true,0.7,177381.143248074
+SA turbine,SA hydrogen,SA,turbine,true,0.4,141904.9145984592
+SA battery charger,SA,SA battery,battery charger,true,0.95,38851.37248963698
+SA battery discharger,SA battery,SA,battery discharger,true,0.95,
+NSW electrolysis,NSW,NSW hydrogen,electrolysis,true,0.7,177381.143248074
+NSW turbine,NSW hydrogen,NSW,turbine,true,0.4,141904.9145984592
+NSW battery charger,NSW,NSW battery,battery charger,true,0.95,38851.37248963698
+NSW battery discharger,NSW battery,NSW,battery discharger,true,0.95,

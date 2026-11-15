@@ -1,0 +1,4 @@
+name,bus0,bus1,carrier,p_nom_extendable,p_min_pu,capital_cost
+VIC-NSW,VIC,NSW,HVDC,true,-1,40794.712816224484
+VIC-SA,VIC,SA,HVDC,true,-1,37880.804757922735
+NSW-SA,NSW,SA,HVDC,true,-1,67019.88534094022

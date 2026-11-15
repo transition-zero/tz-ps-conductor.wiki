@@ -1,10 +1,10 @@
 # Capacity expansion: three regions of Australia
 
-Built with [b59f6b545](https://github.com/transition-zero/tz-ps-composer/commit/b59f6b5458c141b2d87647133a500a7ece412d39) on 10 Nov 2026.
+Built with [d1d8dfab9](https://github.com/transition-zero/tz-ps-composer/commit/d1d8dfab97a2b19ede286bf5b5d19b7e4e273155) on 15 Nov 2026, from the `integration/fixes-2026-11-15` branch: `main` plus open fix PRs, not `main` alone.
 
 [All walkthroughs](Walkthroughs)
 
-https://github.com/user-attachments/assets/f743bf77-ae89-4dd7-a4a1-e3902930ede6
+https://github.com/user-attachments/assets/5c98f558-2746-4367-aa67-a4b7a37d7c96
 
 ## What it models
 
@@ -19,18 +19,19 @@ solved three times on one growing network:
    with each charger sized at 0.95 × its discharger;
 3. plus three bidirectional HVDC links.
 
-Upstream keeps every third hour of the year, 2,920 timesteps, **each weighted 3 hours**.
-The UI has no snapshot weighting, so this walkthrough builds the rescaled model from the
-start: every Marginal Cost × 3 (wind 0.5 → **1.5**, load shedding 3000 → **9000**) and
-every Store's Capital Cost × 3. Store sizes then come out ÷ 3, and prices and energies
-× 3. Upstream solves with Gurobi; the UI and the reference use HiGHS.
+Upstream keeps every third hour of the year: 2,920 timesteps, each weighted 3 hours
+(`n.snapshot_weightings = 3`). Step 3 sets the same weightings from the time axis's
+spacing, so every value is typed as upstream writes it and each run gives upstream's
+answer. Upstream solves with Gurobi; the UI and the reference use HiGHS.
 
 **Data.** Upstream's two files, `australia-example-p_set.csv` and
-`australia-example-p_max_pu.csv` from tubcloud.tu-berlin.de, cut to every third row in a
-scratch script. The p_max_pu file also has its two header rows (region, technology)
-merged into one, such as `VIC wind`, and the p_set columns are named as the loads, such
-as `VIC load`. The cut is needed because the UI fits an hourly file to 3-hourly
-timesteps by taking the mean of each 3 hours, where upstream takes every third value.
+`australia-example-p_max_pu.csv` from tubcloud.tu-berlin.de, cut to every third row, as
+upstream does with `[::3]`, so that the time axis can be read from the load file. The
+p_max_pu file also has its two header rows (region, technology) merged into one, such as
+`VIC wind`, and the p_set columns are named as the loads, such as `VIC load`, so that every
+column matches by name. The upstream files, the prepared files and the script that makes
+them (`prepare.py`) are in the wiki's git repository, in
+`walkthroughs/pypsa-capacity-expansion-three-nodes/`.
 
 | Cost | Upstream | Capital Cost in the UI |
 |---|---|---|
@@ -39,8 +40,8 @@ timesteps by taking the mean of each 3 hours, where upstream takes every third v
 | Electrolysis | annuity(0.05, 25) × 2,500,000 | 177381.143248074 |
 | Turbine | annuity(0.05, 25) × 2,000,000 | 141904.9145984592 |
 | Battery charger | annuity(0.05, 10) × 300,000 | 38851.37248963698 |
-| Hydrogen storage | annuity(0.05, 30) × 80 | 5.204114806422125 **× 3** = 15.612344419266375 |
-| Battery storage | annuity(0.05, 25) × 250,000 | 17738.1143248074 **× 3** = 53214.3429744222 |
+| Hydrogen storage | annuity(0.05, 30) × 80 | 5.204114806422125 |
+| Battery storage | annuity(0.05, 25) × 250,000 | 17738.1143248074 |
 | HVDC, per link | annuity(0.05, 40) × 1,000 × km | 40794.712816224484 (VIC-NSW, 700 km), 37880.804757922735 (VIC-SA, 650 km), 67019.88534094022 (NSW-SA, 1,150 km) |
 
 ## Steps
@@ -57,9 +58,17 @@ timesteps by taking the mean of each 3 hours, where upstream takes every third v
 
 ![New network](images/walkthroughs/pypsa-capacity-expansion-three-nodes/02-new-network.png)
 
-### 3. Import the stage 1 components
+### 3. Weight each timestep 3 hours
 
-On each type's grid, click **Import**, choose the file and click **Add N**: 14 carriers, 3 buses, 3 loads and 9 generators. The first grid, Carrier, is reached by its address, because closing **Add component**'s sheet goes back to the network page; from a type's grid, the type in the breadcrumb switches to any other.
+Under **Snapshot weightings** on the time axis, click **Set from spacing**. Objective, Generators and Stores now read 3 on 2,920 snapshots, as upstream sets them.
+
+![Set from spacing](images/walkthroughs/pypsa-capacity-expansion-three-nodes/03-set-from-spacing.png)
+
+![Weightings of 3](images/walkthroughs/pypsa-capacity-expansion-three-nodes/04-weightings.png)
+
+### 4. Import the stage 1 components
+
+On each type's grid, click **Import**, choose the file and click **Add N**: 14 carriers, 3 buses, 3 loads and 9 generators. For the first, **Add component → Carrier**, then close the sheet: the empty Carrier grid stays open. From a type's grid, the type in the breadcrumb switches to any other.
 
 | Grid | File | Rows |
 |---|---|---|
@@ -72,78 +81,82 @@ On each type's grid, click **Import**, choose the file and click **Add N**: 14 c
 
 ```csv
 name,bus,carrier,p_nom,p_nom_extendable,capital_cost,marginal_cost
-VIC wind,VIC,wind,,true,130102.87016055314,1.5
-SA wind,SA,wind,,true,130102.87016055314,1.5
-NSW wind,NSW,wind,,true,130102.87016055314,1.5
+VIC wind,VIC,wind,,true,130102.87016055314,0.5
+SA wind,SA,wind,,true,130102.87016055314,0.5
+NSW wind,NSW,wind,,true,130102.87016055314,0.5
 VIC solar,VIC,solar,,true,45536.0045561936,
 SA solar,SA,solar,,true,45536.0045561936,
 NSW solar,NSW,solar,,true,45536.0045561936,
-VIC load shedding,VIC,load shedding,9526.119999999999,,,9000.0
-SA load shedding,SA,load shedding,3374.1949999999997,,,9000.0
-NSW load shedding,NSW,load shedding,14552.795,,,9000.0
+VIC load shedding,VIC,load shedding,9526.119999999999,,,3000
+SA load shedding,SA,load shedding,3374.1949999999997,,,3000
+NSW load shedding,NSW,load shedding,14552.795,,,3000
 ```
 
 Load shedding P Nom is each region's hourly peak, as upstream takes it before cutting to
-3-hourly.
+3-hourly. The import review lists each row's values before they are added.
 
-![Import generators](images/walkthroughs/pypsa-capacity-expansion-three-nodes/03-import-generators.png)
+![Import generators](images/walkthroughs/pypsa-capacity-expansion-three-nodes/05-import-generators.png)
 
-![Generators in the draft](images/walkthroughs/pypsa-capacity-expansion-three-nodes/04-generators-draft.png)
+![Generators in the draft](images/walkthroughs/pypsa-capacity-expansion-three-nodes/06-generators-draft.png)
 
-![The series page lists no loads while they are in the draft](images/walkthroughs/pypsa-capacity-expansion-three-nodes/05-series-in-draft.png)
+The loads' series page already offers **Add series** while they are only in the draft.
 
-### 4. Save stage 1
+![Series page with the loads in the draft](images/walkthroughs/pypsa-capacity-expansion-three-nodes/07-series-in-draft.png)
+
+### 5. Save stage 1
 
 Click **Save version…**, title it `Stage 1: wind, solar and load shedding`, and click **Save version**.
 
-![Save stage 1](images/walkthroughs/pypsa-capacity-expansion-three-nodes/06-save-stage-1.png)
+![Save stage 1](images/walkthroughs/pypsa-capacity-expansion-three-nodes/08-save-stage-1.png)
 
-### 5. Import the series as sheets
+### 6. Import the series as sheets
 
 Open **Load**, then **Edit series**, and set **Attribute** to **p_set**. Click **Import a sheet** and choose `australia-p_set-3h.csv`: its three columns match the loads by name. Click **Import 3 series**. Do the same on **Generator**, Attribute **p_max_pu**, with `australia-p_max_pu-3h.csv`, and click **Import 6 series**.
 
-![Series page](images/walkthroughs/pypsa-capacity-expansion-three-nodes/07-series-page.png)
+![Series page](images/walkthroughs/pypsa-capacity-expansion-three-nodes/09-series-page.png)
 
-Upstream's hourly p_set file, with one column pointed at a load by hand: the fit takes
-the mean of each 3 hours, and the count still reads "0 of 3 columns matched".
+Upstream's hourly p_set file, with one column pointed at a load by hand: the count reads
+"1 of 3 columns matched", and the fit offers **Mean within the timestep** or **Value at
+the timestep**, which is upstream's `[::3]`.
 
-![Hourly file fitted by the mean](images/walkthroughs/pypsa-capacity-expansion-three-nodes/08-hourly-file-fit.png)
+![Hourly file fitted to 3-hourly timesteps](images/walkthroughs/pypsa-capacity-expansion-three-nodes/10-hourly-file-fit.png)
 
-![Import p_set](images/walkthroughs/pypsa-capacity-expansion-three-nodes/09-import-p-set.png)
+![Import p_set](images/walkthroughs/pypsa-capacity-expansion-three-nodes/11-import-p-set.png)
 
-Upstream's p_max_pu file, two header rows as published: the import now joins them
+Upstream's p_max_pu file, two header rows as published: the import joins them
 (`VIC onwind`, `VIC solar`), so the solar columns match and the `onwind` ones need
 pointing at the wind generators.
 
-![Two header rows](images/walkthroughs/pypsa-capacity-expansion-three-nodes/10-two-header-file.png)
+![Two header rows](images/walkthroughs/pypsa-capacity-expansion-three-nodes/12-two-header-file.png)
 
-![Import p_max_pu](images/walkthroughs/pypsa-capacity-expansion-three-nodes/11-import-p-max-pu.png)
+![Import p_max_pu](images/walkthroughs/pypsa-capacity-expansion-three-nodes/13-import-p-max-pu.png)
 
-### 6. Run stage 1
+### 7. Run stage 1
 
 Click **Run…**, keep the defaults (Method **Optimize**), and click **Run**. Follow the run until it succeeds.
 
-![Run dialog](images/walkthroughs/pypsa-capacity-expansion-three-nodes/12-run-dialog.png)
+![Run dialog](images/walkthroughs/pypsa-capacity-expansion-three-nodes/14-run-dialog.png)
 
-![Stage 1 objective](images/walkthroughs/pypsa-capacity-expansion-three-nodes/13-stage-1-objective.png)
+![Stage 1 objective](images/walkthroughs/pypsa-capacity-expansion-three-nodes/15-stage-1-objective.png)
 
-### 7. Read the stage 1 capacities
+### 8. Read the stage 1 capacities
 
 Open **Generator** and click **Columns → Outputs only**. P Nom Opt holds each generator's size.
 
-![Stage 1 generators](images/walkthroughs/pypsa-capacity-expansion-three-nodes/14-stage-1-generators.png)
+![Stage 1 generators](images/walkthroughs/pypsa-capacity-expansion-three-nodes/16-stage-1-generators.png)
 
-### 8. Add the average cost and the VIC price
+### 9. Add the average cost and the VIC price
 
-On the network page, click **Open statistics**, then **Add custom statistic** twice: `average_cost`, unit `currency/MWh`, `objective() / sum(withdrawal(Load)) / 3`; and `VIC_price`, unit `currency/MWh`, `mean(Bus[name="VIC"].marginal_price) / 3`. The `/ 3` undoes the rescaling.
+On the network page, click **Open statistics**, then **Add custom statistic** twice: `average_cost`, unit `currency/MWh`, `objective() / sum(withdrawal(Load))`; and `VIC_price`, unit `currency/MWh`, `mean(Bus[name="VIC"].marginal_price)`.
 
-Upstream's own average cost also divides by 3, because it sums the load unweighted.
+Upstream's average cost sums the 3-hourly load unweighted and divides by 3 again; the
+withdrawal here is weighted, so neither statistic divides by 3.
 
-![Average cost](images/walkthroughs/pypsa-capacity-expansion-three-nodes/15-average-cost.png)
+![Average cost](images/walkthroughs/pypsa-capacity-expansion-three-nodes/17-average-cost.png)
 
-![Stage 1 statistics](images/walkthroughs/pypsa-capacity-expansion-three-nodes/16-stage-1-statistics.png)
+![Stage 1 statistics](images/walkthroughs/pypsa-capacity-expansion-three-nodes/18-stage-1-statistics.png)
 
-### 9. Add the storage
+### 10. Add the storage
 
 Import `cem3-buses-2.csv` on **Bus** (6 buses), `cem3-links-2.csv` on **Link** (12 links: electrolysis, turbine, battery charger and discharger in each region) and `cem3-stores.csv` on **Store** (6 stores). Then **Save version…** as `Stage 2: hydrogen and battery storage`.
 
@@ -157,41 +170,41 @@ Links per region (VIC shown; SA and NSW the same):
 | VIC battery discharger | VIC battery | VIC | 0.95 | |
 
 All with P Nom Extendable. Stores: `VIC hydrogen storage` on `VIC hydrogen`, Capital Cost
-15.612344419266375; `VIC battery storage` on `VIC battery`, 53214.3429744222; both E Nom
+5.204114806422125; `VIC battery storage` on `VIC battery`, 17738.1143248074; both E Nom
 Extendable and E Cyclic.
 
-![Import links](images/walkthroughs/pypsa-capacity-expansion-three-nodes/17-import-links.png)
+![Import links](images/walkthroughs/pypsa-capacity-expansion-three-nodes/19-import-links.png)
 
-### 10. Tie each charger to its discharger
+### 11. Tie each charger to its discharger
 
 Upstream adds one constraint for all chargers; here it takes one per region. On the network page, click **Add constraint**: `VIC charger ratio`, `sum(Link[name="VIC battery charger"].p_nom) - 0.95 * sum(Link[name="VIC battery discharger"].p_nom) == 0`, and **Save**. Do the same for `SA` and `NSW`.
 
 Written once over every charger, the expression is refused: each side matches three
 links.
 
-![One constraint for all chargers](images/walkthroughs/pypsa-capacity-expansion-three-nodes/18-one-constraint-for-all.png)
+![One constraint for all chargers](images/walkthroughs/pypsa-capacity-expansion-three-nodes/20-one-constraint-for-all.png)
 
-![Add constraint](images/walkthroughs/pypsa-capacity-expansion-three-nodes/19-add-constraint.png)
+![Add constraint](images/walkthroughs/pypsa-capacity-expansion-three-nodes/21-add-constraint.png)
 
-![Constraints](images/walkthroughs/pypsa-capacity-expansion-three-nodes/20-constraints.png)
+![Constraints](images/walkthroughs/pypsa-capacity-expansion-three-nodes/22-constraints.png)
 
-### 11. Run stage 2
+### 12. Run stage 2
 
 Click **Run…** and **Run**, and follow the run until it succeeds.
 
-![Run stage 2](images/walkthroughs/pypsa-capacity-expansion-three-nodes/21-run-stage-2.png)
+![Run stage 2](images/walkthroughs/pypsa-capacity-expansion-three-nodes/23-run-stage-2.png)
 
-![Stage 2 objective](images/walkthroughs/pypsa-capacity-expansion-three-nodes/22-stage-2-objective.png)
+![Stage 2 objective](images/walkthroughs/pypsa-capacity-expansion-three-nodes/24-stage-2-objective.png)
 
-### 12. Read the stage 2 sizes and duals
+### 13. Read the stage 2 sizes and duals
 
-Store sizes are in rescaled units: multiply by 3. On **Store**, VIC hydrogen storage's E Nom Opt is 1,007,456.58, so 3,022,369.7 MWh. On the network page, each constraint shows its dual.
+On **Store**, E Nom Opt holds each store's size: VIC hydrogen storage holds 3,022,369.7 MWh. On the network page, each constraint shows its dual.
 
-![Stage 2 stores](images/walkthroughs/pypsa-capacity-expansion-three-nodes/23-stage-2-stores.png)
+![Stage 2 stores](images/walkthroughs/pypsa-capacity-expansion-three-nodes/25-stage-2-stores.png)
 
-![Stage 2 duals](images/walkthroughs/pypsa-capacity-expansion-three-nodes/24-stage-2-duals.png)
+![Stage 2 duals](images/walkthroughs/pypsa-capacity-expansion-three-nodes/26-stage-2-duals.png)
 
-### 13. Add the HVDC links
+### 14. Add the HVDC links
 
 Import `cem3-links-3.csv` on **Link**: VIC-NSW, VIC-SA and NSW-SA, carrier HVDC, extendable, P Min Pu -1 so they run both ways. **Save version…** as `Stage 3: HVDC links`.
 
@@ -202,38 +215,33 @@ VIC-SA,VIC,SA,HVDC,true,-1,37880.804757922735
 NSW-SA,NSW,SA,HVDC,true,-1,67019.88534094022
 ```
 
-![Import HVDC](images/walkthroughs/pypsa-capacity-expansion-three-nodes/25-import-hvdc.png)
+![Import HVDC](images/walkthroughs/pypsa-capacity-expansion-three-nodes/27-import-hvdc.png)
 
-### 14. Run stage 3
+### 15. Run stage 3
 
 Click **Run…** and **Run**. This solve takes a few minutes.
 
-![Run stage 3](images/walkthroughs/pypsa-capacity-expansion-three-nodes/26-run-stage-3.png)
+![Run stage 3](images/walkthroughs/pypsa-capacity-expansion-three-nodes/28-run-stage-3.png)
 
-![Stage 3 objective](images/walkthroughs/pypsa-capacity-expansion-three-nodes/27-stage-3-objective.png)
+![Stage 3 objective](images/walkthroughs/pypsa-capacity-expansion-three-nodes/29-stage-3-objective.png)
 
-### 15. Read the HVDC sizes and the duals
+### 16. Read the HVDC sizes and the duals
 
 On **Link**, with **Columns → Outputs only**, P Nom Opt holds each HVDC link's size. The constraint duals and the statistics are on the network and statistics pages.
 
-Opened from the sidebar straight after the 5-minute solve, the network page said
-"Something went wrong" until **Try again**, and then still showed the run as running.
+![Stage 3 links](images/walkthroughs/pypsa-capacity-expansion-three-nodes/30-stage-3-links.png)
 
-![Network page error](images/walkthroughs/pypsa-capacity-expansion-three-nodes/network-page-error-1.png)
+![Stage 3 duals](images/walkthroughs/pypsa-capacity-expansion-three-nodes/31-stage-3-duals.png)
 
-![Stage 3 links](images/walkthroughs/pypsa-capacity-expansion-three-nodes/28-stage-3-links.png)
+![Stage 3 statistics](images/walkthroughs/pypsa-capacity-expansion-three-nodes/32-stage-3-statistics.png)
 
-![Stage 3 duals](images/walkthroughs/pypsa-capacity-expansion-three-nodes/29-stage-3-duals.png)
-
-![Stage 3 statistics](images/walkthroughs/pypsa-capacity-expansion-three-nodes/30-stage-3-statistics.png)
-
-### 16. Flows between regions
+### 17. Flows between regions
 
 On **Link**, open the VIC-NSW row's P0 series. A negative P0 is flow from NSW to VIC. Upstream shows the season with a 7-day rolling mean; the chart here draws all 2,920 values.
 
-![VIC-NSW P0](images/walkthroughs/pypsa-capacity-expansion-three-nodes/31-vic-nsw-p0.png)
+![VIC-NSW P0](images/walkthroughs/pypsa-capacity-expansion-three-nodes/33-vic-nsw-p0.png)
 
-![VIC-NSW flow](images/walkthroughs/pypsa-capacity-expansion-three-nodes/32-vic-nsw-flow.png)
+![VIC-NSW flow](images/walkthroughs/pypsa-capacity-expansion-three-nodes/34-vic-nsw-flow.png)
 
 ## Results compared with PyPSA
 
@@ -248,42 +256,47 @@ costs and HVDC sizes equal the published ones (3.16e10, 1.40e10, 1.30e10; 226.57
 | Stage 1 wind VIC / SA / NSW | 55,072.771739 / 12,037.052632 / 84,753.221154 MW | 55,072.772 / 12,037.053 / 84,753.221 | Yes |
 | Stage 1 average cost | 226.572105 | 226.572105 | Yes |
 | Stage 1 VIC mean price | 250.439589 | 250.439589 | Yes |
-| Stage 2 objective | 14,034,045,471.284813 | 14,034,045,471.284824 | Yes (8e-16) |
+| Stage 2 objective | 14,034,045,471.28482 | 14,034,045,471.284824 | Yes (3e-16) |
 | Stage 2 NSW battery charger / discharger | 11,425.153082 / 12,026.476928 MW | 11,425.153 / 12,026.477 | Yes |
-| Stage 2 VIC hydrogen store | 1,007,456.581283 × 3 | 3,022,369.7 MWh | Yes |
+| Stage 2 VIC hydrogen store | 3,022,369.74385 MWh | 3,022,369.743849 MWh | Yes |
 | Stage 2 charger duals VIC / SA / NSW | 0 / 2,939.550557 / 0 | 0 / 2,939.550557 / 0 | Yes |
 | Stage 2 average cost | 100.512549 | 100.512549 | Yes |
 | Stage 2 VIC mean price | 97.886648 | 97.886648 | Yes |
-| Stage 3 objective | 12,984,993,665.6492 | 12,984,993,665.649216 | Yes (1e-15) |
+| Stage 3 objective | 12,984,993,665.649216 | 12,984,993,665.649216 | Yes |
 | Stage 3 HVDC VIC-NSW / VIC-SA / NSW-SA | 2,512.595216 / 2,349.643925 / 434.719022 MW | 2,512.595216 / 2,349.643925 / 434.719022 | Yes |
 | Stage 3 charger duals VIC / SA / NSW | 1,896.184199 / 849.89539 / 0 | 1,896.184199 / 849.895390 / 0 | Yes |
 | Stage 3 average cost | 92.999186 | 92.999186 | Yes |
 | Stage 3 VIC mean price | 89.725646 | 89.725646 | Yes |
 
-With the rescaling, the UI reproduces every objective, capacity, price and dual of all
-three stages. The VIC-NSW mean flow (-677.25 MW here, -684.58 MW in PyPSA) is not
+With weightings of 3 set from the spacing, the UI reproduces every objective, capacity,
+store size, price and dual of all three stages as upstream writes the model, with no
+hand rescaling. The VIC-NSW mean flow (-680.72 MW here, -684.58 MW in PyPSA) is not
 compared: the links are lossless and free to run, so many flow patterns reach the same
 cost.
 
 ## Bugs
 
-- [#1774](https://github.com/transition-zero/tz-ps-composer/issues/1774) Opening the network right after a long solve shows "Something went wrong" (open)
-- [#1773](https://github.com/transition-zero/tz-ps-composer/issues/1773) After a run succeeds, the network page and header can still show it as Running or Run queued (open)
-- [#1791](https://github.com/transition-zero/tz-ps-composer/issues/1791) Import a sheet counts a column pointed at a component by hand as not matched (open)
-- [#1786](https://github.com/transition-zero/tz-ps-composer/issues/1786) On a type's page after a run, the breadcrumb wraps onto a second line (open)
-- [#1782](https://github.com/transition-zero/tz-ps-composer/issues/1782) Timestep labels read from a CSV show :00 seconds (open)
-- [#1712](https://github.com/transition-zero/tz-ps-composer/issues/1712) History shows a raw request id (request urn:uuid:…) under a version with no description (open)
+- [#2108](https://github.com/transition-zero/tz-ps-composer/issues/2108) On a type's page after a run, the breadcrumb cuts the network and type names to a few letters (open)
+- [#2109](https://github.com/transition-zero/tz-ps-composer/issues/2109) A series chart clips its last time-axis label at the right edge (open)
+- [#2106](https://github.com/transition-zero/tz-ps-composer/issues/2106) Saving a custom statistic adds a version titled "replace derived values" (open)
+- [#2105](https://github.com/transition-zero/tz-ps-composer/issues/2105) On a run's page, the run id's Copy button wraps onto a line of its own (open)
+- [#1774](https://github.com/transition-zero/tz-ps-composer/issues/1774) Opening the network right after a long solve shows "Something went wrong" (closed)
+- [#1773](https://github.com/transition-zero/tz-ps-composer/issues/1773) After a run succeeds, the network page and header can still show it as Running or Run queued (closed)
+- [#1791](https://github.com/transition-zero/tz-ps-composer/issues/1791) Import a sheet counts a column pointed at a component by hand as not matched (closed)
+- [#1786](https://github.com/transition-zero/tz-ps-composer/issues/1786) On a type's page after a run, the breadcrumb wraps onto a second line (closed)
+- [#1782](https://github.com/transition-zero/tz-ps-composer/issues/1782) Timestep labels read from a CSV show :00 seconds (closed)
+- [#1712](https://github.com/transition-zero/tz-ps-composer/issues/1712) History shows a raw request id (request urn:uuid:…) under a version with no description (closed)
 
 ## Missing features
 
-- [#1526](https://github.com/transition-zero/tz-ps-composer/issues/1526) Epic: Keep snapshot weightings, show them and solve with them (open)
 - [#1796](https://github.com/transition-zero/tz-ps-composer/issues/1796) A constraint covers one pair of components, so one is needed per region (open)
 - [#1801](https://github.com/transition-zero/tz-ps-composer/issues/1801) No energy balance chart, and no sum of one attribute across components over time (open)
 - [#1802](https://github.com/transition-zero/tz-ps-composer/issues/1802) No rolling mean or resampling in series charts (open)
-- [#1371](https://github.com/transition-zero/tz-ps-composer/issues/1371) A geographic Map tab for a network (closed)
+- [#1526](https://github.com/transition-zero/tz-ps-composer/issues/1526) Epic: Keep snapshot weightings, show them and solve with them (open)
 
 ## Hard to do
 
-- [#1794](https://github.com/transition-zero/tz-ps-composer/issues/1794) A series finer than the time axis is averaged, with no option to take the value at the timestep (open)
-- [#1095](https://github.com/transition-zero/tz-ps-composer/issues/1095) Hold series edits locally with the component draft and save them together (open)
-- [#1789](https://github.com/transition-zero/tz-ps-composer/issues/1789) There is no route to an empty type's grid, and so to its Import (open)
+- [#2104](https://github.com/transition-zero/tz-ps-composer/issues/2104) Built-in statistics cut off their headers and put Opex past the right edge at 1440 px (open)
+- [#1794](https://github.com/transition-zero/tz-ps-composer/issues/1794) A series finer than the time axis is averaged, with no option to take the value at the timestep (closed)
+- [#1095](https://github.com/transition-zero/tz-ps-composer/issues/1095) Hold series edits locally with the component draft and save them together (closed)
+- [#1789](https://github.com/transition-zero/tz-ps-composer/issues/1789) There is no route to an empty type's grid, and so to its Import (closed)

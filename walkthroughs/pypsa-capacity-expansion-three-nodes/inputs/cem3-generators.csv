@@ -1,0 +1,10 @@
+name,bus,carrier,p_nom,p_nom_extendable,capital_cost,marginal_cost
+VIC wind,VIC,wind,,true,130102.87016055314,0.5
+SA wind,SA,wind,,true,130102.87016055314,0.5
+NSW wind,NSW,wind,,true,130102.87016055314,0.5
+VIC solar,VIC,solar,,true,45536.0045561936,
+SA solar,SA,solar,,true,45536.0045561936,
+NSW solar,NSW,solar,,true,45536.0045561936,
+VIC load shedding,VIC,load shedding,9526.119999999999,,,3000
+SA load shedding,SA,load shedding,3374.1949999999997,,,3000
+NSW load shedding,NSW,load shedding,14552.795,,,3000

@@ -1,0 +1,7 @@
+name,bus,carrier,e_nom_extendable,e_cyclic,capital_cost
+VIC hydrogen storage,VIC hydrogen,hydrogen storage,true,true,5.204114806422125
+VIC battery storage,VIC battery,battery storage,true,true,17738.1143248074
+SA hydrogen storage,SA hydrogen,hydrogen storage,true,true,5.204114806422125
+SA battery storage,SA battery,battery storage,true,true,17738.1143248074
+NSW hydrogen storage,NSW hydrogen,hydrogen storage,true,true,5.204114806422125
+NSW battery storage,NSW battery,battery storage,true,true,17738.1143248074
