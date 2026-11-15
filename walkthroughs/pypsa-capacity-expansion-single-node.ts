@@ -7,7 +7,7 @@ import type { Walk } from "./runner.ts";
 const PROJECT = "Capacity expansion, single node";
 const NETWORK = "Electricity and hydrogen";
 // The inputs sit beside the script: `time-series-3h.csv` (upstream's file cut to every
-// third row by `cut_every_third.py`) and `carriers.csv`.
+// third row) and `carriers.csv`.
 const HERE = dirname(fileURLToPath(import.meta.url));
 const SERIES_FILE = join(HERE, "time-series-3h.csv");
 const CARRIERS_FILE = join(HERE, "carriers.csv");
@@ -47,11 +47,14 @@ export default async function (w: Walk) {
 		await expect(heading).toBeVisible();
 	}
 
-	async function pick(sheet: Locator, field: string, name: string) {
-		await sheet.getByRole("combobox", { name: field, exact: true }).click();
-		await page.getByRole("combobox", { name: `Find a name for ${field}` }).fill(name);
+	// `control` is the combobox's name; a separate field's is "<Field> for <name>".
+	async function pick(sheet: Locator, control: string, name: string, field = control) {
+		await sheet.getByRole("combobox", { name: control, exact: true }).click();
+		const find = page.getByRole("combobox", { name: `Find a name for ${field}` });
+		await find.fill(name);
 		await page.getByRole("option", { name, exact: true }).click();
-		await expect(sheet.getByRole("combobox", { name: field, exact: true })).toHaveText(
+		await expect(find).toHaveCount(0);
+		await expect(sheet.getByRole("combobox", { name: control, exact: true })).toHaveText(
 			new RegExp(name),
 		);
 	}
@@ -75,9 +78,19 @@ export default async function (w: Walk) {
 		await expect(box).toBeChecked();
 	}
 
+	function addButton(sheet: Locator) {
+		return sheet.getByRole("button", { name: /^Add .*to draft$/ });
+	}
+
 	async function addToDraft(sheet: Locator) {
-		await sheet.getByRole("button", { name: "Add to draft" }).click();
+		await addButton(sheet).click();
 		await expect(sheet).toBeHidden();
+	}
+
+	async function twoNames(sheet: Locator, first: string, second: string) {
+		await fill(sheet, "Name", first);
+		await sheet.getByRole("button", { name: "Add another name" }).click();
+		await fill(sheet, "Name 2", second);
 	}
 
 	// The grid renders cells either side of its viewport and pins its actions over the
@@ -115,32 +128,6 @@ export default async function (w: Walk) {
 			.getByRole("link", { name: new RegExp(`^${type}\\b`) })
 			.click();
 		await expect(main.getByRole("heading", { name: type, level: 1 })).toBeVisible();
-	}
-
-	async function editCell(row: string, column: string, value: string) {
-		const cell = await reveal(row, column);
-		await cell.dblclick();
-		await expect(main.locator("input:focus")).toBeVisible();
-		await page.keyboard.press("ControlOrMeta+A");
-		await page.keyboard.type(value);
-		await page.keyboard.press("Enter");
-		await expect(cell).toContainText(Number(value).toLocaleString("en-GB").slice(0, 5));
-		return cell;
-	}
-
-	async function runAndWait() {
-		await toNetworkPage();
-		await banner.getByRole("button", { name: "Run…" }).click();
-		const runDialog = page.getByRole("alertdialog", { name: `Run ${NETWORK}?` });
-		const go = runDialog.getByRole("button", { name: "Run", exact: true });
-		await expect(go).toBeEnabled();
-		await go.click();
-		await page.getByRole("link", { name: /^(Queued|Running)/ }).click();
-		await expect(banner.getByText(/^(Succeeded|Failed)/).first()).toBeVisible({ timeout: 600_000 });
-		await expect(banner.getByText(/^Succeeded/).first()).toBeVisible();
-		const objective = main.getByRole("region", { name: "Objective" });
-		await expect(objective).toContainText(/\d/);
-		return objective;
 	}
 
 	async function walk() {
@@ -198,69 +185,81 @@ export default async function (w: Walk) {
 			async () => /urn:uuid:/.test(await main.getByRole("region", { name: "History" }).innerText()),
 		);
 		await w.shot("03-network-page", timeAxis);
-		await w.finding(
-			"#1789",
-			"An empty network lists no component types, so a type's Import is out of reach until one component is added by hand",
-			async () =>
-				(await main.getByRole("region", { name: "Components" }).getByRole("link").count()) === 0 &&
-				(await page.getByRole("navigation", { name: "Projects" }).getByRole("button", { name: /empty types/ }).count()) === 0,
-		);
 
-		// 3. Carriers
+		// 3. Weightings
+		w.step(
+			"Weight each timestep 3 hours",
+			"Under **Snapshot weightings** on the time axis, click **Set from spacing**. Objective, Generators and Stores now read 3 on 2,920 snapshots, as upstream sets them.",
+		);
+		const fromSpacing = timeAxis.getByRole("button", { name: "Set from spacing" });
+		await w.shot("04-set-from-spacing", fromSpacing);
+		await fromSpacing.click();
+		const objectiveWeighting = timeAxis.getByRole("list", { name: "Objective weighting" });
+		await expect(objectiveWeighting).toContainText(/^3 on 2,920/);
+		for (const name of ["Generators weighting", "Stores weighting"]) {
+			await expect(timeAxis.getByRole("list", { name })).toContainText(/^3 on 2,920/);
+		}
+		await w.shot("05-weightings", objectiveWeighting);
+
+		// 4. Carriers
 		w.step(
 			"Add the carriers",
-			"**Add component → Carrier.** Name: `electricity`, Color: `grey`. Click **Add to draft**. The network page now lists Carrier: open it, click **Import**, choose `carriers.csv`, and click **Add 8**.",
+			"**Add component → Carrier**, then close the sheet: the empty Carrier grid stays open. Click **Import**, choose `carriers.csv`, and click **Add 9**.",
 		);
 		let sheet = await openAdd("Carrier");
-		await fill(sheet, "Name", "electricity");
-		await fill(sheet, "Color", "grey");
-		await w.shot("04-add-carrier", sheet.getByRole("button", { name: "Add to draft" }));
-		await addToDraft(sheet);
-		await w.finding(
-			"unfiled-14",
-			"Add to draft moves you to that type's grid",
-			async () => !(await heading.isVisible()),
-		);
-		await w.finding(
-			"unfiled-16",
-			"The network page ignores the draft: No components yet with unsaved changes",
-			async () => main.getByText("No components yet.").isVisible(),
-		);
-		const components = main.getByRole("region", { name: "Components" });
-		const carrierLink = components.getByRole("link", { name: /^Carrier\b/ });
-		await w.shot("05-carrier-in-draft", carrierLink);
-		await carrierLink.click();
-		await expect(main.getByRole("heading", { name: /^Carrier/, level: 1 })).toBeVisible();
+		await w.shot("06-add-carrier", sheet.getByRole("button", { name: "Close" }).first());
+		await page.keyboard.press("Escape");
+		await expect(sheet).toBeHidden();
 		const importButton = main.getByRole("button", { name: "Import", exact: true });
+		await w.finding(
+			"#1789",
+			"There is no route to an empty type's grid, and so to its Import",
+			async () => {
+				await expect(importButton.or(heading).first()).toBeVisible();
+				return !(await importButton.isVisible());
+			},
+		);
+		await expect(main.getByRole("heading", { name: /^Carrier/, level: 1 })).toBeVisible();
 		await expect(importButton).toBeEnabled();
+		await w.shot("07-empty-carrier-grid", importButton);
 		await importButton.click();
 		const importDialog = page.getByRole("dialog", { name: /^Import / });
 		await importDialog.getByLabel("File").setInputFiles(CARRIERS_FILE);
 		const apply = importDialog.getByRole("button", { name: /^Add \d+/ });
-		await expect(apply).toBeVisible();
+		await expect(apply).toHaveText(/Add 9\b/);
 		await w.finding(
 			"unfiled-20",
 			"Component import review lists names only, not the values it will write",
 			async () => !/dodgerblue/.test(await importDialog.innerText()),
 		);
-		await w.shot("06-import-carriers", apply);
+		await w.shot("08-import-carriers", apply);
 		await apply.click();
 		await expect(importDialog).toBeHidden();
 
-		// 4. Buses, load and generators
+		// 5. Buses, load and generators
 		w.step(
 			"Add the buses, the load and the generators",
-			"**Add component**, one sheet each, with the values in the table. Type Capital Cost straight in: the cost calculator would scale it to 2,920 of 8,760 hours.",
+			"**Add component**, one sheet per row of the table. For two names in one sheet, click **Add another name**, then **Separate values** on each field that differs. Type Capital Cost straight in: the cost calculator would scale it to 2,920 of 8,760 hours.",
 		);
-		for (const [name, carrier] of [
-			["electricity", "electricity"],
-			["hydrogen", "hydrogen"],
-		] as const) {
-			sheet = await openAdd("Bus");
-			await fill(sheet, "Name", name);
-			await pick(sheet, "Carrier", carrier);
-			await addToDraft(sheet);
-		}
+		await toNetworkPage();
+		await w.finding(
+			"unfiled-16",
+			"The network page ignores the draft: No components yet with unsaved changes",
+			async () => main.getByText("No components yet.").isVisible(),
+		);
+		sheet = await openAdd("Bus");
+		await twoNames(sheet, "electricity", "hydrogen");
+		const separateCarrier = sheet.getByRole("button", { name: "Separate values for Carrier" });
+		await w.finding(
+			"#1797",
+			"Rows with different values need one Add component sheet each",
+			async () => (await separateCarrier.count()) === 0,
+		);
+		await separateCarrier.click();
+		await pick(sheet, "Carrier for electricity", "electricity", "Carrier");
+		await pick(sheet, "Carrier for hydrogen", "hydrogen", "Carrier");
+		await w.shot("09-add-buses", addButton(sheet));
+		await addToDraft(sheet);
 		sheet = await openAdd("Load");
 		await fill(sheet, "Name", "demand");
 		await pick(sheet, "Bus", "electricity");
@@ -272,64 +271,63 @@ export default async function (w: Walk) {
 		await fill(sheet, "P Nom", "10901.16");
 		await fill(sheet, "Marginal Cost", "2000");
 		await addToDraft(sheet);
-		for (const [name, cost] of [
-			["wind", "128306.33032200082"],
-			["solar", "64560.14335577917"],
-		] as const) {
-			sheet = await openAdd("Generator");
-			await fill(sheet, "Name", name);
-			await pick(sheet, "Bus", "electricity");
-			await pick(sheet, "Carrier", name);
-			await tick(sheet, "P Nom Extendable");
-			await fill(sheet, "Capital Cost", cost);
-			if (name === "wind") {
-				await w.finding(
-					"#1711",
-					"A long unit is cut off in the Add sheet: Marginal Cost Quadratic reads currency/MW…",
-					async () => {
-						const quadratic = page.getByRole("textbox", { name: "Marginal Cost Quadratic", exact: true });
-						const unit = sheet
-							.getByRole("group")
-							.filter({ has: quadratic })
-							.last()
-							.getByRole("group")
-							.last();
-						return unit.evaluate((el) =>
-							[el, ...el.querySelectorAll("*")].some((e) => e.scrollWidth > e.clientWidth),
-						);
-					},
-				);
-				await w.shot("07-add-wind", sheet.getByRole("textbox", { name: "Capital Cost", exact: true }));
-				await sheet.getByRole("button", { name: "Calculate Capital Cost" }).click();
-				const calculator = page.getByRole("dialog", { name: "Cost calculator" });
-				await expect(calculator).toBeVisible();
-				await w.finding(
-					"unfiled-7-fom",
-					"The cost calculator has no field for fixed operating cost (FOM)",
-					async () => (await calculator.getByRole("textbox", { name: "FOM" }).count()) === 0,
-				);
-				await w.finding(
-					"#1795",
-					"A capital cost with several parts cannot be entered: the calculator takes one overnight cost and one lifetime",
-					async () => (await calculator.getByRole("textbox", { name: "Lifetime" }).count()) === 1,
-				);
-				await w.finding(
-					"unfiled-28",
-					"The calculator takes the discount rate in %, the Discount Rate field in per unit",
-					async () => !(await calculator.getByRole("textbox", { name: /per unit/ }).count()),
-				);
-				await w.shot("08-cost-calculator", calculator.getByText(/PyPSA counts each timestep as one hour/));
-				await page.keyboard.press("Escape");
-				await expect(calculator).toBeHidden();
-				await expect(sheet.getByRole("textbox", { name: "Capital Cost", exact: true })).toHaveValue(cost);
-			}
-			await addToDraft(sheet);
-		}
 
-		// 5. Battery
+		sheet = await openAdd("Generator");
+		await twoNames(sheet, "wind", "solar");
+		await pick(sheet, "Bus", "electricity");
+		await sheet.getByRole("button", { name: "Separate values for Carrier" }).click();
+		await pick(sheet, "Carrier for wind", "wind", "Carrier");
+		await pick(sheet, "Carrier for solar", "solar", "Carrier");
+		await tick(sheet, "P Nom Extendable");
+		await w.finding(
+			"#1711",
+			"A long unit is cut off in the Add sheet: Marginal Cost Quadratic reads currency/MW…",
+			async () => {
+				const quadratic = page.getByRole("textbox", { name: "Marginal Cost Quadratic", exact: true });
+				const unit = sheet
+					.getByRole("group")
+					.filter({ has: quadratic })
+					.last()
+					.getByRole("group")
+					.last();
+				return unit.evaluate((el) =>
+					[el, ...el.querySelectorAll("*")].some((e) => e.scrollWidth > e.clientWidth),
+				);
+			},
+		);
+		await sheet.getByRole("button", { name: "Calculate Capital Cost" }).click();
+		const calculator = page.getByRole("dialog").filter({ hasText: "Overnight cost" }).last();
+		await expect(calculator).toBeVisible();
+		await w.finding(
+			"unfiled-7-fom",
+			"The cost calculator has no field for fixed operating cost (FOM)",
+			async () => (await calculator.getByLabel("FOM", { exact: true }).count()) === 0,
+		);
+		await w.finding(
+			"unfiled-28",
+			"The calculator takes the discount rate in %, the Discount Rate field in per unit",
+			async () => !(await calculator.getByRole("textbox", { name: /per unit/ }).count()),
+		);
+		const stepNote = calculator.getByText(/PyPSA counts each timestep as one hour/);
+		await w.finding(
+			"#2107",
+			"The cost calculator ignores snapshot weightings: it scales to 2,920 / 8,760 on a network weighted 3",
+			async () => stepNote.isVisible(),
+		);
+		await w.shot("10-cost-calculator", stepNote);
+		await page.keyboard.press("Escape");
+		await expect(calculator).toBeHidden();
+		await expect(sheet).toBeVisible();
+		await sheet.getByRole("button", { name: "Separate values for Capital Cost" }).click();
+		await fill(sheet, "Capital Cost for wind", "128306.33032200082");
+		await fill(sheet, "Capital Cost for solar", "64560.14335577917");
+		await w.shot("11-add-wind-solar", addButton(sheet));
+		await addToDraft(sheet);
+
+		// 6. Battery
 		w.step(
 			"Add the battery",
-			"**Add component → StorageUnit.** Name `battery storage`, Bus `electricity`, Carrier `battery storage`. Tick **P Nom Extendable** and **Cyclic State Of Charge**. Max Hours `3`, Capital Cost `80056.73865830776`, Efficiency Store `0.96`, Efficiency Dispatch `0.96`.",
+			"**Add component → StorageUnit.** Name `battery storage`, Bus `electricity`, Carrier `battery storage`. Tick **P Nom Extendable** and **Cyclic State Of Charge**. Max Hours `3`, Efficiency Store `0.96`, Efficiency Dispatch `0.96`. In the Capital Cost calculator, enter a discount rate of `0.07` and the inverter, 213.9279 per kW over 10 years with FOM 0.3375 %. Click **Add a part** and enter the storage, 189.861 per **kWh × Max Hours** over 25 years. Untick **Model horizon** and click **Use**.",
 		);
 		sheet = await openAdd("StorageUnit");
 		await fill(sheet, "Name", "battery storage");
@@ -338,13 +336,43 @@ export default async function (w: Walk) {
 		await tick(sheet, "P Nom Extendable");
 		await tick(sheet, "Cyclic State Of Charge");
 		await fill(sheet, "Max Hours", "3");
-		await fill(sheet, "Capital Cost", "80056.73865830776");
 		await fill(sheet, "Efficiency Store", "0.96");
 		await fill(sheet, "Efficiency Dispatch", "0.96");
-		await w.shot("09-add-battery", sheet.getByRole("button", { name: "Add to draft" }));
+		await sheet.getByRole("button", { name: "Calculate Capital Cost" }).click();
+		const batteryCalculator = page.getByRole("dialog").filter({ hasText: "Overnight cost" }).last();
+		await batteryCalculator.getByRole("textbox", { name: "Discount rate (per unit)" }).fill("0.07");
+		await batteryCalculator.getByLabel("Overnight cost", { exact: true }).fill("213.9279");
+		await batteryCalculator.getByRole("group", { name: "Per" }).getByRole("button", { name: "kW", exact: true }).click();
+		await batteryCalculator.getByLabel("Lifetime", { exact: true }).fill("10");
+		await batteryCalculator.getByRole("button", { name: "% of overnight" }).click();
+		await batteryCalculator.getByLabel("FOM", { exact: true }).fill("0.3375");
+		const addPart = batteryCalculator.getByRole("button", { name: "Add a part" });
+		await w.finding(
+			"#1795",
+			"A capital cost with several parts cannot be entered: the calculator takes one overnight cost and one lifetime",
+			async () => (await addPart.count()) === 0,
+		);
+		await addPart.click();
+		const storagePart = batteryCalculator.getByRole("group", { name: "Part 2" });
+		await storagePart.getByLabel("Overnight cost", { exact: true }).fill("189.861");
+		await storagePart.getByRole("button", { name: "kWh × Max Hours", exact: true }).click();
+		await storagePart.getByLabel("Lifetime", { exact: true }).fill("25");
+		const horizon = batteryCalculator.getByRole("checkbox", { name: "Model horizon" });
+		await horizon.click();
+		await expect(horizon).not.toBeChecked();
+		const breakdown = batteryCalculator.getByRole("list", { name: "Breakdown" });
+		await expect(breakdown).toContainText("Part 2: Annual cost");
+		await breakdown.locator("li").last().scrollIntoViewIfNeeded();
+		const useCost = batteryCalculator.getByRole("button", { name: "Use", exact: true });
+		await w.shot("12-battery-cost-calculator", useCost);
+		await useCost.click();
+		const batteryCost = sheet.getByRole("textbox", { name: "Capital Cost", exact: true });
+		await expect(batteryCost).not.toHaveValue("");
+		w.result("Battery Capital Cost from the calculator", await batteryCost.inputValue(), 80056.73865830776, 1e-6);
+		await w.shot("13-add-battery", addButton(sheet));
 		await addToDraft(sheet);
 
-		// 6. Hydrogen chain
+		// 7. Hydrogen chain
 		w.step(
 			"Add the hydrogen chain",
 			"**Add component → Link** for the electrolysis and the turbine, and **Store** for the hydrogen storage, with the values in the table.",
@@ -362,7 +390,7 @@ export default async function (w: Walk) {
 			await fill(sheet, "Efficiency", efficiency);
 			await fill(sheet, "Capital Cost", cost);
 			if (name === "electrolysis") {
-				await w.shot("10-add-electrolysis", sheet.getByRole("button", { name: "Add to draft" }));
+				await w.shot("14-add-electrolysis", addButton(sheet));
 			}
 			await addToDraft(sheet);
 		}
@@ -373,14 +401,15 @@ export default async function (w: Walk) {
 		await tick(sheet, "E Nom Extendable");
 		await tick(sheet, "E Cyclic");
 		await fill(sheet, "Capital Cost", "187.40297262504282");
-		await w.shot("11-add-store", sheet.getByRole("button", { name: "Add to draft" }));
+		await w.shot("15-add-store", addButton(sheet));
 		await addToDraft(sheet);
 
-		// 7. Save
+		// 8. Save
 		w.step(
 			"Save the components",
 			"The draft holds 19 changes. Click **Save version…**, give it the title `Components as upstream writes them`, and click **Save version**.",
 		);
+		await toNetworkPage();
 		await main.getByRole("region", { name: "Components" }).getByRole("link", { name: /^Load\b/ }).click();
 		await w.finding(
 			"#1095",
@@ -416,7 +445,7 @@ export default async function (w: Walk) {
 						return false;
 					}),
 		);
-		await w.shot("12-draft", saveButton);
+		await w.shot("16-draft", saveButton);
 		await saveButton.click();
 		const saveDialog = page.getByRole("dialog", { name: "Save a new version" });
 		await saveDialog.getByRole("textbox", { name: "Title" }).fill("Components as upstream writes them");
@@ -424,12 +453,11 @@ export default async function (w: Walk) {
 		await expect(saveDialog).toBeHidden({ timeout: 30_000 });
 		await expect(draft).toBeHidden();
 
-		// 8. Series
+		// 9. Series
 		w.step(
 			"Load the three series from the same file",
 			"Each series is one column of `time-series-3h.csv`. On the row, click **Add series** in the cell, then **Load from CSV**, choose the file and pick the **Value column**. The fit reads \"Same resolution, so nothing is filled\". Click **Load 2,920 values**.",
 		);
-		const historyBefore = await main.getByRole("region", { name: "History" }).getByRole("listitem").count();
 		for (const [type, row, field, column] of [
 			["Load", "demand", "p_set", "load_mw"],
 			["Generator", "wind", "p_max_pu", "wind_pu"],
@@ -451,13 +479,13 @@ export default async function (w: Walk) {
 			await expect(load.getByText("Same resolution, so nothing is filled.")).toBeVisible();
 			const go = load.getByRole("button", { name: "Load 2,920 values" });
 			if (row === "wind") {
-				await w.shot("13-load-series-csv", go);
+				await w.shot("17-load-series-csv", go);
 			}
 			await go.click();
 			await expect(load).toBeHidden({ timeout: 60_000 });
 			if (row === "wind") {
 				await expect(panel).toContainText("2,920");
-				await w.shot("14-series-loaded", panel);
+				await w.shot("18-series-loaded", panel);
 			}
 			const done = panel.getByRole("button", { name: "Done" });
 			if (await done.count()) {
@@ -467,28 +495,21 @@ export default async function (w: Walk) {
 			}
 			await expect(panel).toBeHidden();
 		}
-		await toNetworkPage();
-		await w.finding(
-			"#1095",
-			"Each CSV series load saves its own version at once, outside the draft",
-			async () =>
-				(await main.getByRole("region", { name: "History" }).getByRole("listitem").count()) >= historyBefore + 3 ||
-				/v5\b/.test(await main.getByRole("region", { name: "History" }).innerText()),
-		);
 
-		// 9. Run as written
+		// 10. Run
 		w.step(
-			"Run the model as upstream writes it",
-			"Click **Run…** in the header. Keep Method **Optimize** and the defaults, and click **Run**. Follow the run until it succeeds.",
+			"Run the model",
+			"Click **Run…** in the header. Keep Method **Optimize** and the defaults, and click **Run**. Follow the run until it succeeds: the objective is upstream's.",
 			{ clip: true },
 		);
+		await toNetworkPage();
 		const runButton = banner.getByRole("button", { name: "Run…" });
-		await w.shot("15-run-button", runButton);
+		await w.shot("19-run-button", runButton);
 		await runButton.click();
 		const runDialog = page.getByRole("alertdialog", { name: `Run ${NETWORK}?` });
 		const go = runDialog.getByRole("button", { name: "Run", exact: true });
 		await expect(go).toBeEnabled();
-		await w.shot("16-run-dialog", go);
+		await w.shot("20-run-dialog", go);
 		await w.finding(
 			"unfiled-33",
 			"The run dialog says The solver linopy hands the model to",
@@ -510,106 +531,20 @@ export default async function (w: Walk) {
 		await expect(banner.getByText(/^Succeeded/).first()).toBeVisible();
 		const objective = main.getByRole("region", { name: "Objective" });
 		await expect(objective).toContainText(/\d/);
-		await w.shot("17-run-as-written", objective);
+		await w.shot("21-run-succeeded", objective);
 		// The card shows the value rounded, then in full; the last number is the full one.
-		const asWritten = (await objective.innerText()).match(/-?[\d,]+(\.\d+)?/g)?.at(-1) ?? "";
-		w.result("Objective as written, weight 1 (PyPSA at weight 1)", asWritten, 7859735241.617269);
-
-		// 10. Why
-		w.step(
-			"Why the answer is wrong",
-			"The time axis says \"Every 3 hours\", but the model counts every timestep as one hour, so it holds one third of the year's energy against a full year of capacity costs. Upstream weights each timestep 3 hours. There is no field for that, and nothing on the run warns.",
-		);
+		const shownObjective = (await objective.innerText()).match(/-?[\d,]+(\.\d+)?/g)?.at(-1) ?? "";
+		w.result("Objective", shownObjective, 10132586933.378593, 1e-9);
 		await w.finding(
 			"#1526",
-			"No snapshot weighting: the time axis reads Every 3 hours but every timestep counts 1 hour, and the run succeeds with a wrong answer and no warning",
-			async () => Math.abs(Number(asWritten.replaceAll(",", "")) - 10132586933.38) / 10132586933.38 > 1e-3,
+			"No snapshot weighting: the time axis reads Every 3 hours but every timestep counts 1 hour, and the run succeeds with a wrong answer",
+			async () => Math.abs(readNumber(shownObjective) - 10132586933.38) / 10132586933.38 > 1e-3,
 		);
-		await w.finding(
-			"#1526",
-			"The wrong answer is silent: the run page says nothing about 3-hour timesteps counted as 1 hour",
-			async () => !/weight|3 hours|one hour/i.test(await main.innerText()),
-		);
-		await toNetworkPage();
-		await w.shot("18-time-axis-step", main.getByRole("region", { name: "Time axis" }).getByText("Every 3 hours"));
 
-		// 11. Rescale
-		w.step(
-			"Rescale the model to one-hour timesteps",
-			"Scale each cost per MWh by 3 and each energy size by 1/3: set load shedding's Marginal Cost to `6000`, the battery's Max Hours to `1` and the store's Capital Cost to `562.2089178751285`. Double-click a cell to edit it. Save the draft as `Workaround for 3-hour timesteps`.",
-		);
-		await toType("Generator");
-		const shedding = await reveal("load shedding", "marginal_cost");
-		const sheddingPanel = page.getByRole("dialog", { name: "load shedding · marginal_cost" });
-		await w.finding(
-			"unfiled-21",
-			"Double-click on a series-capable number cell opens the series panel, not the editor",
-			async () => {
-				await shedding.dblclick();
-				const editing = main.locator("input:focus");
-				await expect(editing.or(sheddingPanel).first()).toBeVisible();
-				const opened = await sheddingPanel.isVisible();
-				await page.keyboard.press("Escape");
-				await expect(sheddingPanel).toBeHidden();
-				await expect(editing).toBeHidden();
-				return opened;
-			},
-		);
-		await w.finding(
-			"#1790",
-			"Enter on a series-capable number cell opens the series panel, not the editor",
-			async () => {
-				await shedding.click();
-				await page.keyboard.press("Enter");
-				// The editor opens first, and the panel slides in after it.
-				const opened = await sheddingPanel
-					.waitFor({ state: "visible", timeout: 3000 })
-					.then(() => true)
-					.catch(() => false);
-				if (opened) {
-					await expect(sheddingPanel.getByRole("button", { name: "Done" })).toBeInViewport();
-					await expect(sheddingPanel).toHaveCSS("opacity", "1");
-					await w.shot("19-enter-opens-series", sheddingPanel.getByRole("button", { name: "Done" }));
-					await sheddingPanel.getByRole("button", { name: "Done" }).click();
-				} else {
-					await page.keyboard.press("Escape");
-				}
-				await expect(sheddingPanel).toBeHidden();
-				return opened;
-			},
-		);
-		const sheddingCell = await editCell("load shedding", "marginal_cost", "6000");
-		await w.shot("20-edit-marginal-cost", sheddingCell);
-		await toType("StorageUnit");
-		await editCell("battery storage", "max_hours", "1");
-		await toType("Store");
-		await editCell("hydrogen storage", "capital_cost", "562.2089178751285");
-		await toNetworkPage();
-		const draft2 = page.getByRole("region", { name: "Draft" });
-		await expect(draft2).toContainText("3");
-		await draft2.getByRole("button", { name: "Save version…" }).click();
-		const saveDialog2 = page.getByRole("dialog", { name: "Save a new version" });
-		await saveDialog2.getByRole("textbox", { name: "Title" }).fill("Workaround for 3-hour timesteps");
-		await w.shot("21-save-workaround", saveDialog2.getByRole("button", { name: "Save version" }));
-		await saveDialog2.getByRole("button", { name: "Save version" }).click();
-		await expect(saveDialog2).toBeHidden({ timeout: 30_000 });
-		await expect(draft2).toBeHidden();
-
-		// 12. Run again
-		w.step(
-			"Run again",
-			"**Run… → Run**, and follow the run until it succeeds.",
-			{ clip: true },
-		);
-		const objective2 = await runAndWait();
-		await w.shot("22-run-workaround", objective2);
-		const rescaled = (await objective2.innerText()).match(/-?[\d,]+(\.\d+)?/g)?.at(-1) ?? "";
-		w.result("Objective, rescaled (upstream)", rescaled, 10132586933.378593, 1e-9);
-
-		// 13. Sizes
+		// 11. Sizes
 		w.step(
 			"Read the sizes",
-			"From the run page, open **Components**, then each type in the sidebar: P Nom Opt and E Nom Opt hold the sizes. Reload a grid you opened before this run, or it shows the first run's sizes. The store's size is in rescaled units; multiply it by 3.",
+			"From the run page, open **Components**, then each type in the sidebar: P Nom Opt and E Nom Opt hold the sizes.",
 		);
 		await main.getByRole("link", { name: "Components", exact: true }).click();
 		await expect(main.getByRole("heading", { name: "Bus", level: 1 })).toBeVisible();
@@ -627,74 +562,63 @@ export default async function (w: Walk) {
 			await expect(cell).toContainText(/\d/);
 			return (await cell.innerText()).trim();
 		};
-		await sidebarType("Generator");
-		const windBefore = await read("wind", "p_nom_opt");
-		await w.shot("23-generator-capacity-stale", main.locator('[row-id="wind"] [col-id="p_nom_opt"]').first());
+		// The Generator grid was open before the run, in step 9.
+		await page
+			.getByRole("navigation", { name: "Projects" })
+			.getByRole("link", { name: /^Generator\b/ })
+			.first()
+			.click();
+		await expect(main.getByRole("heading", { name: "Generator", level: 1 })).toBeVisible();
+		const windBefore = await (await reveal("wind", "p_nom_opt")).innerText().catch(() => "");
 		await page.reload();
 		await expect(main.getByRole("heading", { name: "Generator", level: 1 })).toBeVisible();
 		await expect(main.getByRole("switch", { name: "Results" })).toBeChecked();
 		const windAfter = await read("wind", "p_nom_opt");
 		await w.finding(
 			"#1775",
-			"After a second run, a grid opened before it shows the first run's outputs under the new run's name, until the page is reloaded",
-			async () => windBefore !== windAfter,
+			"A grid opened before a run shows another run's outputs under the new run's name, until the page is reloaded",
+			async () => windBefore.trim() !== windAfter,
 		);
 		w.result("Wind P Nom Opt (MW)", windAfter, 32583.318314);
 		w.result("Solar P Nom Opt (MW)", await read("solar", "p_nom_opt"), 26089.521123);
-		await w.shot("24-generator-capacity", main.locator('[row-id="wind"] [col-id="p_nom_opt"]').first());
+		await w.shot("22-generator-capacity", main.locator('[row-id="wind"] [col-id="p_nom_opt"]').first());
 		await sidebarType("StorageUnit");
-		await page.reload();
-		await expect(main.getByRole("switch", { name: "Results" })).toBeChecked();
 		w.result("Battery P Nom Opt (MW)", await read("battery storage", "p_nom_opt"), 14047.946668);
-		await w.shot("25-battery-capacity", main.locator('[row-id="battery storage"] [col-id="p_nom_opt"]').first());
+		await w.shot("23-battery-capacity", main.locator('[row-id="battery storage"] [col-id="p_nom_opt"]').first());
 		await sidebarType("Link");
 		w.result("Electrolysis P Nom Opt (MW)", await read("electrolysis", "p_nom_opt"), 3118.498489);
 		w.result("Turbine P Nom Opt (MW)", await read("turbine", "p_nom_opt"), 9692.63366);
-		await w.shot("26-link-capacity", main.locator('[row-id="turbine"] [col-id="p_nom_opt"]').first());
+		await w.shot("24-link-capacity", main.locator('[row-id="turbine"] [col-id="p_nom_opt"]').first());
 		await sidebarType("Store");
-		await page.reload();
-		await expect(main.getByRole("switch", { name: "Results" })).toBeChecked();
-		const storeShown = await read("hydrogen storage", "e_nom_opt");
-		w.result("Hydrogen store E Nom Opt × 3 (MWh)", (readNumber(storeShown) * 3).toLocaleString("en-GB", { minimumFractionDigits: 6, maximumFractionDigits: 6 }), 3672190.854893);
-		await w.shot("27-store-capacity", main.locator('[row-id="hydrogen storage"] [col-id="e_nom_opt"]').first());
+		w.result("Hydrogen store E Nom Opt (MWh)", await read("hydrogen storage", "e_nom_opt"), 3672190.854893);
+		await w.shot("25-store-capacity", main.locator('[row-id="hydrogen storage"] [col-id="e_nom_opt"]').first());
 
-		// 14. Statistics
+		// 12. Statistics
 		w.step(
 			"Costs, energy and prices",
-			"On the network page, click **Open statistics**. Capex and opex are right as they stand. Supply and withdrawal are one third of the real energy: the load reads 22.088696 TWh for a 66.27 TWh year.",
+			"On the network page, click **Open statistics**. Capex, opex and energy match upstream: the load reads 66.27 TWh for the year.",
 		);
 		await toNetworkPage();
 		await main.getByRole("link", { name: "Open statistics" }).click();
 		const builtIn = main.getByRole("region", { name: "Built-in statistics" });
 		await expect(builtIn.getByRole("table").or(builtIn.getByRole("grid")).first()).toBeVisible({ timeout: 60_000 });
 		await expect(builtIn).toContainText(/\d/, { timeout: 60_000 });
+		await writeFile(
+			join(HERE, "headers.txt"),
+			(await builtIn.getByRole("columnheader").evaluateAll((els) =>
+				els.map((e) => `${e.getAttribute("aria-colindex")}\t${(e.textContent ?? "").trim()}`),
+			)).join("\n"),
+		);
+		await dump("statistics");
 		await w.finding(
-			"#1800",
-			"Built-in statistics: Capex and Opex are past the right edge at 1440 px",
-			async () => {
-				const header = builtIn.getByRole("columnheader", { name: /^Capex/ });
-				if ((await header.count()) === 0) {
-					return true;
-				}
-				return header.evaluate((el) => {
-					const r = el.getBoundingClientRect();
-					// Its label is right-aligned, so the right edge is where the text is.
-					const x = r.right - 2;
-					if (x > window.innerWidth) {
-						return true;
-					}
-					for (let a = el.parentElement; a !== null; a = a.parentElement) {
-						const style = getComputedStyle(a);
-						if (style.overflowX !== "visible") {
-							const box = a.getBoundingClientRect();
-							if (x > box.right || x < box.left) {
-								return true;
-							}
-						}
-					}
-					return false;
-				});
-			},
+			"#2104",
+			"Built-in statistics cut off their headers and put columns past the right edge at 1440 px",
+			async () =>
+				builtIn.evaluate((el) =>
+					[...el.querySelectorAll(".ag-body-horizontal-scroll-viewport, .ag-header-cell-text")].some(
+						(e) => e.scrollWidth > e.clientWidth,
+					),
+				),
 		);
 		await w.finding(
 			"unfiled-25-headings",
@@ -704,38 +628,49 @@ export default async function (w: Walk) {
 		const storeRow = builtIn.getByRole("row", { name: /^Store hydrogen storage/ });
 		await w.finding(
 			"#1539",
-			"A Store's Optimal Capacity reads — in the built-in statistics",
-			async () => (await storeRow.getByRole("gridcell").nth(2).innerText()).trim() === "—",
+			"A Store's energy capacity is missing from the built-in statistics",
+			async () => !/3[,.]?67[12]/.test(await storeRow.innerText()),
 		);
-		const measure = async (row: string, column: number) =>
-			(await builtIn.getByRole("row", { name: new RegExp(`^${row}\\b`) }).getByRole("gridcell").nth(column).innerText()).trim();
-		w.result("Capex wind (G)", await measure("Generator wind", 6), 4.180646);
-		w.result("Capex solar (G)", await measure("Generator solar", 6), 1.684343);
-		w.result("Capex battery (G)", await measure("StorageUnit battery storage", 6), 1.124633);
-		w.result("Capex electrolysis (G)", await measure("Link electrolysis", 6), 0.739954);
-		w.result("Capex turbine (G)", await measure("Link turbine", 6), 1.424007);
-		w.result("Capex hydrogen store (G)", await measure("Store hydrogen storage", 6), 0.688179);
-		w.result("Opex load shedding (M)", await measure("Generator load shedding", 7), 290.824885);
+		const measure = async (row: string, header: RegExp) => {
+			const index = await builtIn.getByRole("columnheader", { name: header }).first().getAttribute("aria-colindex");
+			return (
+				await builtIn
+					.getByRole("row", { name: new RegExp(`^${row}\\b`) })
+					.locator(`[role="gridcell"][aria-colindex="${index}"]`)
+					.first()
+					.innerText()
+			).trim();
+		};
+		w.result("Capex wind (G)", await measure("Generator wind", /^Capex/), 4.180646);
+		w.result("Capex solar (G)", await measure("Generator solar", /^Capex/), 1.684343);
+		w.result("Capex battery (G)", await measure("StorageUnit battery storage", /^Capex/), 1.124633);
+		w.result("Capex electrolysis (G)", await measure("Link electrolysis", /^Capex/), 0.739954);
+		w.result("Capex turbine (G)", await measure("Link turbine", /^Capex/), 1.424007);
+		w.result("Capex hydrogen store (G)", await measure("Store hydrogen storage", /^Capex/), 0.688179);
+		w.result("Opex load shedding (M)", await measure("Generator load shedding", /^Opex/), 290.824885);
+		const loadEnergy = await measure("Load demand", /^Withdrawal/);
+		w.result("Load withdrawal (TWh)", loadEnergy, 66.266088, 1e-6);
 		await w.finding(
 			"#1526",
 			"Every energy statistic is in timestep units: the load reads 22.088696 TWh for a 66.27 TWh year",
-			async () => /^22\.08/.test(await measure("Load demand", 5)),
+			async () => /^22\.08/.test(loadEnergy),
 		);
 		await w.finding(
 			"#1801",
 			"No energy balance chart, and no sum of one attribute across components over time",
 			async () => !/balance/i.test(await main.innerText()),
 		);
-		await w.shot("28-statistics", storeRow);
+		await w.shot("26-statistics", storeRow);
 
+		// 13. Custom statistics
 		w.step(
 			"Count the hours and work out the price",
-			"Click **Add custom statistic** twice: `hours_covered` with Expression `total_timestep_weight()`, and `electricity_price` in `currency/MWh` with Expression `mean(Bus[\"electricity\"].marginal_price) / 3`. The panel previews each value. Click **Save**.",
+			"Click **Add custom statistic** twice: `hours_covered` with Expression `total_timestep_weight()`, and `electricity_price` in `currency/MWh` with Expression `mean(Bus[\"electricity\"].marginal_price)`. The panel previews each value. Click **Save**.",
 		);
 		const custom = main.getByRole("region", { name: "Custom statistics" });
 		for (const [name, unit, expression, expected] of [
-			["hours_covered", "", "total_timestep_weight()", 2920],
-			["electricity_price", "currency/MWh", 'mean(Bus["electricity"].marginal_price) / 3', 139.501934],
+			["hours_covered", "", "total_timestep_weight()", 8760],
+			["electricity_price", "currency/MWh", 'mean(Bus["electricity"].marginal_price)', 139.501934],
 		] as const) {
 			const panel = page.getByRole("dialog", { name: "Add custom statistic" });
 			await expect(async () => {
@@ -753,49 +688,46 @@ export default async function (w: Walk) {
 			await expect(previewed).toHaveText(/^-?[\d,.]+/, { timeout: 60_000 });
 			const shown = (await previewed.innerText()).split("\n")[0] ?? "";
 			if (name === "electricity_price") {
-				await w.shot("29-price-statistic", previewed);
+				await w.shot("27-price-statistic", previewed);
 			}
 			await panel.getByRole("button", { name: "Save" }).click();
 			await expect(panel).toBeHidden({ timeout: 60_000 });
 			await expect(custom).toContainText(name, { timeout: 60_000 });
-			if (name === "electricity_price") {
-				w.result("Mean electricity price, ÷ 3 (currency/MWh)", shown, expected);
-			} else {
-				expect(shown).toBe(expected.toLocaleString("en-GB"));
-			}
+			w.result(name === "electricity_price" ? "Mean electricity price (currency/MWh)" : "Hours covered", shown, expected);
 		}
 		await expect(custom).toContainText("139.5", { timeout: 60_000 });
-		await w.shot("30-custom-statistics", custom);
+		await w.shot("28-custom-statistics", custom);
 		await toNetworkPage();
 		const history = main.getByRole("region", { name: "History" });
-		await expect(history).toContainText("v7");
+		await expect(history).toContainText("current");
 		const firstHistory = await history.innerText();
 		await w.finding(
 			"#1776",
 			"After a custom statistic is saved, the network page's History shows Unknown version until the page is reloaded",
 			async () => /Unknown version/.test(firstHistory),
 		);
-		await w.shot("31-history", history);
+		await w.shot("29-history", history);
 		await w.finding(
-			"unfiled-17-statistics",
-			"Each custom statistic saves a version at once (replace derived values), outside the draft",
+			"#2106",
+			"Saving a custom statistic adds a version titled replace derived values",
 			async () => {
 				await page.reload();
-				await expect(history).toContainText("v7");
+				await expect(history).toContainText("current");
 				return /replace derived values/.test(await history.innerText());
 			},
 		);
 
+		// 14. Price and hydrogen level
 		w.step(
 			"Read the price and the hydrogen level",
-			"Open the **Bus** grid and click the electricity row's Marginal Price chip: its mean divided by 3 is the price. Then open the **Store** grid and click the hydrogen storage row's E chip: the store fills from February to October.",
+			"Open the **Bus** grid and click the electricity row's Marginal Price chip: its mean is the price. Then open the **Store** grid and click the hydrogen storage row's E chip: the store fills from February to October.",
 		);
 		await toType("Bus");
 		await reveal("electricity", "marginal_price");
 		await main.getByRole("button", { name: "Open the marginal_price series of electricity" }).click();
 		const pricePanel = page.getByRole("dialog", { name: "electricity · marginal_price" });
 		await expect(pricePanel).toContainText(/Mean/i, { timeout: 60_000 });
-		await w.shot("32-electricity-price", pricePanel);
+		await w.shot("30-electricity-price", pricePanel);
 		await w.finding(
 			"unfiled-32",
 			"The series table prints full float precision while grids round",
@@ -808,6 +740,6 @@ export default async function (w: Walk) {
 		await main.getByRole("button", { name: "Open the e series of hydrogen storage" }).click();
 		const levelPanel = page.getByRole("dialog", { name: "hydrogen storage · e" });
 		await expect(levelPanel).toContainText(/Mean/i, { timeout: 60_000 });
-		await w.shot("33-hydrogen-level", levelPanel.getByRole("img", { name: "e of hydrogen storage over time" }));
+		await w.shot("31-hydrogen-level", levelPanel.getByRole("img", { name: "e of hydrogen storage over time" }));
 	}
 }
