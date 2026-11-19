@@ -1,0 +1,637 @@
+# Storage: warehouses, stores, the object store and the handover
+
+[Home](Home) · [Architecture](Architecture)
+
+Written against [d5aad1f44](https://github.com/transition-zero/tz-ps-composer/commit/d5aad1f44) on 19 Nov 2026.
+
+**In short.** A *warehouse* holds the modelling data (projects, networks, their versions and the
+numbers a solve produced); a *store* holds the bookkeeping of running work. Every contract is a
+Protocol in `tz_ps_datawarehouse`, with a sync and an async form. Three kinds of warehouse
+implement them: `GIT` (the default, every version a git commit), `NON_VERSIONED` (one JSON record
+per network) and `POSTGRESQL` (rows in one database). Long series never pass through Python
+objects: they move as numpy arrays and parquet, through DuckDB. The *handover* is the parquet-and-JSON
+wire between a warehouse and a solver, kept in the object store.
+
+Throughout, `DW` stands for `backend/libs/tz_ps_datawarehouse/src/tz_ps_datawarehouse` and `OUT`
+for `DW/adapters/outbound`.
+
+## The packages
+
+| Package | What it owns |
+| --- | --- |
+| `tz_ps_models` | The value types storage agrees on: `ObjectKey`, `SERIES_COLUMNS`, `SeriesIdentity`, `RUN_VALUES_COLUMNS`, `HandoverKeys`, `VersionId`, `VersionInfo`, `NetworkRecord`. |
+| `tz_ps_ports` | The plug-in seams: `ObjectStore`, `StoredObject`, `NetworkHandover`, the stream Protocols. |
+| `tz_ps_datawarehouse` | Every storage contract, `StorageConfig`, the backend registry, the factories and all adapters. |
+| `tz_ps_local_objectstore` | `LocalObjectStore`, the one `ObjectStore` adapter today. |
+| `tz_ps_duckdb_filesystem` | `StoredObjectFileSystem`, which lets DuckDB read and write a stored object. |
+| `tz_ps_conductor` | The composition root (`dependencies.py`) and storage-root ownership (`root_lock.py`, `root_move.py`). |
+
+## Warehouse or store
+
+A warehouse answers "what does this network hold at this version". A store answers "what happened
+to this piece of work". Results are not a store: they are values on a network version. One
+`Persistence` dataclass (`DW/persistence.py`) bundles all of them for a process: a `Warehouse`
+(`networks`, `projects`, `stop`), the run, import, export and workflow run stores, the heartbeat
+store, a `stop` callable, and optional `scheduled_jobs`.
+
+## The contracts
+
+The main file to open is
+[`warehouse.py`](https://github.com/transition-zero/tz-ps-composer/blob/main/backend/libs/tz_ps_datawarehouse/src/tz_ps_datawarehouse/warehouse.py);
+its docstrings are the contract.
+
+### `NetworkWarehouse`
+
+Three properties say what a backend keeps: `keeps_history`, `keeps_run_values` and
+`has_unique_version_ids`. Callers read these rather than naming a kind.
+
+| Group | Methods |
+| --- | --- |
+| Write | `add` (first version), `update` (append a version), `write_series` (a series edit) |
+| Read a model | `get_version` (model and `VersionInfo` in one pass), `build_diff` |
+| Read without numbers | `get_record`, `get_document`, `get_series_index`, `get_output_series_index`, `list_versions`, `list_summaries`, `list`, `exists`, `list_aliases` |
+| Parquet out | `write_handover`, `write_input_series`, `write_output_series` |
+| Run values | `list_run_value_names`, `read_run_values`, `update_run_values`, `record_measure_failures`, `list_measure_failures` |
+| Lifecycle | `rename`, `delete`, `delete_version` |
+
+There is no plain `get`. `update` takes its content as one union, `VersionContent`, so each form
+carries its own facts:
+
+| Content | The new version is |
+| --- | --- |
+| `NetworkModel`, `StepSave` | The whole network, stored as it stands (`StepSave` under the rule of a run's save). |
+| `SolveResult(authored_by, handover)` | The parent with its outputs dropped and the handover's outputs added. With no handover: the parent without outputs, which is how a failed solve reaches the network. |
+| `InputsChange` | A run that rewrote inputs: parent without outputs, the handover's inputs written in place. |
+| `TimestepsChange`, `ConstraintsChange`, `SnapshotWeightingsChange`, `ComponentsChange` | The parent's stored document edited, outputs dropped. No `NetworkModel` is built. |
+| `DerivedValuesChange` | The parent's document with its derived values replaced. The only edit that keeps the parent's results. |
+| `None` | The parent with its outputs dropped. It must carry a `status`. |
+
+A series edit is not in the union. `write_series` takes a `SeriesChange` (one parquet object plus
+the series to remove), compares each named series with the current version inside storage, writes
+only what changed, and answers a `SeriesWriteResult`. A change that changes nothing writes no
+version.
+
+### `ProjectWarehouse`
+
+`create`, `update` (description only), `rename` (records a `ProjectAlias`),
+`find_renamed_project`, `get`, `delete` (optionally cascading), `exists`, `list_aliases`,
+`list_network_records` and `list`. A project has no version history at the contract level.
+
+### The stores
+
+| Contract | File | What it records |
+| --- | --- | --- |
+| `RunStore`, `DurableRunStore` | `DW/run_store.py` | A run and its jobs (a temporary failure retries as an attempt within a job): `submit` with an idempotency key, the transitions `mark_running`, `mark_publishing`, `mark_cancelled`, `record_outcome`, the solver log, listings. The durable form adds `record_dispatch` and `list_pending_dispatches`. |
+| `ImportStore` | `DW/import_store.py` | A network file import, its phases and its outcome. |
+| `ExportStore` | `DW/export_store.py` | A network file export and its outcome. |
+| `WorkflowRunStore` | `DW/workflow_run_store.py` | A workflow run, its steps, its owner, take-over and cancel requests. |
+| `ExecutorHeartbeatStore` | `DW/heartbeat_store.py` | When each durable executor last showed it was alive. |
+
+What these calls mean in the life of a run is the subject of
+[Architecture-Execution](Architecture-Execution). All contracts share one shape: `get` raises
+rather than answering `None`, `exists` or `has_…` is the question form, and a lifecycle
+transition absorbs a redelivered event and answers a status or a `RecordResult` (`APPLIED`,
+`DUPLICATE`, `CANCELLED`, `CONFLICT`) instead of raising.
+
+### Sync and async forms
+
+Each contract has an `Async…` Protocol with the same methods as coroutines, and the rules are
+written once, on the sync form. Not every one can be built in both forms: the factories offer an
+async warehouse and async run, import and export stores, but no async workflow run store or
+heartbeat store. Two wrapper families bridge the forms:
+
+- `OUT/threaded_wrappers.py` gives a sync adapter an async face with `asyncio.to_thread`. Each
+  call runs whole in one worker thread, because the file adapters' locks are held per thread.
+- `OUT/sync_wrappers.py` gives an async adapter a sync face by running each coroutine on one
+  `EventLoopThread` (`OUT/event_loop_thread.py`). A connection pool binds to the loop that opened
+  it, so every call of one warehouse must run on that one loop.
+
+The file and SQLite adapters are natively sync. The PostgreSQL adapters are natively async
+(SQLAlchemy with asyncpg). A sync PostgreSQL call past its limit raises `StorageTimeoutError`;
+the async form raises the builtin `TimeoutError`.
+
+## Choosing and building a backend
+
+This diagram shows how the config reaches a backend, and which adapters each kind builds.
+
+```mermaid
+flowchart TD
+    cfg["StorageConfig, config key storage"] --> gb["backends.get_backend(warehouse_kind)"]
+    ep["entry point group tz_ps_datawarehouse.warehouses"] --> gb
+    gb --> GIT["GitBackend"]
+    gb --> NV["NonVersionedBackend"]
+    gb --> PG["PostgresqlBackend"]
+    GIT --> gnw["GitJsonNetworkWarehouse and GitJsonProjectWarehouse"]
+    gnw --> mirror["NetworkMirror and ProjectMirror"]
+    mirror --> jnw["JsonNetworkWarehouse and JsonProjectWarehouse"]
+    NV --> jnw
+    GIT --> sqlite["SQLite stores in state/jobs.sqlite"]
+    NV --> sqlite
+    sqlite --> s1["SqliteRunStore"]
+    sqlite --> s2["SqliteImportStore, SqliteExportStore"]
+    sqlite --> s3["SqliteWorkflowRunStore, SqliteExecutorHeartbeatStore"]
+    PG --> pnw["SyncNetworkWarehouse over PostgresqlNetworkWarehouse"]
+    PG --> ppw["SyncProjectWarehouse over PostgresqlProjectWarehouse"]
+    PG --> pst["Sync wrappers over the five PostgreSQL stores"]
+    pnw --> eng["one LoopBoundEngine, an AsyncEngine on an EventLoopThread"]
+    ppw --> eng
+    pst --> eng
+```
+
+- A kind of warehouse is a `WarehouseBackend` (`DW/backends.py`) announced under the
+  `tz_ps_datawarehouse.warehouses` entry point. It declares its `kind`, a `settings_type` that
+  parses `storage.warehouse_settings` and refuses unknown keys, and one `build_…` method per
+  contract. A backend imports its adapters inside each method, so discovery imports no driver
+  that an install may lack.
+- `DW/factories.py` names no kind. Every function is
+  `get_backend(storage.warehouse_kind).build_x(...)`, so another package can add a kind.
+- `WarehouseKind` has three members: `GIT`, `NON_VERSIONED` and `POSTGRESQL`. The warehouse kind
+  also chooses the stores: SQLite in `state/jobs.sqlite` for the two file kinds, the warehouse's
+  own database for `POSTGRESQL`.
+- `StorageConfig` (`DW/config.py`) holds `root_path` (default `~/tz-ps-conductor`),
+  `max_inline_series_length` (512) and `duckdb_memory_limit_bytes` (1 GiB), and derives
+  `state_path`, `object_store_path`, `jobs_url` and `duckdb_limits`.
+
+The composition root builds one `Persistence` per process: `get_persistence()` in
+`backend/src/tz_ps_conductor/dependencies.py` memoises `build_persistence()`, and
+`get_warehouse()`, `get_import_store()`, `get_export_store()` and `get_workflow_run_store()` read
+their part of it. `build_object_store()` is the only place that names `LocalObjectStore`.
+[Architecture-Backend-Core](Architecture-Backend-Core) covers the composition root as a whole.
+
+**Fallback from `GIT` to `NON_VERSIONED`.** The library never infers a kind: without git,
+`GitJsonNetworkWarehouse` raises `GitNotInstalledError`. Only the composition root falls back
+(`_is_git_fallback`), and only when the config document names no `warehouse_kind`, its
+`warehouse_settings` hold nothing but defaults, and `is_git_installed()` is False.
+`GET /api/capabilities` reports the result from the warehouse the server opened.
+
+## How each kind keeps a version
+
+### The split: document and parquet
+
+For the two file kinds, `build_version_to_write` in `OUT/_series_codec.py` is the one place a
+series is split from its network document. For each entry of the document's `parameters` it:
+
+- leaves a constant or a curve in the document;
+- keeps a series of at most `max_inline_series_length` values inline, tagged `form: "inline"`;
+- moves a longer series out, leaving its identity with `form: "parquet"` and a `length`, and
+  hands its numpy array to the writer;
+- for a parameter already tagged `parquet` (a stored document read back), lists it as a series
+  to copy from the previous version, because the document holds none of its numbers.
+
+`StoredSeries` is one version's long series on local disk: a directory of parquet files
+partitioned by `component_type` and `attribute`. A new version copies its parent's series by name
+(`SeriesToCopy`), never the parent's directory whole, which also holds the parent's results.
+
+### The storage root on disk
+
+A name becomes a path segment through a lossy lowercase slug plus 12 hex characters of a digest of
+the exact name (`_paths.encode_segment`). The real name is read from the stored body.
+
+```
+<root>/                                  storage.root_path
+  .git/                                  GIT only
+    refs/tz-ps-warehouse/
+      networks/<project>/<network>/current        the current version's commit
+      networks/<project>/<network>/versions/<sha> one ref per version
+      networks/<project>/<network>/mirror         the last mirror publish
+      projects/<project>/current, mirror
+      attempts/<attempt or step>                  the version that attempt wrote
+      run-values/<sha>                            run values added after the commit
+  projects/
+    _aliases.json  _network_aliases.json  _renames/  _network_renames/
+    <project>/project.json
+    <project>/networks/<network>/network.json
+    <project>/networks/<network>/series-<uuid>/component_type=<t>/attribute=<a>/*.parquet
+    <project>/networks/<network>/run_values-<uuid>.parquet
+  state/
+    jobs.sqlite             runs, jobs, logs, imports, exports, workflow runs, heartbeats
+    dbos.sqlite             the durable runtime's checkpoints
+    warehouse-index.sqlite  GIT only, the summaries behind list_summaries
+    conductor.lock  composer.lock
+  objects/                  the object store
+  imports/  solve-processes/  duckdb-temp/
+```
+
+This diagram shows what one version consists of in each kind.
+
+```mermaid
+flowchart LR
+    subgraph gitc["GIT, one commit per version"]
+      commit["commit with title, description and trailers"] --> tree["tree"]
+      tree --> doc["network document as JSON"]
+      tree --> part["series partitions as parquet blobs"]
+      tree --> rv["run_values.parquet, optional"]
+      commit --> parent["parent commit, the parent version"]
+    end
+    subgraph mirrorc["NON_VERSIONED layout, current version only"]
+      nj["network.json"] --> sd["series directory of partitions"]
+      nj --> rvf["run values parquet file"]
+    end
+    subgraph pgc["POSTGRESQL, rows"]
+      ver["version row with fields, ancestors and keyframe_id"] --> comp["component rows, added_in"]
+      ver --> val["value rows, a series is one float8 array"]
+      ver --> rem["removal rows, removed_in"]
+      ver --> kf["keyframe and its listed rows"]
+    end
+    commit -. "published when current advances" .-> nj
+```
+
+### `GIT`
+
+The adapter (`OUT/git_document_store/`) uses git plumbing only (`hash-object`, `mktree`,
+`commit-tree`, `update-ref --stdin`, `for-each-ref`, `cat-file`), never a working tree. Every
+call starts through `_git._build_git_command`.
+
+- **A version is a commit** whose tree holds only that network's blobs: its document, its
+  partition files and, for a run's version, `run_values.parquet`. The version id is the commit
+  sha, and the parent version is the parent commit.
+- **Metadata is in commit trailers**: `Version-Number`, `Status`, `Written-At`, `Authoring-Run`,
+  `Authoring-Attempt`, `Restored-From`, `Authoring-Import`, the workflow step pair and
+  `Copied-From-…`.
+- **Refs are the index and the guard.** One `update-ref --stdin` transaction creates the version
+  ref, creates the attempt ref (the replay guard), re-asserts the parent's ref, and moves
+  `current` from the sha the writer read. Either all of it lands or none.
+- **Unchanged partitions are carried by blob sha**, with no read or write, for a constraints,
+  snapshot weightings or derived values change, and for a components change that keeps every
+  series in place (`write_network_tree_over_partitions`).
+- **The mirror.** When `current` advances, the adapter also writes that version in the
+  `NON_VERSIONED` layout (`_json_mirror.py`), so switching kinds is a setting and not a
+  conversion. On construction it imports any JSON record git holds no ref for.
+- `warehouse-index.sqlite` is a derived index for paged summaries. Two scheduled jobs maintain
+  the root: `pack-warehouse-refs` hourly and `repair-network-index` every five minutes.
+
+### `NON_VERSIONED`
+
+`JsonNetworkWarehouse` keeps one record per network and overwrites it. `network.json` holds
+`created_at`, the document, the name of its series directory and a `version_id` token minted on
+each write. The document names its series directory, so writing the document (a temporary file,
+then a rename) is the only step that publishes a save; the old directory is removed afterwards.
+`list_versions` answers one fixed version with no parent. `expected_version_id` is still honoured
+under the record lock. A run's results land on whatever is stored when the publish runs, so only a
+versioned kind pairs results with the inputs that produced them.
+
+### `POSTGRESQL`
+
+There is no parquet and no file: a version is rows (`OUT/postgresql/_schema.py`). The design is
+`docs/specs/2026-10-07-postgresql-warehouse-design.md`.
+
+- **Deltas and keyframes.** A `component` or `value` row carries the version that added it
+  (`added_in`); a removal is a row of its own with `removed_in`. Each `version` row holds its
+  `ancestors` and its nearest `keyframe_id`. The rows in a version are the keyframe's listed rows,
+  plus the rows its newer ancestors added, less the rows they removed. Every read goes through
+  one query, `_lineage.build_rows_in_version_query`. A save writes a new keyframe once
+  `changes_since_keyframe` reaches `keyframe_interval` (50 by default).
+- **A series is one `value` row** whose `values` column is a `float8[]`, with its `length` in a
+  column beside it so that no read has to load the array to count it.
+- **A version id is a per-network integer**, never given twice within a network, so
+  `has_unique_version_ids` is False: a network deleted and added again reuses ids.
+- `version.authoring_run_id` is a foreign key to `runs.run_id`, so a run's save that names an
+  unknown run raises `RunNotFoundError`.
+- **Delete hides, then removes.** `delete` empties the network's `project_id`; the scheduled job
+  `remove-deleted-networks` removes its rows 5,000 at a time.
+- This kind keeps no run values and cannot rename a network (see Known gaps).
+
+### Versions and the current version
+
+One rule holds on every kind that keeps history: **a version becomes the current version only
+when the current version is still the one its writer built on.** A person's save that loses the
+race raises `VersionConflictError`. A run's or a workflow step's save never raises: its version
+stays in the history, and the current version stays where the other writer put it. One version is
+written per attempt, so a replayed publish answers the version the first call wrote.
+
+| Kind | Version id | Guard that makes check and write one step |
+| --- | --- | --- |
+| `GIT` | commit sha | the expected value of `current` in the ref transaction |
+| `NON_VERSIONED` | a token per write | comparison under the record lock |
+| `POSTGRESQL` | integer per network | `UPDATE network … WHERE current_version_number = :expected` (`update_current_version`) |
+
+### Locks
+
+**File kinds** (`git_document_store/_paths.py`). `record_lock(path)` is an in-process
+`threading.RLock` outside a cross-process `filelock.FileLock` on `<record>.lock`. A plain read
+takes it too, because a rename over an open file misbehaves on Windows. The project lock is the
+record lock of `project.json`. The order is a project before its networks.
+
+- `add` takes the project lock, then the network lock, so a project delete cannot slip between
+  the existence check and the write.
+- A git `update` builds and commits the version with no lock held, because a publish may be
+  committing a year of hourly results. It takes the network lock only around the ref transaction,
+  the index update and the mirror write.
+- A JSON `update` holds the record lock across its read, its DuckDB write and its rename.
+- A rename takes both project locks, then the network locks, then the alias lock, by the
+  `rename` docstrings (not verified in the code).
+
+**PostgreSQL.** A write shares the project row (`FOR KEY SHARE`), then locks the network row
+`FOR UPDATE`; a read locks it `FOR SHARE`. A whole-model save computes its change before it locks
+and checks under the lock that the parent is unchanged. A run's publish also holds a session
+advisory lock on its network and attempt, taken on a connection outside the pool
+(`_attempt_locks.py`).
+
+### Migrations
+
+| Where | Revisions | How they run |
+| --- | --- | --- |
+| `state/jobs.sqlite` | `OUT/sqlite/_migrations/versions/` | Alembic, on every store construction, under `BEGIN IMMEDIATE`, with WAL enabled. There is no `create_all`. |
+| PostgreSQL | `OUT/postgresql/_migrations/versions/` | One Alembic environment for the warehouse tables and every store, under an advisory lock, before any factory answers. |
+| File layout | none | Older spellings are read tolerantly (no `form` tag means inline). A `GIT` warehouse imports unseen JSON records on each construction. |
+
+### The main tables
+
+This diagram shows the run store's tables, which have the same shape on SQLite and PostgreSQL,
+and the PostgreSQL warehouse's own tables.
+
+```mermaid
+erDiagram
+    runs ||..o{ jobs : "has"
+    jobs ||..o{ run_log_lines : "writes"
+    workflow_runs ||..o{ workflow_steps : "has"
+    project ||--o{ network : "files"
+    network ||--o{ version : "has"
+    version ||--o{ component : "added_in"
+    version ||--o{ value : "added_in"
+    version ||--o{ value_removal : "removed_in"
+    version ||--o{ component_removal : "removed_in"
+    network ||--o{ keyframe : "has"
+    keyframe ||--o{ keyframe_value : "lists"
+    keyframe ||--o{ keyframe_component : "lists"
+    runs ||..o{ version : "authors"
+    runs {
+        text run_id UK
+        text input_kind
+        text network_project
+        text network_name
+        text network_version_id
+        text target_kind
+        text output_version_id
+        text idempotency_key UK
+    }
+    jobs {
+        text job_id UK
+        text run_id
+        text status
+        text outcome_json
+        text workflow_id
+    }
+    run_log_lines {
+        bigint seq PK
+        text job_id
+        int attempt
+        string text
+    }
+    version {
+        bigint network_id PK
+        int version_number PK
+        int parent_version_number
+        int_array ancestors
+        bigint keyframe_id
+        text status
+    }
+    value {
+        bigint row_id PK
+        text value_kind
+        float8_array values
+        int length
+        int added_in
+        boolean is_output
+    }
+```
+
+A dotted link is a column that names another table's row with no foreign key, such as
+`jobs.run_id`; the `runs` to `version` link is a foreign key on PostgreSQL only. Both databases also hold `imports`, `exports` and `executor_heartbeats`;
+PostgreSQL adds `project_alias` and `staging_value`. The two dialects build their statements
+from shared modules (`OUT/_run_statements.py` and its siblings), which keeps them aligned.
+
+## DuckDB and the memory rules
+
+A year of hourly results is about 110 million numbers. The rule that follows: **no stored number
+becomes a Python object on a write path or a read path.** A network model holds each series as a
+numpy array; storage moves arrays and parquet.
+
+DuckDB is the engine that does the moving. It is opened per call, in memory, with no database file
+of its own.
+
+- **It always has a memory cap and a spill directory** (`DuckdbLimits`: `memory_limit` in bytes
+  and `<root>/duckdb-temp`). Left alone, DuckDB takes most of the machine.
+- **Values go in by parts** of `PART_VALUE_COUNT`, one million (`OUT/_series_view.py`). A write
+  that copies no stored rows writes each part straight to a partition file
+  (`write_partitions`). A write that also copies stored rows puts the parts in scratch files and
+  reads them back as one view (`create_series_view`), so that one `COPY` statement can merge new
+  values, rows from an incoming parquet and rows from the parent's partitions.
+- **Values come out by parts** (`OUT/_series_arrays.py`). One query finds each series' length and
+  its place in a single array; each million-row window of each file is then fetched as numpy and
+  written to its place. There is no `ORDER BY`. A gap or a repeated timestep index raises
+  `MisindexedSeriesError`.
+- **Comparison stays in DuckDB.** `read_unchanged_series` joins the incoming and the held rows
+  and answers only the identities that are equal.
+- **Writes take the model's own arrays.** A write path uses
+  `NetworkModel.serialize_with_series_lengths()` and `iterate_series_values()`, never
+  `model_dump(mode="json")`.
+- **PostgreSQL crosses as bytes.** A read takes `array_send` of the `values` column and parses it
+  without a copy; a write is a binary `COPY` built from the arrays (`postgresql/_array_series.py`).
+  A handover crosses through a DuckDB session that attaches the database with DuckDB's `postgres`
+  extension (`postgresql/_crossings.py`). That session writes on a connection of its own, so
+  incoming series go to `staging_value` first and the save's transaction moves them.
+
+`libs/tz_ps_datawarehouse/tests/test_warehouse_memory.py` holds a write, a read and an edit to a
+memory cost per value on every kind; [Testing-Philosophy](Testing-Philosophy) covers the approach.
+
+## The object store
+
+`ObjectStore` (`tz_ps_ports/object_store.py`) is a small port: `open_for_read_seekable`,
+`open_for_write`, `exists`, `discard` and `iterate_keys_under`. A write is a context manager and
+the object changes only when the block exits without an exception. A read must be seekable,
+because a parquet reader jumps to the footer first.
+
+An `ObjectKey` is a `str` subclass that refuses anything that reads as a path (backslash, colon,
+`..`, empty segments). It stays a `str` so that it survives a durable checkpoint as plain JSON. A
+`StoredObject` binds a store and a key, so code below the composition root holds an object and
+never a key.
+
+`LocalObjectStore` keeps objects under `<root>/objects`. It writes to a `.part` file and renames.
+
+**The DuckDB bridge.** `StoredObjectFileSystem` is an fsspec filesystem registered on a DuckDB
+connection. It serves fixed names (`handover://series`, `handover://topology`,
+`handover://run_values`), so SQL can name an object without a key. Every `COPY … TO` through it
+must carry `PARQUET_COPY_OPTIONS` (`FORMAT PARQUET, USE_TMP_FILE FALSE`): without it DuckDB writes
+a temporary name that the filesystem does not serve, and a retried attempt fails. The cost is that
+a failed `COPY` has already replaced the object, so every caller discards on failure.
+
+## The handover
+
+A handover is one network in the object store, in a fixed format whatever its size:
+
+| Object | Format |
+| --- | --- |
+| topology | The network document as JSON, with every series taken out |
+| series | One parquet table in `SERIES_COLUMNS`: `component_type`, `component_name`, `attribute`, `timestep_index`, `value`, one row per number |
+| run values (a solve's output only) | One parquet table in `RUN_VALUES_COLUMNS` |
+
+`SERIES_COLUMNS` is the whole agreement on the series parquet, and the topology is the network
+document. A solver reads the two streams of its input handover and writes the two of its output
+handover, plus the run values object; it names no file and never sees the warehouse's disk. `NetworkHandover` is the live form, and `HandoverKeys` the recorded
+form that crosses a checkpoint.
+
+`OUT/_handover_codec.py` is the format's one implementation. `HANDOVER_INLINE_LIMIT` is 0, so
+every series leaves the document; a constant or a curve stays. `SolvedNetworkWriter`
+(`DW/solved_network.py`) writes a solve into a handover target by the same rules a warehouse uses
+for a run's version, which is how a workflow's `solve` step produces a network without writing a
+version.
+
+A job's handovers sit under `handover/<job>/<attempt>/input` and `…/output`
+(`tz_ps_runner/handover.py`, `HandoverSpace`). **A handover is deleted by an action, never by a
+clock**: when the outcome is recorded, on cancel, and by the start-up sweep
+`discard_orphan_handovers`. Keys a caller supplies for a handover run belong to the caller and are
+never deleted. [Architecture-Execution](Architecture-Execution) describes those steps.
+
+## Three flows, traced
+
+### Saving an edited network
+
+On a `GIT` warehouse, a whole-model save runs as follows.
+
+1. `Project._write` (`backend/src/tz_ps_conductor/project.py`) calls `networks.add` for a new
+   network, otherwise `networks.update` with the model, the parent version and the
+   `expected_version_id` from `If-Match`.
+2. `GitJsonNetworkWarehouse.update` validates its arguments and takes the person's path,
+   `_write_version_appended_by_a_person`: one read of the refs, `_build_tip_guard`, the parent's
+   sha.
+3. `_write_version_and_publish` builds the document with `serialize_with_series_lengths()` and
+   collects the arrays.
+4. `_write_version` commits: `build_version_to_write` splits the series, `StoredSeries.write`
+   writes the partitions through DuckDB, and `_git.write_network_tree` and `commit_tree` make the
+   commit. No lock is held yet.
+5. Under the network lock it reads the refs again, runs the ref transaction (`_point_refs_at`),
+   updates the index and publishes the mirror.
+
+This diagram shows that save.
+
+```mermaid
+sequenceDiagram
+    participant P as Project
+    participant W as GitJsonNetworkWarehouse
+    participant C as series codec
+    participant D as DuckDB
+    participant G as git plumbing
+    participant M as JSON mirror
+    P->>W: update with model, title and expected version
+    W->>G: read current, parent and rename refs
+    W->>C: build_version_to_write
+    C-->>W: document and long series arrays
+    W->>D: write partitions in parts of one million values
+    W->>G: hash-object, mktree, commit-tree
+    Note over W,M: network record lock held from here
+    W->>G: update-ref transaction
+    alt current was moved by another writer
+        G-->>W: transaction fails
+        W-->>P: VersionConflictError
+    else current advanced
+        W->>M: copy partitions and write network.json
+        W->>G: record the mirror publish
+        W-->>P: VersionInfo with the commit sha
+    end
+```
+
+A series edit takes a different entry: `Project` streams the request body into a parquet object
+under `upload/<staging id>/`, calls `write_series`, and discards the staged object in a `finally`.
+
+### Loading a version
+
+`Project.get_network` calls `networks.get_version`.
+
+- **`GIT`**: resolve the commit from the refs, read the document blob, and, if the document names
+  a parquet series, extract the partition blobs to a temporary directory and read them with
+  `read_series_arrays`. `NetworkModel.parse_with_series_values` builds the model.
+- **`NON_VERSIONED`**: the same codec path, from the record's own files, under the record lock.
+- **`POSTGRESQL`**: one transaction reads every row without series numbers. The series are then
+  read outside the lock in parts of about a million numbers, each added to a
+  `NetworkAwaitingSeries` before the next is read.
+
+This diagram shows the `GIT` read.
+
+```mermaid
+sequenceDiagram
+    participant P as Project
+    participant W as GitJsonNetworkWarehouse
+    participant G as git plumbing
+    participant D as DuckDB
+    participant N as NetworkModel
+    P->>W: get_version with key and version id
+    W->>G: read refs to find the commit
+    W->>G: read the document blob
+    opt the document names a parquet series
+        W->>G: extract partition blobs to a temporary directory
+        W->>D: read_series_arrays, one window at a time
+        D-->>W: one read-only array, sliced per series
+    end
+    W->>N: parse_with_series_values
+    W->>G: read commit metadata
+    W-->>P: NetworkVersion with the model and VersionInfo
+```
+
+### Publishing solve results as a new version
+
+1. Before the solve, the worker (`tz_ps_runner/worker.py`) calls `networks.write_handover` to
+   put the version the run read into the job's input handover. The solver writes the output
+   handover.
+2. `LocalSolveWorker.publish` calls `mark_publishing` (from here a cancel is refused), finds the network
+   under its current name, and calls `networks.update` with `SolveResult(author, handover)` and
+   the version the run read as `parent_version_id`. A failed attempt sends `SolveResult(author)`
+   and a status.
+3. On `GIT`, `_write_version_appended_by_a_run` looks up the attempt ref (a replay answers the
+   earlier version), builds the document from the parent's document and the handover's topology
+   (`build_solved_document`), and extracts only the parent partitions the new document still
+   names. One DuckDB statement then copies the handover's rows and the parent's rows into the new
+   partitions. The tip guard is not required: if someone saved meanwhile, the version is written
+   and `current` stays.
+4. On `POSTGRESQL`, the call holds the attempt's advisory lock, stages the handover's series
+   through DuckDB, and in one transaction creates the version, moves the staged rows and tries to
+   advance the current version.
+5. `LocalSolveWorker.record_outcome` records the outcome with the `output_version_id`, and the job's
+   handovers are discarded.
+
+## Who owns a storage root
+
+One process owns a local storage root. `RootLock`
+(`backend/src/tz_ps_conductor/root_lock.py`) takes non-blocking OS locks on
+`state/conductor.lock` and `state/composer.lock`. The lock is the open file, not the file's
+existence, so the OS releases it however the process ends. It takes both names so that a backend
+from before the rename and a new one exclude each other. A second process raises
+`StorageRootInUseError`. `serve`, the HTTP lifespan, `seed` and `backfill-measures` take the lock
+through `dependencies.start_root_lock()`; a notebook does not.
+
+`root_move.py` moves the former default root `~/tz-ps-composer` to `~/tz-ps-conductor` once.
+`migrate_default_root` holds a move lock beside both roots, takes the old root's `RootLock`,
+rewrites `storage.root_path` and the log path in the old `config.json` before the rename (so a
+crash between the two is finished by the next start), then renames the folder. If the new root
+already exists, nothing moves and nothing in the old root is read.
+
+The root lock guards a local root only. A `POSTGRESQL` deployment relies on row locks, advisory
+locks and executor heartbeats instead.
+
+## Known gaps and debt
+
+- **PostgreSQL keeps no run values and cannot rename a network.** `keeps_run_values` is False and
+  the five run-value methods raise `RunValuesNotKeptError`; `rename` raises
+  `NetworkRenameNotSupportedError` (`OUT/postgresql/network_warehouse.py`). Measures and per-cell
+  constraint results are dropped there.
+- **A `GIT` root has three copies of the truth**: git, the JSON mirror and
+  `warehouse-index.sqlite`, each with its own repair path. Git commits first and a failed mirror
+  write is not rolled back, so a retry writes a second version (`_json_mirror.py`). Each network
+  is also stored twice on disk.
+- **Version ids differ in kind by backend** (commit sha, per-write token, per-network integer that
+  can be reused after a delete), so a stored version id is only meaningful with its network.
+- **Path slugs can collide.** The digest is 48 bits; `add` detects a collision, but `update`,
+  `get` and `delete` would act on the other name (`git_document_store/_paths.py`).
+- **`PARQUET_COPY_OPTIONS` trades atomicity for retry safety.** A replayed attempt whose second
+  write fails loses the first write's object; the port has no atomic promotion
+  (`tz_ps_duckdb_filesystem/stored_object_filesystem.py`).
+- **Staged PostgreSQL rows from a person's series edit can leak** when a process is killed;
+  `staging_value.staged_at` exists but no sweep reads it (`postgresql/_changes.py`).
+- **`RunStore.create_job` does not check that its run exists**, and `jobs.run_id` has no foreign
+  key on either database.
+- **The async forms are uneven.** `AsyncWorkflowRunStore` and `AsyncExecutorHeartbeatStore`
+  exist, but neither has a factory or a threaded wrapper, so only the PostgreSQL adapters
+  implement them (`OUT/threaded_wrappers.py`, `DW/factories.py`).
+- **Doc drift in `backend/CLAUDE.md`.** It says no adapter implements
+  `AsyncExecutorHeartbeatStore` (`PostgresqlExecutorHeartbeatStore` does) and that beats always go
+  to `jobs.sqlite`; its `VersionContent` list omits `InputsChange`.

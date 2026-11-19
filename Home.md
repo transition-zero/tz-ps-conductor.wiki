@@ -1,3 +1,39 @@
-Welcome to the tz-ps-composer wiki!
+# Conductor
 
-- [Walkthroughs](Walkthroughs): PyPSA examples built and solved in the Composer UI, with the findings.
+Conductor keeps power system networks and solves them with an energy modelling framework such
+as PyPSA. On a versioned warehouse, the default, it also keeps every version of each. This wiki
+explains how it is built and how to work on it. The repository is
+[transition-zero/tz-ps-composer](https://github.com/transition-zero/tz-ps-composer); Conductor
+was named Composer until 17 Nov 2026.
+
+## How it is built
+
+- [Architecture](Architecture): the map. Start here.
+- [Backend core](Architecture-Backend-Core): packages, layers, plug-in seams, the composition
+  root and the domain model.
+- [Storage](Architecture-Storage): warehouses, stores, the object store and the handover.
+- [Execution](Architecture-Execution): runs, durable jobs, imports, exports and workflows.
+- [The HTTP API and the contracts](Architecture-HTTP-API-and-Contracts): routes, problem
+  documents, the OpenAPI contract, the SDK and the expression grammar.
+- [Frontends and the desktop app](Architecture-Frontends-and-Desktop): the two React apps and
+  the Electron shell.
+- [Build, CI and release](Architecture-Build-CI-and-Release): set-up, CI, deployment and
+  releases.
+
+## How to work on it
+
+- [Adding a framework](Adding-a-Framework): what a framework is made of and the steps to add
+  one to the backend.
+- [Testing philosophy](Testing-Philosophy): which test a change needs, and the rules the suites
+  hold.
+- [Testing review](Testing-Review): what the suites cover today and where they are thin.
+
+## How it is used
+
+- [Walkthroughs](Walkthroughs): PyPSA examples built and solved in the app's UI, each checked
+  against PyPSA, with the findings.
+
+The architecture and testing pages were written against commit
+[d5aad1f44](https://github.com/transition-zero/tz-ps-composer/commit/d5aad1f44) on 19 Nov 2026.
+The rules a change must follow live in the repository's `CLAUDE.md` files and win where a page
+here disagrees.

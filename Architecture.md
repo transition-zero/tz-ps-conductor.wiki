@@ -1,0 +1,210 @@
+# Architecture
+
+[Home](Home)
+
+Written against [d5aad1f44](https://github.com/transition-zero/tz-ps-composer/commit/d5aad1f44) on 19 Nov 2026.
+
+**In short.** Conductor keeps power system networks and solves them with an energy modelling
+framework. A versioned warehouse, which is the default, also keeps every version of each. It is one Python process that serves a JSON API and a
+React app, keeps its data in a warehouse (git, plain files or PostgreSQL), and runs each solve
+in a child process under a durable workflow. Frameworks, solvers, file formats and kinds of
+warehouse are plug-ins found by entry point, so the core names none of them. This page is the
+map; each section links to the page that explains the part.
+
+Conductor was named Composer until 17 Nov 2026. The repository is still `tz-ps-composer`; the
+package, the command, the config variable and the default data folder are all `conductor`.
+
+## The pages
+
+| Page | Read it when you want to know |
+| --- | --- |
+| [Backend core](Architecture-Backend-Core) | Which package does what, which may import which, where a dependency is built, and what a network is made of in memory. |
+| [Storage](Architecture-Storage) | How a network version is kept on disk or in PostgreSQL, what a handover is, and why no number becomes a Python object on a write. |
+| [Execution](Architecture-Execution) | What happens between pressing Run and reading results, how a run survives a restart, and how imports, exports and workflows run. |
+| [The HTTP API and the contracts](Architecture-HTTP-API-and-Contracts) | How a route is shaped, how an error becomes a problem document, and how the OpenAPI contract, the SDK and the expression grammar stay in step. |
+| [Frontends and the desktop app](Architecture-Frontends-and-Desktop) | How the two React apps are laid out, and how the Electron shell runs the backend. |
+| [Build, CI and release](Architecture-Build-CI-and-Release) | How to set up a checkout, what CI runs, and how a wheel, an image and an installer are made. |
+| [Adding a framework](Adding-a-Framework) | What a framework is made of, and the steps to add one. |
+| [Testing philosophy](Testing-Philosophy) | Which kind of test a change needs, and the rules the suites hold. |
+| [Testing review](Testing-Review) | What the suites cover today, with numbers, and where they are thin. |
+
+The words used here are those of
+[`GLOSSARY.md`](https://github.com/transition-zero/tz-ps-composer/blob/main/GLOSSARY.md):
+a *modeller* builds a *network* of *components* in a *project*, a *framework* defines the
+component types and a *solver* solves the network for that framework, and each *run* writes its
+results as a new *version* of the network.
+
+## Who uses it, and through what
+
+There are three ways in, and all three reach the same Python API.
+
+```mermaid
+flowchart LR
+    modeller(["Modeller"])
+    subgraph clients["Ways in"]
+        browser["Browser<br/>React app"]
+        desktop["Desktop app<br/>Electron shell"]
+        notebook["Notebook or script<br/>import tz_ps_conductor"]
+    end
+    subgraph process["One Conductor process"]
+        http["tz_ps_http<br/>JSON API under /api"]
+        api["tz_ps_conductor<br/>Project, Network, composition root"]
+        durable["Durable runtime<br/>DBOS workflows"]
+    end
+    child["Solve or export process<br/>one per attempt"]
+    subgraph data["Storage root or database"]
+        warehouse[("Warehouse<br/>networks and versions")]
+        stores[("Stores<br/>runs, jobs, imports, exports")]
+        objects[("Object store<br/>handovers, workflow outputs")]
+    end
+    upstream["Framework library<br/>PyPSA or Calliope, and HiGHS"]
+    modeller --> browser
+    modeller --> desktop
+    modeller --> notebook
+    browser --> http
+    desktop --> http
+    http --> api
+    notebook --> api
+    api --> durable
+    api --> warehouse
+    durable --> stores
+    durable --> child
+    child --> objects
+    api --> objects
+    child --> upstream
+```
+
+- **The browser app** is the React app in `frontend/`. The published wheel carries its built
+  files, and `tz-ps-conductor serve` serves them beside the API from one port
+  (`http://127.0.0.1:8080/` by default).
+- **The desktop app** (`desktop/`) is an Electron shell. It starts the same `serve` command as
+  a child process, waits for the line that says it is listening, and shows the same React app.
+- **A notebook** imports `tz_ps_conductor` and calls `Project` and `Network` directly. It opens
+  the same storage but takes no lock on it.
+
+There is no authentication. The server binds to `127.0.0.1` unless the config says otherwise.
+
+## The parts of the repository
+
+| Folder | Holds | Stack |
+| --- | --- | --- |
+| `backend/` | The Python service: the application package `tz_ps_conductor` under `src/` and 21 workspace libraries under `libs/`. | Python 3.13 to 3.14, uv, hatchling, FastAPI, pydantic, DuckDB, DBOS |
+| `contracts/` | What the backend and the frontends agree on: the OpenAPI document and the expression grammar with its shared tables and cases. | OpenAPI YAML, ANTLR 4 |
+| `frontend-sdk/` | The API client generated from the OpenAPI document, and the TypeScript expression parser generated from the grammar. | Orval, antlr-ng |
+| `frontend/` | The React app that ships. | React 19, Vite, TanStack Router, Query and Form |
+| `frontend-next/` | The redesign of that app, built beside it and not yet shipped. | The same, plus Lingui |
+| `desktop/` | The Electron shell and its packaging. | Electron, electron-builder |
+| `deploy/`, `Dockerfile` | The image: one config file for each database, and the entry point. | Docker |
+| `docs/` | `specs/`, the dated design documents committed with the work they describe, and `examples/`, the notebooks. | Markdown, Jupyter |
+| `.github/` | The CI workflows. | GitHub Actions |
+
+## The ideas that hold it together
+
+Most of these are rules that a test or a lint enforces. Ideas 8 and 10 are conventions.
+
+1. **The core names no framework.** A framework is three packages (a description, its file
+   formats and its solver) that announce themselves under entry-point groups. The conductor,
+   the runner and the HTTP layer are forbidden by import-linter to import any of them, so
+   Conductor runs with whichever are installed. See [Adding a framework](Adding-a-Framework).
+2. **Packages are layered, and the layers are checked.** `tz_ps_models` is the bottom; each
+   package may import only the rows below it. `[tool.importlinter]` in `backend/pyproject.toml`
+   is the architecture, and a test fails when a new package is missing from it. See
+   [Backend core](Architecture-Backend-Core).
+3. **One composition root.** `backend/src/tz_ps_conductor/dependencies.py` reads the config and
+   builds everything shared. Code below it takes what it needs as arguments and reads no
+   config.
+4. **Every save is a version.** On the default warehouse a version is a git commit, and a run
+   writes its results as a new version whose parent is the inputs it solved. A warehouse that
+   keeps one version only says so through a capability. See [Storage](Architecture-Storage).
+5. **Work that must finish is a durable workflow.** A solve, an import, an export and a
+   workflow run are each checkpointed step by step, so a restart continues them or fails them
+   cleanly. See [Execution](Architecture-Execution).
+6. **A solve runs in its own process, on a copy.** The numbers go to the solver and come back
+   through a *handover*: a JSON document and the series as parquet in the object store, with
+   the run values (measures and constraint results) as a second parquet object on the way back. A year of
+   hourly results is about 110 million numbers, so on that path none may become a Python
+   object, and memory tests hold each path to a cost for each value.
+7. **The API is contract first.** `contracts/openapi/core-api.yaml` is written by hand, a
+   test compares it with the routes in both directions, and the TypeScript client is generated
+   from it. An error is a problem document whose `type` slug the client matches on. See
+   [The HTTP API and the contracts](Architecture-HTTP-API-and-Contracts).
+8. **The app asks what the server can do.** The frontend reads `GET /api/capabilities` and the
+   framework description routes, and does not infer a feature from the shape of another
+   response. Most of the UI is built from the framework description, but some places still
+   assume PyPSA; [Adding a framework](Adding-a-Framework#frontend-impact) lists them.
+9. **One vocabulary for names.** A function's leading verb says what it does and what happens
+   when the thing is absent (`get_` raises, `find_` answers `None`). A test reads the table in
+   `backend/CLAUDE.md` and fails on a verb that is not in it.
+10. **A test must be shown to fail.** A new test is run against the one change to production
+    code that should break it. Nothing records that this was done. See [Testing philosophy](Testing-Philosophy).
+
+## The backend in one picture
+
+The rows are the import-linter layers, top to bottom. A package may import those below it, and
+packages on one row may not import each other.
+
+```mermaid
+flowchart TD
+    app["tz_ps_app<br/>the tz-ps-conductor command, serves the built frontend"]
+    http["tz_ps_http<br/>FastAPI routes, problem documents"]
+    upper["tz_ps_workflow · tz_ps_demo_data"]
+    conductor["tz_ps_conductor<br/>Project and Network, the composition root"]
+    exec["tz_ps_runner · tz_ps_durable_runner · tz_ps_solver_pypsa · tz_ps_solver_calliope"]
+    files["tz_ps_files_pypsa · tz_ps_files_calliope"]
+    mid["tz_ps_pypsa · tz_ps_calliope · tz_ps_datawarehouse · tz_ps_local_objectstore<br/>tz_ps_reader_support · tz_ps_solver_support"]
+    duck["tz_ps_duckdb_filesystem"]
+    ports["tz_ps_ports<br/>the plug-in and execution contracts"]
+    expr["tz_ps_expressions<br/>the expression language"]
+    models["tz_ps_models<br/>the domain model"]
+    app --> http --> upper --> conductor --> exec --> files --> mid --> duck --> ports --> expr --> models
+```
+
+`tz_ps_testing`, which holds the shared test fixtures, sits above all of these and never ships.
+
+## The life of a network
+
+One path through the whole system, with the page that explains each step.
+
+1. **Create.** The modeller makes a project and a network, and picks a framework. The app
+   reads the framework's component types and attributes from the API, so the forms and the
+   grid are built from the framework description.
+   ([Backend core](Architecture-Backend-Core), the domain model.)
+2. **Edit.** Each save sends the changed components with the `version_id` the editor last
+   read. The warehouse refuses the write when another save got there first, and the app shows
+   a conflict. ([HTTP API](Architecture-HTTP-API-and-Contracts), optimistic concurrency.)
+3. **Store.** The warehouse splits the version into a JSON document and its series. Short
+   series stay in the document, and long ones go to parquet, or to array rows in PostgreSQL.
+   ([Storage](Architecture-Storage).)
+4. **Run.** `POST …/runs` records a run and a job and hands the job to the durable runtime.
+   The runtime writes an input handover, starts a child process for the network's framework,
+   and streams the solver's log back. ([Execution](Architecture-Execution).)
+5. **Solve.** In the child, the framework's solver package reads the handover, builds the
+   framework's own model, solves it, and writes an output handover.
+   ([Adding a framework](Adding-a-Framework), the solver port.)
+6. **Publish.** The runtime writes the output as a new version of the network, authored by the
+   run, and records the outcome. The inputs it solved are that version's parent.
+7. **Read.** The app reads results, measures and custom statistics from that version. A custom
+   statistic or a custom constraint is an expression in one language that the backend and the
+   editor both parse from one grammar.
+
+## Where it runs
+
+| Shape | What is installed | Where the data is |
+| --- | --- | --- |
+| A laptop, from the wheel | `uv tool install` of the one `tz-ps-conductor` wheel, which holds every released backend package (PyPSA, not the optional Calliope packages) and the built `frontend/`. | `~/tz-ps-conductor`: `projects/` and `.git/` for the warehouse, `state/` for runs and checkpoints, `objects/` for handovers. |
+| The desktop app | An installer that carries a Python runtime with the same packages. | The same folder. |
+| A container | The image built with `DATABASE=git` or `DATABASE=postgresql`. | With `git`, a mounted storage root. With `postgresql`, one database holds the warehouse, the run records and the workflow checkpoints, and a mounted root still holds the object store, scratch space and logs. |
+| A checkout | `make dev` at the root: the backend on port 8080, `frontend/` on 3000 and `frontend-next/` on 5173, each frontend proxying the API. | `.context/tz_ps_composer` in the checkout. |
+
+[Build, CI and release](Architecture-Build-CI-and-Release) has the commands for each.
+
+## Where the rules are written
+
+This wiki explains how the system fits together. The rules a change must follow live in the
+repository, next to the code they govern, and they win where this wiki disagrees.
+
+- `CLAUDE.md` at the root, and one in each subproject and in some packages, holds the rules
+  and traps that no code, test or config states.
+- `docs/specs/` holds the design document of each feature, dated, as it was decided.
+- `GLOSSARY.md` holds the words.
+- Docstrings hold each contract, on the Protocol or the method it governs.
