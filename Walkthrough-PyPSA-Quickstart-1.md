@@ -1,6 +1,6 @@
 # Quickstart 1: a two-zone market with a congested line
 
-Built with [d1d8dfab9](https://github.com/transition-zero/tz-ps-composer/commit/d1d8dfab97a2b19ede286bf5b5d19b7e4e273155) on 15 Nov 2026, from the `integration/fixes-2026-11-15` branch: `main` plus open fix PRs, not `main` alone.
+Built with [d5aad1f44](https://github.com/transition-zero/tz-ps-composer/commit/d5aad1f445d71d133b303a9f5f5d819d010e5a3d) on 19 Nov 2026.
 
 https://github.com/user-attachments/assets/c747245c-beb9-4e5e-88f4-3e412d698c0b
 
@@ -139,17 +139,11 @@ PyPSA 1.4.0 with HiGHS 1.15.1, built the same way.
 
 The UI reproduces every number.
 
-## Bugs
-
-- [#1711](https://github.com/transition-zero/tz-ps-composer/issues/1711) A long unit is cut off in the Add sheet: Marginal Cost Quadratic reads currency/MW… (closed)
-- [#1712](https://github.com/transition-zero/tz-ps-composer/issues/1712) History shows a raw request id (request urn:uuid:…) under a version with no description (closed)
-- [#1778](https://github.com/transition-zero/tz-ps-composer/issues/1778) A run's page is titled with its raw 32-character id (closed)
-
 ## Missing features
 
-- [#1714](https://github.com/transition-zero/tz-ps-composer/issues/1714) No built-in congestion rent or line loading statistic (open)
+- [#1714](https://github.com/transition-zero/tz-ps-composer/issues/1714) No built-in congestion rent or line loading statistic (closed)
 
 ## Hard to do
 
-- [#1713](https://github.com/transition-zero/tz-ps-composer/issues/1713) Dispatch and flow (P, P0, P1) are off screen even with Columns → Outputs only (closed)
-- [#2104](https://github.com/transition-zero/tz-ps-composer/issues/2104) Built-in statistics cut off their headers and put Opex past the right edge at 1440 px (open)
+- [#2370](https://github.com/transition-zero/tz-ps-composer/issues/2370) Built-in statistics cut off their values (709.68…), and still scroll sideways with storage, at 1440 px (open)
+- [#2104](https://github.com/transition-zero/tz-ps-composer/issues/2104) Built-in statistics cut off their headers and put Opex past the right edge at 1440 px (closed)

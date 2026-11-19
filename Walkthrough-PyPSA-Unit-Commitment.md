@@ -1,6 +1,6 @@
 # Unit commitment: coal and gas on one bus
 
-Built with [d1d8dfab9](https://github.com/transition-zero/tz-ps-composer/commit/d1d8dfab97a2b19ede286bf5b5d19b7e4e273155) on 15 Nov 2026, from the `integration/fixes-2026-11-15` branch: `main` plus open fix PRs, not `main` alone.
+Built with [d5aad1f44](https://github.com/transition-zero/tz-ps-composer/commit/d5aad1f445d71d133b303a9f5f5d819d010e5a3d) on 19 Nov 2026.
 
 [All walkthroughs](Walkthroughs)
 
@@ -280,7 +280,6 @@ shut-down costs are PyPSA's `n.statistics.opex(cost_types=["start_up_cost"])` an
 | | coal / gas Opex | 225 k / 266.025 k currency | 225,000 / 266,025 | Yes |
 | | coal_start_ups (custom statistic) | 1 | 1 | Yes |
 | Time-varying costs | Objective | 40 | 40 | Yes |
-| | cheap-committable p / status | 0, 0.1, 10, 0.1, 0.1 / 0, 1, 1, 1, 1 | same | Yes |
 | | cheap-committable start_up / shut_down | 1, 1, 0, 0, 0 / 0, 0, 0, 0, 1 | same | Yes |
 | Ramp limits | Objective | 950,000 | 950,000 | Yes |
 | | coal p | 4000, 5000, 6000, 7000, 5000, 3000 | same | Yes |
@@ -296,37 +295,27 @@ shut-down costs are PyPSA's `n.statistics.opex(cost_types=["start_up_cost"])` an
 | | Objective with MIP gap 0.5, same version | 2,227,450 | 2,227,450 | Yes |
 | Rolling horizon, upstream's six windows | Total cost of the joined result | 2,227,450 | 2,225,000 fuel + 1,450 start-up + 1,000 shut-down = 2,227,450 | Same cost |
 
-The UI reproduces every one of the nine answers, on/off series included. The rolling
+The UI reproduces every one of the nine answers, on/off series included, but for one tie.
+In the time-varying case, cheap-committable's last hour (off here, on in PyPSA, also with
+HiGHS 1.16.0) is not compared: 10 of stand-by cost, or 0.1 MW from expensive-fallback at
+100, cost the same. The rolling
 horizon is solved as one 30-timestep problem, which here costs the same as upstream's six
 windows; with a longer load profile it need not.
+
 ## Bugs
 
-- [#2105](https://github.com/transition-zero/tz-ps-composer/issues/2105) On a run's page, the run id's Copy button wraps onto a line of its own (open)
-- [#2106](https://github.com/transition-zero/tz-ps-composer/issues/2106) Saving a custom statistic adds a version titled "replace derived values" (open)
-- [#2108](https://github.com/transition-zero/tz-ps-composer/issues/2108) On a type's page after a run, the breadcrumb cuts the network and type names to a few letters (open)
-- [#2109](https://github.com/transition-zero/tz-ps-composer/issues/2109) A series chart clips its last time-axis label at the right edge (open)
-- [#1783](https://github.com/transition-zero/tz-ps-composer/issues/1783) Typing into a selected cell of the series panel drops the keys (closed)
-- [#1779](https://github.com/transition-zero/tz-ps-composer/issues/1779) Escape inside an editor closes the whole sheet or panel, not just the editor (closed)
-- [#1781](https://github.com/transition-zero/tz-ps-composer/issues/1781) Series charts end at the last timestep, so its value shows only as a vertical line at the right edge (closed)
-- [#1773](https://github.com/transition-zero/tz-ps-composer/issues/1773) After a run succeeds, the network page and header can still show it as Running or Run queued (closed)
-- [#1787](https://github.com/transition-zero/tz-ps-composer/issues/1787) The History card cuts its All runs button at the right edge (closed)
-- [#1784](https://github.com/transition-zero/tz-ps-composer/issues/1784) An edited series cell reads 3000 while the saved cells beside it read 4,000 (closed)
-- [#1711](https://github.com/transition-zero/tz-ps-composer/issues/1711) A long unit is cut off in the Add sheet: Marginal Cost Quadratic reads currency/MW… (closed)
-- [#1712](https://github.com/transition-zero/tz-ps-composer/issues/1712) History shows a raw request id (request urn:uuid:…) under a version with no description (closed)
-- [#1780](https://github.com/transition-zero/tz-ps-composer/issues/1780) Series charts label the time axis with US dates and a 12-hour clock (closed)
+- [#2105](https://github.com/transition-zero/tz-ps-composer/issues/2105) On a run's page, the run id's Copy button wraps onto a line of its own (closed)
+- [#2106](https://github.com/transition-zero/tz-ps-composer/issues/2106) Saving a custom statistic adds a version titled "replace derived values" (closed)
+- [#2108](https://github.com/transition-zero/tz-ps-composer/issues/2108) On a type's page after a run, the breadcrumb cuts the network and type names to a few letters (closed)
+- [#2109](https://github.com/transition-zero/tz-ps-composer/issues/2109) A series chart clips its last time-axis label at the right edge (closed)
 
 ## Missing features
 
 - [#1413](https://github.com/transition-zero/tz-ps-composer/issues/1413) Support PyPSA's other optimisation methods (rolling horizon, SCLOPF, MGA, AC power-flow check, …) (open)
-- [#1804](https://github.com/transition-zero/tz-ps-composer/issues/1804) Built-in opex mixes start-up and shut-down costs with fuel cost (open)
-- [#1806](https://github.com/transition-zero/tz-ps-composer/issues/1806) No Initial Status field for a committable generator (closed)
+- [#1804](https://github.com/transition-zero/tz-ps-composer/issues/1804) Built-in opex mixes start-up and shut-down costs with fuel cost (closed)
 
 ## Hard to do
 
-- [#2118](https://github.com/transition-zero/tz-ps-composer/issues/2118) With Columns → Outputs only, a committable generator's Status comes after every other output (open)
-- [#2104](https://github.com/transition-zero/tz-ps-composer/issues/2104) Built-in statistics cut off their headers and put Opex past the right edge at 1440 px (open)
-- [#1798](https://github.com/transition-zero/tz-ps-composer/issues/1798) Committable, the unit commitment fields and the ramp limits are only under Show all fields (closed)
-- [#1713](https://github.com/transition-zero/tz-ps-composer/issues/1713) Dispatch and flow (P, P0, P1) are off screen even with Columns → Outputs only (closed)
-- [#1799](https://github.com/transition-zero/tz-ps-composer/issues/1799) Start Up and Shut Down read 1 when they carry no cost, with no note (closed)
-- [#1792](https://github.com/transition-zero/tz-ps-composer/issues/1792) The network page's Latest run shows the objective only in scientific notation (closed)
-- [#1095](https://github.com/transition-zero/tz-ps-composer/issues/1095) Hold series edits locally with the component draft and save them together (closed)
+- [#2369](https://github.com/transition-zero/tz-ps-composer/issues/2369) A run can give another optimum than PyPSA where the answer is not unique, with nothing to say so (open)
+- [#2118](https://github.com/transition-zero/tz-ps-composer/issues/2118) With Columns → Outputs only, a committable generator's Status comes after every other output (closed)
+- [#2104](https://github.com/transition-zero/tz-ps-composer/issues/2104) Built-in statistics cut off their headers and put Opex past the right edge at 1440 px (closed)

@@ -264,31 +264,30 @@ export default async function (w: Walk) {
 
 	w.step(
 		"Weight each timestep 3 hours",
-		"Under **Snapshot weightings** on the time axis, click **Set from spacing**. Objective, Generators and Stores now read 3 on 2,920 snapshots, as upstream sets them.",
+		"On the **Time axis** card, click **Weight by spacing**. Weightings now read 3 at every snapshot, as upstream sets them.",
 	);
 	const timeAxis = main.getByRole("region", { name: "Time axis" });
 	await expect(timeAxis).toContainText("Every 3 hours");
-	const fromSpacing = timeAxis.getByRole("button", { name: "Set from spacing" });
-	await w.shot("03-set-from-spacing", fromSpacing);
+	const fromSpacing = timeAxis.getByRole("button", { name: "Weight by spacing" });
+	await w.shot("03-weight-by-spacing", fromSpacing);
 	await fromSpacing.click();
-	for (const name of ["Objective weighting", "Generators weighting", "Stores weighting"]) {
-		await expect(timeAxis.getByRole("list", { name })).toContainText(/^3 on 2,920/);
-	}
+	const weighting = timeAxis.getByText("3 at every snapshot");
+	await expect(weighting).toBeVisible();
 	await w.finding(
 		"#1526",
 		"No snapshot weighting: a 3-hour timestep counts as 1 hour, with no field to weight it",
-		async () => !/^3 on 2,920/.test(await timeAxis.getByRole("list", { name: "Objective weighting" }).innerText()),
+		async () => !/3 at every snapshot/.test(await timeAxis.innerText()),
 	);
 	await w.finding(
 		"#2106",
-		"Set from spacing adds a version titled replace snapshot weightings",
+		"Weight by spacing adds a version titled replace snapshot weightings",
 		async () => {
 			const history = main.getByRole("region", { name: "History" });
 			await expect(history).toContainText("v2");
 			return /replace snapshot weightings/.test(await history.innerText());
 		},
 	);
-	await w.shot("04-weightings", timeAxis.getByRole("list", { name: "Objective weighting" }));
+	await w.shot("04-weightings", weighting);
 
 	// 3. Stage 1 components
 	w.step(
@@ -493,6 +492,16 @@ export default async function (w: Walk) {
 			builtIn.evaluate((el) =>
 				[...el.querySelectorAll('[role="columnheader"], [role="columnheader"] *, .ag-body-horizontal-scroll-viewport')].some(
 					(e) => e.scrollWidth > e.clientWidth || e.getBoundingClientRect().right > el.getBoundingClientRect().right + 1,
+				),
+			),
+	);
+	await w.finding(
+		"#2370",
+		"Built-in statistics cut off their values at 1440 px",
+		async () =>
+			builtIn.evaluate((el) =>
+				[...el.querySelectorAll('[role="gridcell"], [role="gridcell"] *')].some(
+					(e) => e.scrollWidth > e.clientWidth + 1,
 				),
 			),
 	);

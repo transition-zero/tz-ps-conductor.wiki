@@ -318,7 +318,7 @@ export default async function (w: Walk) {
 		},
 	);
 	await runDialog.getByRole("button", { name: "About Method" }).click();
-	await expect(runDialog.getByRole("note").first()).toBeVisible();
+	await expect(page.getByRole("dialog", { name: "Method" })).toBeVisible();
 	await w.shot("09-run-dialog", runDialog.getByRole("button", { name: "Run", exact: true }));
 	const optimised = await follow(runDialog);
 	const objective = main.getByRole("region", { name: "Objective" });

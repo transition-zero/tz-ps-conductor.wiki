@@ -1,6 +1,6 @@
 # Capacity expansion: three regions of Australia
 
-Built with [d1d8dfab9](https://github.com/transition-zero/tz-ps-composer/commit/d1d8dfab97a2b19ede286bf5b5d19b7e4e273155) on 15 Nov 2026, from the `integration/fixes-2026-11-15` branch: `main` plus open fix PRs, not `main` alone.
+Built with [d5aad1f44](https://github.com/transition-zero/tz-ps-composer/commit/d5aad1f445d71d133b303a9f5f5d819d010e5a3d) on 19 Nov 2026.
 
 [All walkthroughs](Walkthroughs)
 
@@ -60,9 +60,9 @@ them (`prepare.py`) are in the wiki's git repository, in
 
 ### 3. Weight each timestep 3 hours
 
-Under **Snapshot weightings** on the time axis, click **Set from spacing**. Objective, Generators and Stores now read 3 on 2,920 snapshots, as upstream sets them.
+On the **Time axis** card, click **Weight by spacing**. Weightings now read 3 at every snapshot, as upstream sets them.
 
-![Set from spacing](images/walkthroughs/pypsa-capacity-expansion-three-nodes/03-set-from-spacing.png)
+![Weight by spacing](images/walkthroughs/pypsa-capacity-expansion-three-nodes/03-weight-by-spacing.png)
 
 ![Weightings of 3](images/walkthroughs/pypsa-capacity-expansion-three-nodes/04-weightings.png)
 
@@ -252,17 +252,17 @@ costs and HVDC sizes equal the published ones (3.16e10, 1.40e10, 1.30e10; 226.57
 
 | Quantity | UI | PyPSA | Match |
 |---|---|---|---|
-| Stage 1 objective | 31,635,086,948.60535 | 31,635,086,948.60535 | Yes |
+| Stage 1 objective | 31,635,086,948.605247 | 31,635,086,948.60535 | Yes (3e-15) |
 | Stage 1 wind VIC / SA / NSW | 55,072.771739 / 12,037.052632 / 84,753.221154 MW | 55,072.772 / 12,037.053 / 84,753.221 | Yes |
 | Stage 1 average cost | 226.572105 | 226.572105 | Yes |
 | Stage 1 VIC mean price | 250.439589 | 250.439589 | Yes |
-| Stage 2 objective | 14,034,045,471.28482 | 14,034,045,471.284824 | Yes (3e-16) |
+| Stage 2 objective | 14,034,045,471.284822 | 14,034,045,471.284824 | Yes (1e-16) |
 | Stage 2 NSW battery charger / discharger | 11,425.153082 / 12,026.476928 MW | 11,425.153 / 12,026.477 | Yes |
 | Stage 2 VIC hydrogen store | 3,022,369.74385 MWh | 3,022,369.743849 MWh | Yes |
 | Stage 2 charger duals VIC / SA / NSW | 0 / 2,939.550557 / 0 | 0 / 2,939.550557 / 0 | Yes |
 | Stage 2 average cost | 100.512549 | 100.512549 | Yes |
 | Stage 2 VIC mean price | 97.886648 | 97.886648 | Yes |
-| Stage 3 objective | 12,984,993,665.649216 | 12,984,993,665.649216 | Yes |
+| Stage 3 objective | 12,984,993,665.649263 | 12,984,993,665.649216 | Yes (4e-15) |
 | Stage 3 HVDC VIC-NSW / VIC-SA / NSW-SA | 2,512.595216 / 2,349.643925 / 434.719022 MW | 2,512.595216 / 2,349.643925 / 434.719022 | Yes |
 | Stage 3 charger duals VIC / SA / NSW | 1,896.184199 / 849.89539 / 0 | 1,896.184199 / 849.895390 / 0 | Yes |
 | Stage 3 average cost | 92.999186 | 92.999186 | Yes |
@@ -270,23 +270,17 @@ costs and HVDC sizes equal the published ones (3.16e10, 1.40e10, 1.30e10; 226.57
 
 With weightings of 3 set from the spacing, the UI reproduces every objective, capacity,
 store size, price and dual of all three stages as upstream writes the model, with no
-hand rescaling. The VIC-NSW mean flow (-680.72 MW here, -684.58 MW in PyPSA) is not
+hand rescaling. The VIC-NSW mean flow (-675.72 MW here, -684.58 MW in PyPSA) is not
 compared: the links are lossless and free to run, so many flow patterns reach the same
 cost.
 
 ## Bugs
 
-- [#2116](https://github.com/transition-zero/tz-ps-composer/issues/2116) A toast covers the text at the foot of a dialog, such as the series count in Import a sheet (open)
-- [#2108](https://github.com/transition-zero/tz-ps-composer/issues/2108) On a type's page after a run, the breadcrumb cuts the network and type names to a few letters (open)
-- [#2109](https://github.com/transition-zero/tz-ps-composer/issues/2109) A series chart clips its last time-axis label at the right edge (open)
-- [#2106](https://github.com/transition-zero/tz-ps-composer/issues/2106) Saving a custom statistic adds a version titled "replace derived values" (open)
-- [#2105](https://github.com/transition-zero/tz-ps-composer/issues/2105) On a run's page, the run id's Copy button wraps onto a line of its own (open)
-- [#1774](https://github.com/transition-zero/tz-ps-composer/issues/1774) Opening the network right after a long solve shows "Something went wrong" (closed)
-- [#1773](https://github.com/transition-zero/tz-ps-composer/issues/1773) After a run succeeds, the network page and header can still show it as Running or Run queued (closed)
-- [#1791](https://github.com/transition-zero/tz-ps-composer/issues/1791) Import a sheet counts a column pointed at a component by hand as not matched (closed)
-- [#1786](https://github.com/transition-zero/tz-ps-composer/issues/1786) On a type's page after a run, the breadcrumb wraps onto a second line (closed)
-- [#1782](https://github.com/transition-zero/tz-ps-composer/issues/1782) Timestep labels read from a CSV show :00 seconds (closed)
-- [#1712](https://github.com/transition-zero/tz-ps-composer/issues/1712) History shows a raw request id (request urn:uuid:…) under a version with no description (closed)
+- [#2116](https://github.com/transition-zero/tz-ps-composer/issues/2116) A toast covers the text at the foot of a dialog, such as the series count in Import a sheet (closed)
+- [#2108](https://github.com/transition-zero/tz-ps-composer/issues/2108) On a type's page after a run, the breadcrumb cuts the network and type names to a few letters (closed)
+- [#2109](https://github.com/transition-zero/tz-ps-composer/issues/2109) A series chart clips its last time-axis label at the right edge (closed)
+- [#2106](https://github.com/transition-zero/tz-ps-composer/issues/2106) Saving a custom statistic adds a version titled "replace derived values" (closed)
+- [#2105](https://github.com/transition-zero/tz-ps-composer/issues/2105) On a run's page, the run id's Copy button wraps onto a line of its own (closed)
 
 ## Missing features
 
@@ -297,8 +291,6 @@ cost.
 
 ## Hard to do
 
-- [#2117](https://github.com/transition-zero/tz-ps-composer/issues/2117) Built-in statistics show Optimal Energy Capacity in TWh and Installed Energy Capacity in MWh (open)
-- [#2104](https://github.com/transition-zero/tz-ps-composer/issues/2104) Built-in statistics cut off their headers and put Opex past the right edge at 1440 px (open)
-- [#1794](https://github.com/transition-zero/tz-ps-composer/issues/1794) A series finer than the time axis is averaged, with no option to take the value at the timestep (closed)
-- [#1095](https://github.com/transition-zero/tz-ps-composer/issues/1095) Hold series edits locally with the component draft and save them together (closed)
-- [#1789](https://github.com/transition-zero/tz-ps-composer/issues/1789) There is no route to an empty type's grid, and so to its Import (closed)
+- [#2370](https://github.com/transition-zero/tz-ps-composer/issues/2370) Built-in statistics cut off their values (709.68…), and still scroll sideways with storage, at 1440 px (open)
+- [#2117](https://github.com/transition-zero/tz-ps-composer/issues/2117) Built-in statistics show Optimal Energy Capacity in TWh and Installed Energy Capacity in MWh (closed)
+- [#2104](https://github.com/transition-zero/tz-ps-composer/issues/2104) Built-in statistics cut off their headers and put Opex past the right edge at 1440 px (closed)

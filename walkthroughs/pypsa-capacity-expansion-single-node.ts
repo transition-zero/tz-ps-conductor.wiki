@@ -189,17 +189,14 @@ export default async function (w: Walk) {
 		// 3. Weightings
 		w.step(
 			"Weight each timestep 3 hours",
-			"Under **Snapshot weightings** on the time axis, click **Set from spacing**. Objective, Generators and Stores now read 3 on 2,920 snapshots, as upstream sets them.",
+			"On the **Time axis** card, click **Weight by spacing**. Weightings now read 3 at every snapshot, as upstream sets them.",
 		);
-		const fromSpacing = timeAxis.getByRole("button", { name: "Set from spacing" });
-		await w.shot("04-set-from-spacing", fromSpacing);
+		const fromSpacing = timeAxis.getByRole("button", { name: "Weight by spacing" });
+		await w.shot("04-weight-by-spacing", fromSpacing);
 		await fromSpacing.click();
-		const objectiveWeighting = timeAxis.getByRole("list", { name: "Objective weighting" });
-		await expect(objectiveWeighting).toContainText(/^3 on 2,920/);
-		for (const name of ["Generators weighting", "Stores weighting"]) {
-			await expect(timeAxis.getByRole("list", { name })).toContainText(/^3 on 2,920/);
-		}
-		await w.shot("05-weightings", objectiveWeighting);
+		const weighting = timeAxis.getByText("3 at every snapshot");
+		await expect(weighting).toBeVisible();
+		await w.shot("05-weightings", weighting);
 
 		// 4. Carriers
 		w.step(
@@ -239,7 +236,7 @@ export default async function (w: Walk) {
 		// 5. Buses, load and generators
 		w.step(
 			"Add the buses, the load and the generators",
-			"**Add component**, one sheet per row of the table. For two names in one sheet, click **Add another name**, then **Separate values** on each field that differs. Type Capital Cost straight in: the cost calculator would scale it to 2,920 of 8,760 hours.",
+			"**Add component**, one sheet per row of the table. For two names in one sheet, click **Add another name**, then **Separate values** on each field that differs. Type each Capital Cost straight in, as upstream gives it.",
 		);
 		await toNetworkPage();
 		await w.finding(
@@ -314,7 +311,7 @@ export default async function (w: Walk) {
 			"The cost calculator ignores snapshot weightings: it scales to 2,920 / 8,760 on a network weighted 3",
 			async () => stepNote.isVisible(),
 		);
-		await w.shot("10-cost-calculator", stepNote);
+		await w.shot("10-cost-calculator", calculator);
 		await page.keyboard.press("Escape");
 		await expect(calculator).toBeHidden();
 		await expect(sheet).toBeVisible();
@@ -327,7 +324,7 @@ export default async function (w: Walk) {
 		// 6. Battery
 		w.step(
 			"Add the battery",
-			"**Add component → StorageUnit.** Name `battery storage`, Bus `electricity`, Carrier `battery storage`. Tick **P Nom Extendable** and **Cyclic State Of Charge**. Max Hours `3`, Efficiency Store `0.96`, Efficiency Dispatch `0.96`. In the Capital Cost calculator, enter a discount rate of `0.07` and the inverter, 213.9279 per kW over 10 years with FOM 0.3375 %. Click **Add a part** and enter the storage, 189.861 per **kWh × Max Hours** over 25 years. Untick **Model horizon** and click **Use**.",
+			"**Add component → StorageUnit.** Name `battery storage`, with the values in the table. In the Capital Cost calculator, enter the inverter, click **Add a part** for the storage, untick **Model horizon** and click **Use**.",
 		);
 		sheet = await openAdd("StorageUnit");
 		await fill(sheet, "Name", "battery storage");
@@ -456,7 +453,7 @@ export default async function (w: Walk) {
 		// 9. Series
 		w.step(
 			"Load the three series from the same file",
-			"Each series is one column of `time-series-3h.csv`. On the row, click **Add series** in the cell, then **Load from CSV**, choose the file and pick the **Value column**. The fit reads \"Same resolution, so nothing is filled\". Click **Load 2,920 values**.",
+			"Each series is one column of `time-series-3h.csv`. On the row, click **Add series** in the cell, then **Load from CSV**, choose the file and pick the **Value column**. The preview charts the values as loaded, 3-hourly. Click **Load 2,920 values**.",
 		);
 		for (const [type, row, field, column] of [
 			["Load", "demand", "p_set", "load_mw"],
@@ -476,7 +473,7 @@ export default async function (w: Walk) {
 			await load.getByRole("combobox", { name: "Value column" }).click();
 			await page.getByRole("option", { name: column, exact: true }).click();
 			await expect(load.getByRole("combobox", { name: "Value column" })).toHaveText(new RegExp(`^${column}\\b`));
-			await expect(load.getByText("Same resolution, so nothing is filled.")).toBeVisible();
+			await expect(load.getByText("Loaded, 3-hourly")).toBeVisible();
 			const go = load.getByRole("button", { name: "Load 2,920 values" });
 			if (row === "wind") {
 				await w.shot("17-load-series-csv", go);
@@ -516,7 +513,7 @@ export default async function (w: Walk) {
 			async () => {
 				const about = runDialog.getByRole("button", { name: "About Solver" });
 				await about.click();
-				const note = runDialog.getByRole("note");
+				const note = page.getByRole("dialog", { name: "Solver" });
 				await expect(note).toBeVisible();
 				const shown = /linopy/.test(await note.innerText());
 				await about.click();
@@ -621,6 +618,16 @@ export default async function (w: Walk) {
 				),
 		);
 		await w.finding(
+			"#2370",
+			"Built-in statistics cut off their values at 1440 px",
+			async () =>
+				builtIn.evaluate((el) =>
+					[...el.querySelectorAll('[role="gridcell"], [role="gridcell"] *')].some(
+						(e) => e.scrollWidth > e.clientWidth + 1,
+					),
+				),
+		);
+		await w.finding(
 			"unfiled-25-headings",
 			"Built-in statistics headings are attribute names (optimal_capacity, supply)",
 			async () => /optimal_capacity|\bsupply\b/.test(await builtIn.innerText()),
@@ -647,7 +654,7 @@ export default async function (w: Walk) {
 		w.result("Capex electrolysis (G)", await measure("Link electrolysis", /^Capex/), 0.739954);
 		w.result("Capex turbine (G)", await measure("Link turbine", /^Capex/), 1.424007);
 		w.result("Capex hydrogen store (G)", await measure("Store hydrogen storage", /^Capex/), 0.688179);
-		w.result("Opex load shedding (M)", await measure("Generator load shedding", /^Opex/), 290.824885);
+		w.result("Opex load shedding (G)", await measure("Generator load shedding", /^Opex/), 0.290825);
 		const loadEnergy = await measure("Load demand", /^Withdrawal/);
 		w.result("Load withdrawal (TWh)", loadEnergy, 66.266088, 1e-6);
 		await w.finding(

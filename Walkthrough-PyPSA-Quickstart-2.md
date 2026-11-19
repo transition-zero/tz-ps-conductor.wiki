@@ -1,6 +1,6 @@
 # Quickstart 2: a three-zone market with linear and AC power flow
 
-Built with [d1d8dfab9](https://github.com/transition-zero/tz-ps-composer/commit/d1d8dfab97a2b19ede286bf5b5d19b7e4e273155) on 15 Nov 2026, from the `integration/fixes-2026-11-15` branch: `main` plus open fix PRs, not `main` alone.
+Built with [d5aad1f44](https://github.com/transition-zero/tz-ps-composer/commit/d5aad1f445d71d133b303a9f5f5d819d010e5a3d) on 19 Nov 2026.
 
 https://github.com/user-attachments/assets/bcd570cb-85e5-45e4-a75a-6b150bb4f9ab
 
@@ -164,16 +164,9 @@ angles in degrees, as upstream does.
 
 ## Bugs
 
-- [#1777](https://github.com/transition-zero/tz-ps-composer/issues/1777) After a Fix optimal dispatch run, the network page and the Run dialog still name the version before it (closed)
-- [#1712](https://github.com/transition-zero/tz-ps-composer/issues/1712) History shows a raw request id (request urn:uuid:…) under a version with no description (closed)
-- [#2105](https://github.com/transition-zero/tz-ps-composer/issues/2105) On a run's page, the run id's Copy button wraps onto a line of its own (open)
+- [#2105](https://github.com/transition-zero/tz-ps-composer/issues/2105) On a run's page, the run id's Copy button wraps onto a line of its own (closed)
 
 ## Missing features
 
-- [#1793](https://github.com/transition-zero/tz-ps-composer/issues/1793) A power flow run's solver output shows only "Running pf()" (open)
 - [#1803](https://github.com/transition-zero/tz-ps-composer/issues/1803) No view of the optimisation model (open)
-- [#1805](https://github.com/transition-zero/tz-ps-composer/issues/1805) V Ang is shown in radians only (closed)
-
-## Hard to do
-
-- [#1713](https://github.com/transition-zero/tz-ps-composer/issues/1713) Dispatch and flow (P, P0, P1) are off screen even with Columns → Outputs only (closed)
+- [#1793](https://github.com/transition-zero/tz-ps-composer/issues/1793) A power flow run's solver output shows only "Running pf()" (closed)

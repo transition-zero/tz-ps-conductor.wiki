@@ -282,7 +282,7 @@ export default async function (w: Walk) {
 	// 6. Add the battery
 	w.step(
 		"Add the battery",
-		"**Add component → StorageUnit.** Name `battery`, Bus `seville`, Carrier `battery`; tick **P Nom Extendable**; Max Hours 4; Efficiency Store and Efficiency Dispatch 0.9486832980505138, the square root of 0.9. In the Capital Cost calculator, enter a discount rate of 0.05 and the inverter, 170 per kW over 25 years; then click **Add a part** and enter the storage, 150 per **kWh × Max Hours** over 25 years. Click **Use**.",
+		"**Add component → StorageUnit.** Name `battery`, Bus `seville`, Carrier `battery`, with the values in the table. In the Capital Cost calculator, enter the inverter, click **Add a part** for the storage, and click **Use**.",
 	);
 	sheet = await openAdd("StorageUnit");
 	await textbox(sheet, "Name").fill("battery");
@@ -483,6 +483,16 @@ export default async function (w: Walk) {
 				),
 			)),
 	);
+	await w.finding(
+		"#2370",
+		"Built-in statistics cut off their values at 1440 px",
+		async () =>
+			builtIn.evaluate((el) =>
+				[...el.querySelectorAll('[role="gridcell"], [role="gridcell"] *')].some(
+					(e) => e.scrollWidth > e.clientWidth + 1,
+				),
+			),
+	);
 	const measure = async (component: string, name: string) => {
 		const id = await builtIn
 			.getByRole("gridcell", { name: component, exact: true })
@@ -501,7 +511,14 @@ export default async function (w: Walk) {
 		return `${(await cell.innerText()).trim()} ${unit}`;
 	};
 	w.result("Grid energy (GWh)", await measure("grid", "supply"), 20.29143, 1e-6);
-	w.result("Solar energy (GWh)", await measure("solar", "supply"), 906.6358, 1e-6);
+	// Curtailed solar is free, so the solar dispatch is not unique: only the objective, the
+	// sizes and the grid energy are. PyPSA's default simplex gives 906.6358 GWh.
+	const solarEnergy = await measure("solar", "supply");
+	await w.finding(
+		"#2369",
+		"Solar energy differs from PyPSA's 906.6358 GWh at the same objective",
+		async () => Math.abs(Number(solarEnergy.replaceAll(",", "").match(/-?\d+(\.\d+)?/)?.[0]) - 906.6358) > 1e-3,
+	);
 	await w.shot("25-statistics", addStatistic);
 	const solarCapex = await measure("solar", "capex");
 	const batteryCapex = await measure("battery", "capex");

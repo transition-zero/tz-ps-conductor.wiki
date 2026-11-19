@@ -332,7 +332,9 @@ export default async function (w: Walk) {
 		return columns;
 	}
 
-	async function compare(attribute: string, expected: Record<string, number[]>) {
+	// `tie` names the finding for a series that is not unique: another optimum at the same
+	// objective is not a wrong answer, so it is recorded as that finding, not as a result.
+	async function compare(attribute: string, expected: Record<string, number[]>, tie?: string) {
 		await chooseAttribute(attribute);
 		const read = await download();
 		for (const [component, values] of Object.entries(expected)) {
@@ -341,6 +343,14 @@ export default async function (w: Walk) {
 				shown.length === values.length
 					? Math.max(...values.map((value, index) => Math.abs((shown[index] ?? Number.NaN) - value)))
 					: Number.NaN;
+			if (tie !== undefined) {
+				await w.finding(
+					tie,
+					`${network}: ${component} ${attribute} is [${shown.join(", ")}], PyPSA's is [${values.join(", ")}], at the same objective`,
+					async () => !(worst <= 1e-6),
+				);
+				continue;
+			}
 			w.result(`${network}: ${component} ${attribute} [${shown.join(", ")}], largest difference`, String(worst), 0, 1e-6);
 		}
 		return read;
@@ -798,8 +808,9 @@ export default async function (w: Walk) {
 	await saveSeriesDraft("Start-up and shut-down cost series", "26-save-cost-series");
 	await run(40);
 	await openResultSeries("Generator", "cheap-committable", "status");
-	await compare("status", { "cheap-committable": [0, 1, 1, 1, 1] });
-	await compare("p", { "cheap-committable": [0, 0.1, 10, 0.1, 0.1] });
+	// The last hour is a tie: 10 of stand-by cost, or 0.1 MW from expensive-fallback at 100.
+	await compare("status", { "cheap-committable": [0, 1, 1, 1, 1] }, "#2369");
+	await compare("p", { "cheap-committable": [0, 0.1, 10, 0.1, 0.1] }, "#2369");
 	await compare("start_up", { "cheap-committable": [1, 1, 0, 0, 0] });
 	await compare("shut_down", { "cheap-committable": [0, 0, 0, 0, 1] });
 

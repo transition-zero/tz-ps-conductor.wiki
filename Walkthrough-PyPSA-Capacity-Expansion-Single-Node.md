@@ -1,6 +1,6 @@
 # Capacity expansion, single node: wind, solar, a battery and hydrogen for one electricity node
 
-Built with [d1d8dfab9](https://github.com/transition-zero/tz-ps-composer/commit/d1d8dfab97a2b19ede286bf5b5d19b7e4e273155) on 15 Nov 2026, from the `integration/fixes-2026-11-15` branch: `main` plus open fix PRs, not `main` alone.
+Built with [d5aad1f44](https://github.com/transition-zero/tz-ps-composer/commit/d5aad1f445d71d133b303a9f5f5d819d010e5a3d) on 19 Nov 2026.
 
 [All walkthroughs](Walkthroughs)
 
@@ -60,9 +60,9 @@ The Python version is
 
 ### 3. Weight each timestep 3 hours
 
-Under **Snapshot weightings** on the time axis, click **Set from spacing**. Objective, Generators and Stores now read 3 on 2,920 snapshots, as upstream sets them.
+On the **Time axis** card, click **Weight by spacing**. Weightings now read 3 at every snapshot, as upstream sets them.
 
-![Set from spacing](images/walkthroughs/pypsa-capacity-expansion-single-node/04-set-from-spacing.png)
+![Weight by spacing](images/walkthroughs/pypsa-capacity-expansion-single-node/04-weight-by-spacing.png)
 
 ![Weightings of 3](images/walkthroughs/pypsa-capacity-expansion-single-node/05-weightings.png)
 
@@ -78,7 +78,7 @@ Under **Snapshot weightings** on the time axis, click **Set from spacing**. Obje
 
 ### 5. Add the buses, the load and the generators
 
-**Add component**, one sheet per row of the table. For two names in one sheet, click **Add another name**, then **Separate values** on each field that differs. Type Capital Cost straight in: the cost calculator would scale it to 2,920 of 8,760 hours.
+**Add component**, one sheet per row of the table. For two names in one sheet, click **Add another name**, then **Separate values** on each field that differs. Type each Capital Cost straight in, as upstream gives it.
 
 | Type | Names | Bus | Carrier | Values |
 |---|---|---|---|---|
@@ -95,7 +95,18 @@ Under **Snapshot weightings** on the time axis, click **Set from spacing**. Obje
 
 ### 6. Add the battery
 
-**Add component → StorageUnit.** Name `battery storage`, Bus `electricity`, Carrier `battery storage`. Tick **P Nom Extendable** and **Cyclic State Of Charge**. Max Hours `3`, Efficiency Store `0.96`, Efficiency Dispatch `0.96`. In the Capital Cost calculator, enter a discount rate of `0.07` and the inverter, 213.9279 per kW over 10 years with FOM 0.3375 %. Click **Add a part** and enter the storage, 189.861 per **kWh × Max Hours** over 25 years. Untick **Model horizon** and click **Use**.
+**Add component → StorageUnit.** Name `battery storage`, with the values in the table. In the Capital Cost calculator, enter the inverter, click **Add a part** for the storage, untick **Model horizon** and click **Use**.
+
+| Field | Value |
+|---|---|
+| Bus | electricity |
+| Carrier | battery storage |
+| P Nom Extendable | ticked |
+| Cyclic State Of Charge | ticked |
+| Max Hours | 3 |
+| Efficiency Store | 0.96 |
+| Efficiency Dispatch | 0.96 |
+| Capital Cost, discount rate | 0.07 per unit |
 
 | Part | Overnight cost | Per | Lifetime | FOM |
 |---|---|---|---|---|
@@ -130,7 +141,7 @@ The draft holds 19 changes. Click **Save version…**, give it the title `Compon
 
 ### 9. Load the three series from the same file
 
-Each series is one column of `time-series-3h.csv`. On the row, click **Add series** in the cell, then **Load from CSV**, choose the file and pick the **Value column**. The fit reads "Same resolution, so nothing is filled". Click **Load 2,920 values**.
+Each series is one column of `time-series-3h.csv`. On the row, click **Add series** in the cell, then **Load from CSV**, choose the file and pick the **Value column**. The preview charts the values as loaded, 3-hourly. Click **Load 2,920 values**.
 
 | Grid | Row | Column | Value column |
 |---|---|---|---|
@@ -202,7 +213,7 @@ bn EUR, wind 32.583318 GW, store 3,672.19 GWh).
 | Quantity | UI | PyPSA | Match |
 |---|---|---|---|
 | Battery capital cost from the calculator (step 6) | 80,056.73865830776 | 80,056.73865830776 | Yes |
-| Objective (step 10) | 10,132,586,933.378593 | 10,132,586,933.378593 | Yes |
+| Objective (step 10) | 10,132,586,933.378588 | 10,132,586,933.378593 | Yes (5e-16) |
 | Wind | 32,583.318314 MW | 32,583.318314 MW | Yes |
 | Solar | 26,089.521123 MW | 26,089.521123 MW | Yes |
 | Battery | 14,047.946668 MW | 14,047.946668 MW | Yes |
@@ -211,7 +222,7 @@ bn EUR, wind 32.583318 GW, store 3,672.19 GWh).
 | Hydrogen store | 3,672,190.854893 MWh | 3,672,190.854893 MWh | Yes |
 | Capex: wind, solar, battery | 4.180646, 1.684343, 1.124633 G | same | Yes |
 | Capex: electrolysis, turbine, store | 0.739954, 1.424007, 0.688179 G | same | Yes |
-| Load shedding opex | 290.824885 M | 290.824885 M | Yes |
+| Load shedding opex | 0.290825 G | 290.824885 M | Yes |
 | Load withdrawal | 66.266089 TWh | 66.266088 TWh | Yes (2e-8) |
 | Hours covered | 8,760 | 8,760 | Yes |
 | Mean electricity price | 139.501934 currency/MWh | 139.501934 EUR/MWh | Yes |
@@ -221,26 +232,17 @@ price to the digit, in one run with no hand rescaling.
 
 ## Bugs
 
-- [#2107](https://github.com/transition-zero/tz-ps-composer/issues/2107) The cost calculator ignores snapshot weightings: it scales to 2,920 / 8,760 on a network weighted 3 (open)
-- [#2106](https://github.com/transition-zero/tz-ps-composer/issues/2106) Saving a custom statistic adds a version titled "replace derived values" (open)
-- [#1775](https://github.com/transition-zero/tz-ps-composer/issues/1775) After a second run, a grid opened before it shows the first run's outputs under the new run's name (closed)
-- [#1773](https://github.com/transition-zero/tz-ps-composer/issues/1773) After a run succeeds, the network page and header can still show it as Running or Run queued (closed)
-- [#1776](https://github.com/transition-zero/tz-ps-composer/issues/1776) After a custom statistic is saved, History shows Unknown version until the page is reloaded (closed)
-- [#1788](https://github.com/transition-zero/tz-ps-composer/issues/1788) With unsaved changes, the sidebar breaks the network's name mid-word (closed)
-- [#1782](https://github.com/transition-zero/tz-ps-composer/issues/1782) Timestep labels read from a CSV show :00 seconds (closed)
-- [#1711](https://github.com/transition-zero/tz-ps-composer/issues/1711) A long unit is cut off in the Add sheet: Marginal Cost Quadratic reads currency/MW… (closed)
-- [#1712](https://github.com/transition-zero/tz-ps-composer/issues/1712) History shows a raw request id (request urn:uuid:…) under a version with no description (closed)
+- [#2107](https://github.com/transition-zero/tz-ps-composer/issues/2107) The cost calculator ignores snapshot weightings: it scales to 2,920 / 8,760 on a network weighted 3 (closed)
+- [#2106](https://github.com/transition-zero/tz-ps-composer/issues/2106) Saving a custom statistic adds a version titled "replace derived values" (closed)
 
 ## Missing features
 
 - [#1801](https://github.com/transition-zero/tz-ps-composer/issues/1801) No energy balance chart, and no sum of one attribute across components over time (open)
 - [#1526](https://github.com/transition-zero/tz-ps-composer/issues/1526) Epic: Keep snapshot weightings, show them and solve with them (open)
-- [#1795](https://github.com/transition-zero/tz-ps-composer/issues/1795) A capital cost with several parts cannot be entered in the cost calculator (open)
-- [#1539](https://github.com/transition-zero/tz-ps-composer/issues/1539) Add a storage energy capacity measure in MWh (closed)
+- [#1795](https://github.com/transition-zero/tz-ps-composer/issues/1795) A capital cost with several parts cannot be entered in the cost calculator (closed)
 
 ## Hard to do
 
-- [#2104](https://github.com/transition-zero/tz-ps-composer/issues/2104) Built-in statistics cut off their headers and put Opex past the right edge at 1440 px (open)
+- [#2370](https://github.com/transition-zero/tz-ps-composer/issues/2370) Built-in statistics cut off their values (709.68…), and still scroll sideways with storage, at 1440 px (open)
 - [#1797](https://github.com/transition-zero/tz-ps-composer/issues/1797) Rows with different values need one Add component sheet each (open)
-- [#1789](https://github.com/transition-zero/tz-ps-composer/issues/1789) There is no route to an empty type's grid, and so to its Import (closed)
-- [#1095](https://github.com/transition-zero/tz-ps-composer/issues/1095) Hold series edits locally with the component draft and save them together (closed)
+- [#2104](https://github.com/transition-zero/tz-ps-composer/issues/2104) Built-in statistics cut off their headers and put Opex past the right edge at 1440 px (closed)
