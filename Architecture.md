@@ -1,5 +1,3 @@
-# Architecture
-
 **In short.** 
 
 - Conductor keeps power system networks and solves them with an energy modelling framework. 
