@@ -4,11 +4,17 @@
 
 **In short**
 
-- The backend is one uv workspace: the application package `tz_ps_conductor` under `backend/src/` and 21 member packages under `backend/libs/`. They are published as a single wheel, `tz-ps-conductor`.
-- The packages form twelve layers. import-linter enforces the order, and eleven further contracts forbid specific imports the order would allow.
-- Anything a package may not import by name it reaches through a Protocol in `tz_ps_ports` or an entry point. Frameworks, solvers, file formats, the workflow engine and the demo data are all plug-ins.
-- `backend/src/tz_ps_conductor/dependencies.py` is the composition root. It reads one JSON config document and builds everything shared, once per process.
-- The domain model lives in `tz_ps_models` and depends only on numpy and pydantic. `Project`, `Network` and `ComponentHandle` in `tz_ps_conductor` are the Python API over it.
+- The backend is one uv workspace: 
+  - the application package `tz_ps_conductor` under `backend/src/` and 21 member packages under `backend/libs/`. 
+  - They are published as a single wheel, `tz-ps-conductor`.
+- The packages form twelve layers. 
+  - import-linter enforces the order, and eleven further contracts forbid specific imports the order would allow.
+- Anything a package may not import by name it reaches through a Protocol in `tz_ps_ports` or an entry point. 
+  - Frameworks, solvers, file formats, the workflow engine and the demo data are all plug-ins.
+- `backend/src/tz_ps_conductor/dependencies.py` is the composition root. 
+  - It reads one JSON config document and builds everything shared, once per process.
+- The domain model lives in `tz_ps_models` and depends only on numpy and pydantic. 
+  - `Project`, `Network` and `ComponentHandle` in `tz_ps_conductor` are the Python API over it.
 
 ## The package map
 
