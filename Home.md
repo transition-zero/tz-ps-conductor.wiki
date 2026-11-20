@@ -18,7 +18,9 @@ was named Composer until 17 Nov 2026.
 - [The expression language: how it is built](Expression-Language-‐-How-Its-Built): the grammar,
   the two parsers, and who checks and evaluates.
 - [Storage](Storage-‐-Warehouses-&-Stores): warehouses, stores, the object store and the handover.
-- [Execution](Architecture-Execution): runs, durable jobs, imports, exports and workflows.
+- [Execution](Execution-‐-Runs-&-Durable-Jobs): runs, durable jobs, the solve process, retries and recovery.
+- [Network file imports and exports](Network-File-Imports-&-Exports): the file formats and the two jobs.
+- [The workflow engine](The-Workflow-Engine): the builder, the generated module, steps and running.
 - [The HTTP API and the contracts](Architecture-HTTP-API-and-Contracts): routes, problem
   documents, the OpenAPI contract, the SDK and the expression grammar.
 - [The frontend and the desktop app](Architecture-Frontends-and-Desktop): the React app and

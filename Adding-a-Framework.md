@@ -115,7 +115,7 @@ sequenceDiagram
 
 `tz_ps_models` loads no entry points. Importing `tz_ps_conductor.dependencies` installs the
 discovery function with `Framework.set_discovery`, and every registry read runs it first.
-[Architecture-Execution](Architecture-Execution) covers the runner and the solve process.
+[Architecture-Execution](Execution-‐-Runs-&-Durable-Jobs) covers the runner and the solve process.
 
 ## Before you start
 

@@ -28,7 +28,9 @@ The words used in this guide are those of [`GLOSSARY.md`](https://github.com/tra
 | [The composition root and configuration](Composition-Root-&-Configuration) | <ul><li>Where a dependency is built, and who may ask for it.</li><li>The order a server starts and stops in.</li><li>What the config document sets.</li></ul> |
 | [The expression language](Expression-Language-‐-How-Its-Built) | <ul><li>How one grammar gives two parsers.</li><li>Who checks, compiles and evaluates an expression.</li></ul> |
 | [Storage](Storage-‐-Warehouses-&-Stores) | <ul><li>How a network version is kept on disk or in PostgreSQL.</li><li>What a handover is.</li><li>Why no number becomes a Python object on a write.</li></ul> |
-| [Execution](Architecture-Execution) | <ul><li>What happens between pressing Run and reading results.</li><li>How a run survives a restart.</li><li>How imports, exports and workflows run.</li></ul> |
+| [Execution](Execution-‐-Runs-&-Durable-Jobs) | <ul><li>What happens between pressing Run and reading results.</li><li>How a run survives a restart.</li></ul> |
+| [Network file imports and exports](Network-File-Imports-&-Exports) | <ul><li>How a file format is announced.</li><li>How an import and an export run.</li></ul> |
+| [The workflow engine](The-Workflow-Engine) | <ul><li>How a workflow is built, stored and run.</li><li>Which steps are recorded and which run again.</li></ul> |
 | [The HTTP API and the contracts](Architecture-HTTP-API-and-Contracts) | <ul><li>How a route is shaped.</li><li>How an error becomes a problem document.</li><li>How the OpenAPI contract, the SDK and the expression grammar stay in step.</li></ul> |
 | [The frontend and the desktop app](Architecture-Frontends-and-Desktop) | <ul><li>How the React app is laid out.</li><li>How the Electron shell runs the backend.</li></ul> |
 | [Build, CI and release](Architecture-Build-CI-and-Release) | <ul><li>How to set up a checkout.</li><li>What CI runs.</li><li>How a wheel, an image and an installer are made.</li></ul> |
@@ -74,7 +76,7 @@ flowchart TD
   the same storage but takes no lock on it.
 
 What happens after a run is submitted (the durable runtime, the solve process and the object
-store) is on [Execution](Architecture-Execution) and [Storage](Storage-‐-Warehouses-&-Stores).
+store) is on [Execution](Execution-‐-Runs-&-Durable-Jobs) and [Storage](Storage-‐-Warehouses-&-Stores).
 
 There is no authentication. The server binds to `127.0.0.1` unless the config says otherwise.
 
@@ -115,13 +117,13 @@ Most of these are rules that a test or a lint enforces. Ideas 8 and 10 are conve
 5. **Work that must finish is a durable workflow.**
    - A solve, an import, an export and a workflow run are each checkpointed step by step.
    - A restart continues them or fails them cleanly.
-   - See [Execution](Architecture-Execution).
+   - See [Execution](Execution-‐-Runs-&-Durable-Jobs).
 6. **A solve runs in its own process, on a copy.**
    - The numbers go to the solver and come back through a *handover*: a JSON document and the series as parquet in the object store.
    - On the way back, the run values (measures and constraint results) are a second parquet object.
    - A year of hourly results is about 110 million numbers, so on that path none may become a Python object.
    - Memory tests hold each path to a cost for each value.
-   - See [Execution](Architecture-Execution) and [Storage](Storage-‐-Warehouses-&-Stores#the-handover).
+   - See [Execution](Execution-‐-Runs-&-Durable-Jobs) and [Storage](Storage-‐-Warehouses-&-Stores#the-handover).
 7. **The API is contract first.**
    - `contracts/openapi/core-api.yaml` is written by hand, and a test compares it with the routes in both directions.
    - The TypeScript client is generated from it.
@@ -218,7 +220,7 @@ flowchart LR
    ([Storage](Storage-‐-Warehouses-&-Stores).)
 4. **Run.** `POST …/runs` records a run and a job and hands the job to the durable runtime.
    The runtime writes an input handover, starts a child process for the network's framework,
-   and streams the solver's log back. ([Execution](Architecture-Execution).)
+   and streams the solver's log back. ([Execution](Execution-‐-Runs-&-Durable-Jobs).)
 5. **Solve.** In the child, the framework's solver package reads the handover, builds the
    framework's own model, solves it, and writes an output handover.
    ([Adding a framework](Adding-a-Framework), the solver port.)

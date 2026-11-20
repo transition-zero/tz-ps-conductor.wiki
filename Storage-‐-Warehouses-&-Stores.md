@@ -121,7 +121,7 @@ A project has no version history at the contract level.
 | `WorkflowRunStore` | `DW/workflow_run_store.py` | A workflow run, its steps, its owner, take-over and cancel requests. |
 | `ExecutorHeartbeatStore` | `DW/heartbeat_store.py` | When each durable executor last showed it was alive. |
 
-What these calls mean in the life of a run is the subject of [Execution](Architecture-Execution).
+What these calls mean in the life of a run is the subject of [Execution](Execution-‐-Runs-&-Durable-Jobs).
 
 All contracts share one shape:
 
@@ -540,7 +540,7 @@ Where it lives, and when it goes:
 - A job's handovers sit under `handover/<job>/<attempt>/input` and `…/output` (`tz_ps_runner/handover.py`, `HandoverSpace`).
 - **A handover is deleted by an action, never by a clock**: when the outcome is recorded, on cancel, and by the start-up sweep `discard_orphan_handovers`.
 - Keys a caller supplies for a handover run belong to the caller and are never deleted.
-- [Execution](Architecture-Execution) describes those steps.
+- [Execution](Execution-‐-Runs-&-Durable-Jobs) describes those steps.
 
 ## Three flows, traced
 

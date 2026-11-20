@@ -130,7 +130,7 @@ assert info.authoring_run_id == (RUN if keeps_every_version else None)
 
 ### Recovery is tested by killing a real process
 
-`backend/tests/test_durable_recovery.py` starts a child from `backend/tests/support/durable_child.py`, kills it while the solver is mid-solve, and starts a second runtime on the same SQLite files, which must continue the solve. The import, export and workflow recovery tests follow the same pattern. [Architecture-Execution](Architecture-Execution) describes the runtime they test.
+`backend/tests/test_durable_recovery.py` starts a child from `backend/tests/support/durable_child.py`, kills it while the solver is mid-solve, and starts a second runtime on the same SQLite files, which must continue the solve. The import, export and workflow recovery tests follow the same pattern. [Architecture-Execution](Execution-‐-Runs-&-Durable-Jobs) describes the runtime they test.
 
 ### The architecture is tested
 

@@ -111,7 +111,7 @@ Conventions to keep when you add a route:
 - **A component name is the rest of its path** (`{component_name:name_path}`), so it may hold `/` and `:`. Nothing can hang below a component, which is why `components:referrers` is a verb on the network.
 - **There is no `GET`, `PUT` or `PATCH` of one component.** A component is read in its type's page and edited through `components:batch`.
 - **Work that takes time answers 202 with a `Location`:** a run, an import, an export. The client polls that resource.
-- **Workflow runs are read-only over HTTP,** and start from the Python API. See [Architecture-Execution](Architecture-Execution).
+- **Workflow runs are read-only over HTTP,** and start from the Python API. See [Architecture-Execution](Execution-‐-Runs-&-Durable-Jobs).
 - **A route function is named by its `operation_id`,** which the contract publishes and the SDK turns into a hook name.
 
 ## Problem documents
@@ -283,7 +283,7 @@ A URL names a component type by its `url_token` (`links`) and a body by its decl
 4. The client polls `GET /api/runs/{id}` until `status` is `succeeded`, `failed` or `cancelled`. `GET /api/runs/{id}/log?after=` follows the solver log.
 5. `GET /api/runs/{id}/results` reads the version the run wrote. It answers 409 `run-unfinished` before the end, and 409 `results-expired` when that version is gone. `GET …/results?version=` reads the same results by version.
 
-[Architecture-Execution](Architecture-Execution) follows the job from the executor to the version it writes.
+[Architecture-Execution](Execution-‐-Runs-&-Durable-Jobs) follows the job from the executor to the version it writes.
 
 ## The `tz-ps-conductor` command
 
@@ -401,7 +401,7 @@ The app depends on the package as `file:../frontend-sdk` and holds a copy of its
 6. Commit the route, the contract, `frontend-sdk/src/generated` and the app's lockfile together.
 7. Run `make check` at the root, which includes `drift` and `lock-check`.
 
-For a change to the expression language, edit `contracts/grammar/`, add cases to `cases.json`, then run `make -C backend grammar` and `make -C frontend-sdk grammar`. If the change alters a step of a durable workflow, [Architecture-Execution](Architecture-Execution) says when to bump `APPLICATION_VERSION`.
+For a change to the expression language, edit `contracts/grammar/`, add cases to `cases.json`, then run `make -C backend grammar` and `make -C frontend-sdk grammar`. If the change alters a step of a durable workflow, [Architecture-Execution](Execution-‐-Runs-&-Durable-Jobs) says when to bump `APPLICATION_VERSION`.
 
 ## Security posture as built
 
