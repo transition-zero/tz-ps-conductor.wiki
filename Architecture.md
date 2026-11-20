@@ -226,12 +226,15 @@ flowchart LR
 
 ## Where it runs
 
+There are four ways to run Conductor. The first two are for a modeller's own machine, and both
+keep their data in the same folder.
+
 | Shape | What is installed | Where the data is |
 | --- | --- | --- |
-| A laptop, from the wheel | `uv tool install` of the one `tz-ps-conductor` wheel, which holds every released backend package (PyPSA, not the optional Calliope packages) and the built `frontend/`. | `~/tz-ps-conductor`: `projects/` and `.git/` for the warehouse, `state/` for runs and checkpoints, `objects/` for handovers. |
-| The desktop app | An installer that carries a Python runtime with the same packages. | The same folder. |
-| A container | The image built with `DATABASE=git` or `DATABASE=postgresql`. | With `git`, a mounted storage root. With `postgresql`, one database holds the warehouse, the run records and the workflow checkpoints, and a mounted root still holds the object store, scratch space and logs. |
-| A checkout | `make dev` at the root: the backend on port 8080, and `frontend/` on 3000, proxying the API. | `.context/tz_ps_composer` in the checkout. |
+| The desktop app | <ul><li>An installer.</li><li>It carries its own Python runtime with every released backend package.</li><li>It includes PyPSA, and not the optional Calliope packages.</li></ul> | `~/tz-ps-conductor`: <ul><li>`projects/` and `.git/` hold the warehouse.</li><li>`state/` holds runs and checkpoints.</li><li>`objects/` holds handovers.</li></ul> |
+| The wheel | <ul><li>`uv tool install` of the one `tz-ps-conductor` wheel.</li><li>It holds the same packages and the built `frontend/`.</li></ul> | The same folder as the desktop app. |
+| A container | <ul><li>The image, built with `DATABASE=git` or `DATABASE=postgresql`.</li></ul> | <ul><li>With `git`: a mounted storage root.</li><li>With `postgresql`: one database holds the warehouse, the run records and the workflow checkpoints.</li><li>A mounted root still holds the object store, scratch space and logs.</li></ul> |
+| A checkout | <ul><li>`make dev` at the root.</li><li>The backend is on port 8080.</li><li>`frontend/` is on port 3000 and proxies the API.</li></ul> | `.context/tz_ps_composer` in the checkout. |
 
 [Build, CI and release](Architecture-Build-CI-and-Release) has the commands for each.
 
