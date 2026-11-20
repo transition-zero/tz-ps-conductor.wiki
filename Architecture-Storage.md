@@ -156,7 +156,7 @@ The composition root builds one `Persistence` per process: `get_persistence()` i
 `backend/src/tz_ps_conductor/dependencies.py` memoises `build_persistence()`, and
 `get_warehouse()`, `get_import_store()`, `get_export_store()` and `get_workflow_run_store()` read
 their part of it. `build_object_store()` is the only place that names `LocalObjectStore`.
-[Architecture-Backend-Core](Architecture-Backend-Core) covers the composition root as a whole.
+[The composition root and configuration](Architecture-Composition-Root) covers the composition root as a whole.
 
 **Fallback from `GIT` to `NON_VERSIONED`.** The library never infers a kind: without git,
 `GitJsonNetworkWarehouse` raises `GitNotInstalledError`. Only the composition root falls back

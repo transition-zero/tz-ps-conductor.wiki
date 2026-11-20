@@ -9,11 +9,12 @@ was named Composer until 17 Nov 2026.
 ## How it is built
 
 - [Architecture](Architecture): the map. Start here.
-- [Backend core](Architecture-Backend-Core): packages, layers, plug-in seams and the
-  composition root.
+- [Backend core](Architecture-Backend-Core): packages, layers and plug-in seams.
 - [The domain model](Architecture-Domain-Model): what a network, a component, a value and a
   framework are in memory.
 - [The Python API](Architecture-Python-API): `Project`, `Network` and `ComponentHandle`.
+- [The composition root and configuration](Architecture-Composition-Root): where each shared
+  dependency is built, start-up and shutdown, and the config document.
 - [The expression language: how it is built](Architecture-Expression-Language): the grammar,
   the two parsers, and who checks and evaluates.
 - [Storage](Architecture-Storage): warehouses, stores, the object store and the handover.

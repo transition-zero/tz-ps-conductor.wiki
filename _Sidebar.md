@@ -6,6 +6,7 @@
 - [Backend core](Architecture-Backend-Core)
 - [Domain model](Architecture-Domain-Model)
 - [Python API](Architecture-Python-API)
+- [Composition root and config](Architecture-Composition-Root)
 - [Expression language internals](Architecture-Expression-Language)
 - [Storage](Architecture-Storage)
 - [Execution](Architecture-Execution)
