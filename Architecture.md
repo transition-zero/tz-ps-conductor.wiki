@@ -140,7 +140,7 @@ Most of these are rules that a test or a lint enforces. Ideas 8 and 10 are conve
 9. **One vocabulary for names.**
    - A function's leading verb says what it does and what happens when the thing is absent (`get_` raises, `find_` answers `None`).
    - A test reads the table in `backend/CLAUDE.md` and fails on a verb that is not in it.
-   - See [Backend core](Architecture-Backend-Core).
+   - See the Naming section of [`backend/CLAUDE.md`](https://github.com/transition-zero/tz-ps-composer/blob/main/backend/CLAUDE.md#naming).
 10. **A test must be shown to fail.**
     - A new test is run against the one change to production code that should break it.
     - Nothing records that this was done.
