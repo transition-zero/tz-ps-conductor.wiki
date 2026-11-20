@@ -5,8 +5,14 @@
 **In short.** 
 - Conductor keeps power system networks and solves them with an energy modelling framework. 
 - A versioned warehouse, which is the default, also keeps every version of each.
-- It is one Python process that serves a JSON API and a React app, keeps its data in a warehouse (git, plain files or PostgreSQL), and runs each solve in a child process under a durable workflow. 
-- Frameworks, solvers, file formats and kinds of warehouse are plug-ins found by entry point, so the core names none of them. 
+- It is one Python process that serves a JSON API and a React app
+- It keeps its data in a warehouse
+  - git
+  - plain files
+  - PostgreSQL
+- It runs each solve in a child process under a durable workflow. 
+- Frameworks, solvers, file formats and kinds of warehouse are plug-ins found by entry point, so the core names none of them.
+
 This page is the map; each section links to the page that explains the part.
 
 ## The pages
