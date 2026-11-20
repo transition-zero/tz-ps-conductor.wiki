@@ -13,9 +13,10 @@
   - Frameworks, solvers, file formats, the workflow engine and the demo data are all plug-ins.
 - `backend/src/tz_ps_conductor/dependencies.py` is the composition root. 
   - It reads one JSON config document and builds everything shared, once per process.
-- The domain model and the Python API each have their own page.
+- Three parts have their own page.
   - [The domain model](Architecture-Domain-Model): `tz_ps_models`.
   - [The Python API](Architecture-Python-API): `Project`, `Network` and `ComponentHandle` in `tz_ps_conductor`.
+  - [The expression language](Architecture-Expression-Language): `tz_ps_expressions`.
 
 ## Overview
 
@@ -60,8 +61,8 @@ Every other package may import these.
 
 | Package | What it is for | Third-party libraries of note |
 | --- | --- | --- |
-| `tz_ps_models` | The domain model: networks, components, frameworks, runs, versions, the `Config` base. Imports no sibling. | numpy, pydantic |
-| `tz_ps_expressions` | The expression language: parser, check, evaluator, the measure catalogue. | antlr4-python3-runtime |
+| [`tz_ps_models`](Architecture-Domain-Model) | The domain model: networks, components, frameworks, runs, versions, the `Config` base. Imports no sibling. | numpy, pydantic |
+| [`tz_ps_expressions`](Architecture-Expression-Language) | The expression language: parser, check, evaluator, the measure catalogue. | antlr4-python3-runtime |
 | `tz_ps_ports` | The plug-in and execution contracts, and the exceptions they raise. | none |
 | `tz_ps_duckdb_filesystem` | The fsspec filesystem through which DuckDB reads and writes an object store. | fsspec |
 
@@ -102,7 +103,7 @@ See [The HTTP API and the contracts](Architecture-HTTP-API-and-Contracts) for th
 
 | Package | What it is for | Third-party libraries of note |
 | --- | --- | --- |
-| `tz_ps_conductor` | The Python API and the composition root. | opentelemetry (one minor series), pandas |
+| [`tz_ps_conductor`](Architecture-Python-API) | The Python API and the composition root. | opentelemetry (one minor series), pandas |
 | `tz_ps_workflow` | The fluent workflow builder, its code generator and parser, and the engine that runs a stored workflow. | pydantic |
 | `tz_ps_demo_data` | The `Demo` project a server writes at its first start. | none |
 | `tz_ps_http` | The FastAPI transport. See [The HTTP API and the contracts](Architecture-HTTP-API-and-Contracts). | fastapi, uvicorn |
@@ -356,45 +357,6 @@ Each top-level key belongs to one package.
 - A `LogCap` to the run store.
 
 The solve process is the exception in mechanism only: it reads the same document through the environment variable it inherits.
-
-## The domain model
-
-`tz_ps_models` holds the plain pydantic models of a network, its components and values, a framework and its component types, and the identifiers. It has its own page: [The domain model](Architecture-Domain-Model).
-
-## The Python API
-
-`tz_ps_conductor` exports `Project`, `Network` and `ComponentHandle`, which a notebook and the HTTP routes both call. It has its own page: [The Python API](Architecture-Python-API).
-
-## The expression language
-
-One language serves two purposes: a **custom constraint** added to the optimisation, and a **derived value** worked out from a run's results. [The expression language](Expression-Language) describes it for a modeller. The contract is `contracts/grammar/`:
-
-- `Expression.g4`, an ANTLR grammar. A constraint is `expression sense expression`; a derived value is one expression.
-- `functions.json` and `messages.json`: the function table and every error message.
-- `cases.json`: conformance cases.
-
-Two parsers are generated from it:
-
-- Python, by `make grammar`, into `tz_ps_expressions/_generated/`.
-- TypeScript, in `frontend-sdk`, for the editor.
-
-Both test suites read `cases.json`, and both word their errors from `messages.json`.
-
-An expression refers to values as `Type[filters].attribute`, where the selection is a list of names or filters such as `carrier = "wind"`. It combines them with arithmetic and with functions that take `over=` to say which dimension to aggregate.
-
-The work is split across three layers:
-
-- `tz_ps_models/expressions.py` holds the reference types (`Quantity`, `Selection`, `Filter`), the value grid `Cells`, and the lookup Protocols `ConstraintLookup` and `ValueLookup`.
-- A framework package implements the lookups. It says what an attribute is and which components a selection matches, and it never sees the expression text.
-- `tz_ps_expressions` parses, checks shape and dimensions (`list_constraint_problems`, `list_derived_value_problems`), and evaluates (`calculate_derived_value`).
-
-An expression passes through these stages:
-
-1. **Check.** `tz_ps_conductor/expression_checks.py` takes the framework's lookup and calls the shared check.
-   - An error raises `InvalidConstraintsError` or `InvalidDerivedValuesError`.
-   - The check runs on a model built without its series.
-2. **Solve.** Each solver parses the constraints again and compiles them: `tz_ps_solver_pypsa` onto the linopy model, and `tz_ps_files_calliope` into Calliope maths.
-3. **Read.** `tz_ps_conductor/derived_value_results.py` evaluates a derived value over a stored version's inputs, outputs and measures, for `Project.calculate_derived_values`.
 
 ## Cross-cutting concerns
 
