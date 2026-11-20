@@ -774,8 +774,9 @@ SDK.
 The API describes each framework, component URLs use the declared `url_token`, and the
 expression grammar in `frontend-sdk` is generic, so a backend-only framework works in the UI
 without a frontend change. These places assume PyPSA; each was opened and confirmed.
-[Architecture-Frontends-and-Desktop](Architecture-Frontends-and-Desktop) describes the two
-frontends.
+[Architecture-Frontends-and-Desktop](Architecture-Frontends-and-Desktop) describes the frontend.
+A row under `frontend-next/` is in the redesign, which is merged into `frontend/` at feature
+parity.
 
 | File | What it does |
 | --- | --- |

@@ -241,7 +241,6 @@ The expression field checks as you type, in the browser, and the server checks a
 - **No conditions in constraints,** and no rolling sums, new variables or quadratic terms.
 - **No reference chains** and no statistic that names another.
 - **Units are labels.** Nothing checks or converts them beyond the energy and power check above.
-- **`frontend-next`,** the redesign, does not have the editor yet.
 
 ## For contributors
 

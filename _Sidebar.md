@@ -7,7 +7,7 @@
 - [Storage](Architecture-Storage)
 - [Execution](Architecture-Execution)
 - [HTTP API and contracts](Architecture-HTTP-API-and-Contracts)
-- [Frontends and desktop](Architecture-Frontends-and-Desktop)
+- [Frontend and desktop](Architecture-Frontends-and-Desktop)
 - [Build, CI and release](Architecture-Build-CI-and-Release)
 
 **Contributing**

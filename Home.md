@@ -15,7 +15,7 @@ was named Composer until 17 Nov 2026.
 - [Execution](Architecture-Execution): runs, durable jobs, imports, exports and workflows.
 - [The HTTP API and the contracts](Architecture-HTTP-API-and-Contracts): routes, problem
   documents, the OpenAPI contract, the SDK and the expression grammar.
-- [Frontends and the desktop app](Architecture-Frontends-and-Desktop): the two React apps and
+- [The frontend and the desktop app](Architecture-Frontends-and-Desktop): the React app and
   the Electron shell.
 - [Build, CI and release](Architecture-Build-CI-and-Release): set-up, CI, deployment and
   releases.

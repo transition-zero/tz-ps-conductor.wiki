@@ -241,7 +241,7 @@ Ordered by priority. "Evidence" is verified. "Inference" is a judgement from it.
 
 - **Evidence.** 20 journey call sites against 90. No visual baselines against 28. One worker on one shared warehouse in a fixed temporary folder, which the config's own comments call a shortcut. Retries without `failOnFlakyTests`. The daily Lighthouse audit builds `frontend`, not `frontend-next`. Unit test density is similar in both.
 - **Context.** `frontend-next/CLAUDE.md` says releases still build from `frontend/`.
-- **Action.** Before `frontend-next` ships: port the per-worker server fixture, set `failOnFlakyTests`, point the audit at it, and write the list of journeys it must match.
+- **Action.** Before `frontend-next` is merged into `frontend/`: port the per-worker server fixture, set `failOnFlakyTests`, point the audit at it, and write the list of journeys it must match.
 
 #### 8. Some contract tests skip a guarantee the rule says to assert
 

@@ -338,7 +338,6 @@ flowchart LR
     contract["contracts/openapi/core-api.yaml<br/>(hand-written)"]
     sdk["frontend-sdk/src/generated<br/>(Orval, committed)"]
     fe["frontend"]
-    fen["frontend-next"]
     g4["contracts/grammar<br/>Expression.g4 and two tables"]
     cases["contracts/grammar/cases.json"]
     pyparser["tz_ps_expressions/_generated<br/>(ANTLR, Java)"]
@@ -348,7 +347,6 @@ flowchart LR
     contract -- "make api" --> sdk
     contract -. "check - make drift" .- sdk
     sdk -- "make refresh" --> fe
-    sdk -- "make refresh" --> fen
     sdk -. "check - make lock-check" .- fe
     g4 -- "make -C backend grammar" --> pyparser
     g4 -- "make -C frontend-sdk grammar" --> tsparser
@@ -380,7 +378,7 @@ Each generator copies the two tables beside its parser. The checks that a gramma
 
 ## The SDK
 
-`@tz-ps-conductor/sdk` is the package both frontends import. It ships TypeScript source with no build step, and each app compiles it.
+`@tz-ps-conductor/sdk` is the package the frontend imports. It ships TypeScript source with no build step, and the app compiles it.
 
 | Part | Path | Written by |
 | --- | --- | --- |
@@ -391,16 +389,16 @@ Each generator copies the two tables beside its parser. The checks that a gramma
 
 `frontend-sdk/orval.config.ts` splits the output by contract tag, so a route tagged `runs` lands in `src/generated/runs/runs.ts`. `customFetch` prefixes each URL with `VITE_API_BASE_URL` or `/api`, and throws `ApiError(status, body)` with the problem document as `body`. An export's file is the exception: the browser downloads it from a link built with `apiUrl`.
 
-Each app depends on the package as `file:../frontend-sdk` and holds a copy of its own, which only `make refresh` updates. `frontend-sdk/CLAUDE.md` explains the traps (`file:` not `link:`, peer ranges, the pinned Orval).
+The app depends on the package as `file:../frontend-sdk` and holds a copy of its own, which only `make refresh` updates. `frontend-sdk/CLAUDE.md` explains the traps (`file:` not `link:`, peer ranges, the pinned Orval).
 
 ### Adding or changing a route
 
 1. Write or change the route in `routes.py` and its models in `schemas.py`. Give it an `operation_id`, a tag, and `responses=schemas.build_problem_responses(...)`. Map a new error type in `_PROBLEM_BY_ERROR`.
 2. Make the same change by hand in `contracts/openapi/core-api.yaml`: the path, parameters, bodies, status codes and `operationId`.
 3. Run `make -C backend test-bdd`. The conformance feature fails until the two agree.
-4. Run `make -C frontend-sdk api`. It runs Orval, then `make refresh`, which updates the SDK copy in `frontend/` and `frontend-next/` and clears Vite's pre-bundle.
+4. Run `make -C frontend-sdk api`. It runs Orval, then `make refresh`, which updates the SDK copy in `frontend/` and clears Vite's pre-bundle.
 5. Restart any running dev server, then use the new hook in the app.
-6. Commit the route, the contract, `frontend-sdk/src/generated` and both apps' lockfiles together.
+6. Commit the route, the contract, `frontend-sdk/src/generated` and the app's lockfile together.
 7. Run `make check` at the root, which includes `drift` and `lock-check`.
 
 For a change to the expression language, edit `contracts/grammar/`, add cases to `cases.json`, then run `make -C backend grammar` and `make -C frontend-sdk grammar`. If the change alters a step of a durable workflow, [Architecture-Execution](Architecture-Execution) says when to bump `APPLICATION_VERSION`.
@@ -432,5 +430,4 @@ For a change to the expression language, edit `contracts/grammar/`, add cases to
 - **Paging is uneven:** `list_networks` and `list_network_versions` answer `items` alone.
 - **Streamed series bodies have no size limit** (`update_network_series`, `write_network_series_item`). Memory is bounded for each value, so the disk is the limit.
 - **One grammar, two toolchains.** The semantic checks are written twice, and only `contracts/grammar/cases.json` holds them together.
-- **`MAX_IMPORT_BYTES` in both frontends repeats the server's default,** so a raised limit reaches only an API client.
-- **Only `frontend/` is bundled into the wheel** (`make bundle`). `frontend-next/` shares the SDK and CI but is not shipped.
+- **`MAX_IMPORT_BYTES` in the frontend repeats the server's default,** so a raised limit reaches only an API client.

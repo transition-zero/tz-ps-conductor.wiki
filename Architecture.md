@@ -26,7 +26,7 @@ The words used in this guide are those of [`GLOSSARY.md`](https://github.com/tra
 | [Storage](Architecture-Storage) | <ul><li>How a network version is kept on disk or in PostgreSQL.</li><li>What a handover is.</li><li>Why no number becomes a Python object on a write.</li></ul> |
 | [Execution](Architecture-Execution) | <ul><li>What happens between pressing Run and reading results.</li><li>How a run survives a restart.</li><li>How imports, exports and workflows run.</li></ul> |
 | [The HTTP API and the contracts](Architecture-HTTP-API-and-Contracts) | <ul><li>How a route is shaped.</li><li>How an error becomes a problem document.</li><li>How the OpenAPI contract, the SDK and the expression grammar stay in step.</li></ul> |
-| [Frontends and the desktop app](Architecture-Frontends-and-Desktop) | <ul><li>How the two React apps are laid out.</li><li>How the Electron shell runs the backend.</li></ul> |
+| [The frontend and the desktop app](Architecture-Frontends-and-Desktop) | <ul><li>How the React app is laid out.</li><li>How the Electron shell runs the backend.</li></ul> |
 | [Build, CI and release](Architecture-Build-CI-and-Release) | <ul><li>How to set up a checkout.</li><li>What CI runs.</li><li>How a wheel, an image and an installer are made.</li></ul> |
 | [Adding a framework](Adding-a-Framework) | <ul><li>What a framework is made of.</li><li>The steps to add one.</li></ul> |
 | [Testing philosophy](Testing-Philosophy) | <ul><li>Which kind of test a change needs.</li><li>The rules the suites hold.</li></ul> |
@@ -90,8 +90,7 @@ There is no authentication. The server binds to `127.0.0.1` unless the config sa
 | `backend/` | The Python service: the application package `tz_ps_conductor` under `src/` and 21 workspace libraries under `libs/`. | Python 3.13 to 3.14, uv, hatchling, FastAPI, pydantic, DuckDB, DBOS |
 | `contracts/` | What the backend and the frontends agree on: the OpenAPI document and the expression grammar with its shared tables and cases. | OpenAPI YAML, ANTLR 4 |
 | `frontend-sdk/` | The API client generated from the OpenAPI document, and the TypeScript expression parser generated from the grammar. | Orval, antlr-ng |
-| `frontend/` | The React app that ships. | React 19, Vite, TanStack Router, Query and Form |
-| `frontend-next/` | The redesign of that app, built beside it and not yet shipped. | The same, plus Lingui |
+| `frontend/` | The React app. | React 19, Vite, TanStack Router, Query and Form |
 | `desktop/` | The Electron shell and its packaging. | Electron, electron-builder |
 | `deploy/`, `Dockerfile` | The image: one config file for each database, and the entry point. | Docker |
 | `docs/` | `specs/`, the dated design documents committed with the work they describe, and `examples/`, the notebooks. | Markdown, Jupyter |
@@ -193,7 +192,7 @@ One path through the whole system, with the page that explains each step.
 | A laptop, from the wheel | `uv tool install` of the one `tz-ps-conductor` wheel, which holds every released backend package (PyPSA, not the optional Calliope packages) and the built `frontend/`. | `~/tz-ps-conductor`: `projects/` and `.git/` for the warehouse, `state/` for runs and checkpoints, `objects/` for handovers. |
 | The desktop app | An installer that carries a Python runtime with the same packages. | The same folder. |
 | A container | The image built with `DATABASE=git` or `DATABASE=postgresql`. | With `git`, a mounted storage root. With `postgresql`, one database holds the warehouse, the run records and the workflow checkpoints, and a mounted root still holds the object store, scratch space and logs. |
-| A checkout | `make dev` at the root: the backend on port 8080, `frontend/` on 3000 and `frontend-next/` on 5173, each frontend proxying the API. | `.context/tz_ps_composer` in the checkout. |
+| A checkout | `make dev` at the root: the backend on port 8080, and `frontend/` on 3000, proxying the API. | `.context/tz_ps_composer` in the checkout. |
 
 [Build, CI and release](Architecture-Build-CI-and-Release) has the commands for each.
 

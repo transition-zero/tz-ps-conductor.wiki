@@ -1,10 +1,10 @@
-# Frontends and the desktop app
+# The frontend and the desktop app
 
 [Home](Home) · [Architecture](Architecture)
 
 Written against [d5aad1f44](https://github.com/transition-zero/tz-ps-composer/commit/d5aad1f44) on 19 Nov 2026.
 
-**In short.** Conductor has two React single-page apps and one Electron shell. `frontend/` is the app that ships: the wheel, the Docker image and the desktop app all serve its build from the same origin as the API. `frontend-next/` is a redesign built beside it, used only in local development and CI until it replaces `frontend/`. Both call the API only through `frontend-sdk/`, a client generated from the OpenAPI contract. `desktop/` is an Electron shell that carries its own Python, starts the same `tz-ps-conductor serve` as a child process, shows the web app in a window, and updates itself from GitHub releases on one of four channels.
+**In short.** Conductor has one React single-page app and one Electron shell. `frontend/` is the app: the wheel, the Docker image and the desktop app all serve its build from the same origin as the API. It calls the API only through `frontend-sdk/`, a client generated from the OpenAPI contract. `desktop/` is an Electron shell that carries its own Python, starts the same `tz-ps-conductor serve` as a child process, shows the web app in a window, and updates itself from GitHub releases on one of four channels.
 
 ## The three packages and how they relate
 
@@ -13,38 +13,35 @@ This diagram shows which package depends on which, and what each shipped artefac
 ```mermaid
 flowchart LR
   CT["contracts/openapi and contracts/grammar"] --> SDK["frontend-sdk<br/>@tz-ps-conductor/sdk"]
-  SDK -->|"file dependency"| FE["frontend<br/>the shipping app, port 3000"]
-  SDK -->|"file dependency"| FN["frontend-next<br/>the redesign, port 5173"]
+  SDK -->|"file dependency"| FE["frontend<br/>the React app, port 3000"]
   FE -->|"make bundle"| ST["tz_ps_app/static"]
   ST --> WH["wheel, Docker image, desktop payload"]
-  FN -.->|"dev and CI only"| X["not shipped"]
   DT["desktop<br/>Electron shell"] -->|"spawns and shows"| WH
 ```
 
-Each directory has its own `CLAUDE.md` with its rules, its own `Makefile`, and its own `pnpm-lock.yaml`. There is no pnpm workspace across them: each app holds a copy of the SDK that only its own pnpm updates.
+Each directory has its own `CLAUDE.md` with its rules, its own `Makefile`, and its own `pnpm-lock.yaml`. There is no pnpm workspace across them: the app holds a copy of the SDK that only its own pnpm updates.
 
 | Package | Node | Stack | Shipped |
 | --- | --- | --- | --- |
 | `frontend/` | `>=24` | React 19, Vite 8, TypeScript 7, TanStack Router, Query and Form, shadcn on Base UI, Tailwind 4, AG Grid Community, uPlot, xyflow, Biome | Yes |
-| `frontend-next/` | `>=24` | The same core, plus Lingui 6 and Zustand, Lucide icons, Figtree | No |
-| `frontend-sdk/` | `>=24` | Orval, antlr-ng, TypeScript source with no build | Inside both apps |
+| `frontend-sdk/` | `>=24` | Orval, antlr-ng, TypeScript source with no build | Inside the app |
 | `desktop/` | `>=22.18 <23` or `>=23.6` | Electron 45, electron-builder 26, electron-updater 6, Playwright | Yes |
 
-## The SDK both apps share
+## The SDK
 
-`frontend-sdk/` is the package `@tz-ps-conductor/sdk`. Orval generates `src/generated/` from `contracts/openapi/core-api.yaml`: a typed client, TanStack Query hooks and query-option builders, MSW handlers and faker factories, in one folder per API tag. antlr-ng generates the expression parser in `src/expressions/generated/` from `contracts/grammar/`. How the contract is produced and checked is on [HTTP API and contracts](Architecture-HTTP-API-and-Contracts); this page covers only how the apps consume it.
+`frontend-sdk/` is the package `@tz-ps-conductor/sdk`. Orval generates `src/generated/` from `contracts/openapi/core-api.yaml`: a typed client, TanStack Query hooks and query-option builders, MSW handlers and faker factories, in one folder per API tag. antlr-ng generates the expression parser in `src/expressions/generated/` from `contracts/grammar/`. How the contract is produced and checked is on [HTTP API and contracts](Architecture-HTTP-API-and-Contracts); this page covers only how the app consumes it.
 
 What an app developer needs to know:
 
-- **Never hand-write a request or restate a contract type.** Change the contract, run `make -C frontend-sdk api`, and use the generated hook. `make -C frontend-sdk grammar` does the same for the expression grammar. Both end with `make refresh`, which updates the copy in both apps and clears Vite's pre-bundle. A running dev server needs a restart.
-- **The package ships TypeScript source.** Each app's Vite and `tsc` compile it, so it must type-check under both apps' `tsconfig`. Its one environment read is `import.meta.env.VITE_API_BASE_URL`, default `/api`.
-- **It is installed as `file:../frontend-sdk`, never `link:`.** A symlink resolves `@tanstack/react-query` from the SDK's own `node_modules`, the app then holds two copies, and every hook fails with "No QueryClient set". Each app's `src/sdk.test.ts` checks for one copy.
+- **Never hand-write a request or restate a contract type.** Change the contract, run `make -C frontend-sdk api`, and use the generated hook. `make -C frontend-sdk grammar` does the same for the expression grammar. Both end with `make refresh`, which updates the app's copy and clears Vite's pre-bundle. A running dev server needs a restart.
+- **The package ships TypeScript source.** The app's Vite and `tsc` compile it, so it must type-check under the app's `tsconfig`. Its one environment read is `import.meta.env.VITE_API_BASE_URL`, default `/api`.
+- **It is installed as `file:../frontend-sdk`, never `link:`.** A symlink resolves `@tanstack/react-query` from the SDK's own `node_modules`, the app then holds two copies, and every hook fails with "No QueryClient set". `src/sdk.test.ts` checks for one copy.
 - **The hand-written code is small:** `src/client.ts` and `src/expressions/` (checking, completion, highlighting and the function reference for expressions, with no React).
 - **Mocks stay out of the build.** The `*.msw.ts` and `*.faker.ts` files are imported only by tests. `make -C frontend mocks-check` greps the production build for them.
 
 `customFetch` in [`frontend-sdk/src/client.ts`](https://github.com/transition-zero/tz-ps-composer/blob/main/frontend-sdk/src/client.ts) carries every request the generated code makes. The one other path to the API is a file download: the browser follows a link built with the SDK's `apiUrl`, as `exportInBackground` in `frontend/src/features/networks/network-export.ts` does, so a large file is written to disk as it arrives. `customFetch` prefixes the base URL, returns a `Blob` for a successful non-JSON answer such as a CSV, and throws `ApiError(status, body)` for any non-2xx answer. The body is the server's problem document, and Orval types every hook's error as `ApiError<Problem>`.
 
-## `frontend/`: the shipping app
+## `frontend/`: the app
 
 ### Layers
 
@@ -161,56 +158,9 @@ Components are added with `pnpm dlx shadcn@latest add <component>` and land flat
 
 The test suites are described on [Testing philosophy](Testing-Philosophy) and [Testing review](Testing-Review).
 
-## `frontend-next/`: the redesign
+## The redesign
 
-`frontend-next/` is a new tree, not a restyle in place. The design team's prototype decides what the modeller sees and does. `frontend/` remains the reference for behaviour: routes, state, validation, errors, and every option the API offers. A piece is ported as it is where it fits, or read and rebuilt; how `frontend/` looks is never taken. Until the replacement, nothing ships from this tree. The designs are `docs/specs/2026-11-06-frontend-next-foundation-design.md` and the later `frontend-next`, `home`, `projects-overview` and `network-overview` specs.
-
-### What differs
-
-| | `frontend/` | `frontend-next/` |
-| --- | --- | --- |
-| Import alias | `#/` and `@/` | `@/` only; `../` is banned |
-| Source layout | `ui/components`, `lib`, `features`, `routes` | Flat `ui`, `components`, `hooks`, `lib`, `features`, `routes` |
-| Text | Inline English | Lingui, every string |
-| Overlay state | Module stores read with `useSyncExternalStore` | A Zustand store per shared overlay, mounted once in `_shell.tsx` |
-| Must-have data | `loader` with `ensureQueryData` | `beforeLoad` awaits `queryClient.query({ ...options, staleTime: "static" })`; the rest loads in `loader` |
-| A 404 | `notFoundFrom` | `isApiNotFound` from `@/lib/errors`, then `throw notFound()` |
-| URLs | Pages such as `statistics` and `versions/compare` | One segment per tab: Overview, `map`, `components[/$type]`, `visualisation`, `versions`, `solve`; an earlier version is `versions/$version/<tab>` |
-| Devtools | Installed, not rendered | Opt-in with `VITE_TANSTACK_DEVTOOLS=true`, only in `src/devtools.tsx` |
-| Dependabot | Watched | Not watched; upgraded by hand |
-
-### What exists so far
-
-The shell (top bar, breadcrumbs, network tabs, help menu, feedback form, restoring a version), Home (start cards, recent projects, networks and runs), Projects (cards and table, create, delete), the Network overview (facts, installed capacity, constraints card, last solve, version history, new blank network, import, make a copy, time axis and weightings dialogs) and the Solve tab (solve form, option controls, cancel, run status). The `map`, `visualisation` and component routes exist; tabs not yet built draw `features/shell/placeholder.tsx`. `DataGrid` has been ported to `src/components/data-grid`.
-
-### Text goes through Lingui
-
-The spec is `docs/specs/2026-11-06-frontend-next-i18n-design.md`.
-
-- Write `` t`Run solve` `` from `useLingui()` in `@lingui/react/macro`. The English text is the message's id, so there are no keys, and editing the English orphans its translations.
-- Numbers and dates go through `i18n.number()` and `i18n.date()`.
-- The only locale is `en-GB`, in `src/locales/en-GB/messages.po`, loaded by `src/i18n.ts`.
-- Run `make -C frontend-next extract` after changing a string. `make lint` runs `lingui check sync`, so a stale catalogue fails.
-- Text the backend writes, such as a problem's `detail`, is shown as received.
-
-### Rules as lint
-
-A rule that Biome, `tsc` or a test can enforce lives in `biome.json` or as a GritQL plugin in `frontend-next/lint/`, with a case in `scripts/biome-lint.test.ts`, and not in prose. An exception needs a person's approval.
-
-| Plugin | Rule |
-| --- | --- |
-| `no-relative-imports` | No `../` inside `src/`, since the layer bans match `@/` paths only |
-| `lingui-attributes` | No literal text in `aria-label`, `title`, `placeholder`, `alt` and similar attributes |
-| `logical-classes` | No physical Tailwind classes (`ml-`, `pr-`, `left-`) outside `src/ui`, so a right-to-left locale flips |
-| `no-intl` | No `Intl` at run time |
-| `no-lucide` | Lucide is imported only by `src/ui/icons.tsx` |
-| `no-cn-package` | `cn` comes from `@/lib/utils` |
-| `no-devtools` | TanStack devtools only in `src/devtools.tsx` |
-| `no-bare-render` | Tests never use Testing Library's bare `render` |
-| `hook-file-name` | An exported hook lives in `use-<name>.ts(x)` |
-| `no-use-client` | No `"use client"` or `"use server"` directive |
-
-Built-in Biome rules add `noJsxLiterals`, kebab-case file names, no arbitrary Tailwind values or raw colours, and a ban on the `fetch` global. A pull request that changes what the app looks like shows the design and the build side by side, light and dark, at 1440x900, before it leaves draft.
+`frontend-next/` holds the redesign of the app. It is built beside `frontend/` and will be merged into it once it reaches feature parity, so this wiki describes one frontend. Its designs are `docs/specs/2026-11-06-frontend-next-foundation-design.md` and the later `frontend-next` specs, and its rules are in `frontend-next/CLAUDE.md`.
 
 ## `desktop/`: the Electron shell
 
@@ -319,11 +269,9 @@ From `desktop/CLAUDE.md`:
 
 ## Known gaps and debt
 
-- **Two frontends with diverging conventions.** Icons, aliases, overlay state, loader pattern and URL scheme differ between `frontend/` and `frontend-next/`, and each feature added to `frontend/` grows what must be ported. The repository holds no dated plan for the replacement.
-- **`frontend/vite.config.ts` loads `@tanstack/devtools-vite`**, the package `frontend-next/CLAUDE.md` bans because its dev server takes unauthenticated install commands.
+- **The redesign is not merged yet.** Each feature added to `frontend/` grows what `frontend-next/` must reach before the merge, and the repository holds no dated plan for it.
+- **`frontend/vite.config.ts` loads `@tanstack/devtools-vite`**, whose dev server takes unauthenticated install commands.
 - **`frontend/package.json` pins five TanStack packages to `latest`**, so only the lockfile fixes their versions.
-- **Both apps are named `frontend`** in their `package.json`.
-- **`docs/specs/2026-11-06-frontend-next-foundation-design.md` is out of date on the SDK.** Its decision 8 describes a per-app generated client and a pre-commit hook that do not exist; `2026-11-09-frontend-sdk-design.md` replaced it.
 - **Desktop installers are unsigned.** Windows warns on first open, macOS cannot update in place, and updates from the private repository need the GitHub CLI.
 - **The rename to Conductor stops at the artefact names.** `electron-builder.yml` still names installers `tz-ps-composer-…`, and the Linux executable is `tz-ps-composer-desktop`.
-- **Some screens still assume PyPSA.** For example `frontend-next/src/features/runs/solve-form.tsx` asks for PyPSA's run methods; see [Adding a framework](Adding-a-Framework#frontend-impact).
+- **Some screens still assume PyPSA.** [Adding a framework](Adding-a-Framework#frontend-impact) lists them.

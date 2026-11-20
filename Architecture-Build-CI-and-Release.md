@@ -6,6 +6,8 @@ Written against [d5aad1f44](https://github.com/transition-zero/tz-ps-composer/co
 
 **In short.** Every task is a `make` target: the root `Makefile` spans the subprojects and each subproject has its own. A change must pass `make check` at the root. One pre-commit hook covers the whole repository and runs from the main checkout's `backend/.venv`, which is the source of the set-up traps below. CI is one workflow per subproject, filtered by path, so only the unfiltered Lint and Secret scan workflows can be required checks. Everything that ships is built from one wheel, `tz-ps-conductor`: it is installed on a laptop, into the Docker image, and into the desktop app's bundled Python. Releases are GitHub releases, made by a nightly workflow and by a manual one for release candidates, betas and stable releases.
 
+`frontend-next/` holds the redesign of the app. It is built beside `frontend/` and will be merged into it once it reaches feature parity, so this wiki describes one frontend. Until then `make dev` also serves it on port 5173, and it has its own `Makefile` and CI workflows, which the tables below list.
+
 ## Set-up from a clean clone
 
 ### Prerequisites
@@ -58,7 +60,7 @@ The root `Makefile` holds only targets that span subprojects and delegates to th
 | Root target | Does |
 | --- | --- |
 | `install` | Every subproject's install, and the hook |
-| `dev` | The backend and both frontend dev servers; Ctrl-C stops all three |
+| `dev` | The backend and the frontend dev servers; Ctrl-C stops them all |
 | `lint` | Every pre-commit hook over all files, then each pnpm package's own lint |
 | `test` | Every subproject's unit tests |
 | `check` | `lint`, `test`, the SDK's `drift` and `lock-check`, then `typecheck` and `build` for each pnpm package, and `mocks-check` for `frontend/` |
