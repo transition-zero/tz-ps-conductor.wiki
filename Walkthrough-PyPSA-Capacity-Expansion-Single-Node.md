@@ -4,7 +4,7 @@ Built with [d5aad1f44](https://github.com/transition-zero/tz-ps-composer/commit/
 
 [All walkthroughs](Walkthroughs)
 
-https://github.com/user-attachments/assets/9058af56-84ae-45d2-bff3-404683b9be36
+https://github.com/user-attachments/assets/7493e28a-8258-4cb7-a0b2-a39f146337b4
 
 ## What it models
 
