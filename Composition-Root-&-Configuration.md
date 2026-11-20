@@ -1,5 +1,3 @@
-# The composition root and configuration
-
 [Home](Home) · [Architecture](Architecture) · [Backend core](Architecture-‐-Backend-Core)
 
 **In short**
