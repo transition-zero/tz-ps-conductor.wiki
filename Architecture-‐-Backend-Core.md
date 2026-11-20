@@ -1,5 +1,3 @@
-# Backend core: packages, layers and seams
-
 [Home](Home) · [Architecture](Architecture)
 
 **In short**
