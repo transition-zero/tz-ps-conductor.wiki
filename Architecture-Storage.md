@@ -259,28 +259,24 @@ the exact name (`_paths.encode_segment`). The real name is read from the stored 
   imports/  solve-processes/  duckdb-temp/
 ```
 
-This diagram shows what one version consists of in each kind.
+This diagram shows what one version consists of in the two file kinds. `GIT` keeps every version as a commit, and also publishes the current one in the `NON_VERSIONED` layout. [`POSTGRESQL`](#postgresql) has its own diagram below.
 
 ```mermaid
 flowchart LR
-    subgraph gitc["GIT, one commit per version"]
-      commit["commit with title, description and trailers"] --> tree["tree"]
-      tree --> doc["network document as JSON"]
-      tree --> part["series partitions as parquet blobs"]
-      tree --> rv["run_values.parquet, optional"]
-      commit --> parent["parent commit, the parent version"]
+    subgraph gitc["GIT: one commit per version"]
+      direction TB
+      commit["commit<br/>title, description and trailers"] --> tree["tree"]
+      commit --> parent["parent commit<br/>the parent version"]
+      tree --> doc["network document<br/>JSON"]
+      tree --> part["series partitions<br/>parquet blobs"]
+      tree --> rv["run_values.parquet<br/>optional"]
     end
-    subgraph mirrorc["NON_VERSIONED layout, current version only"]
-      nj["network.json"] --> sd["series directory of partitions"]
-      nj --> rvf["run values parquet file"]
+    subgraph mirrorc["NON_VERSIONED layout: the current version only"]
+      direction TB
+      nj["network.json"] --> sd["series directory<br/>of partitions"]
+      nj --> rvf["run values<br/>parquet file"]
     end
-    subgraph pgc["POSTGRESQL, rows"]
-      ver["version row with fields, ancestors and keyframe_id"] --> comp["component rows, added_in"]
-      ver --> val["value rows, a series is one float8 array"]
-      ver --> rem["removal rows, removed_in"]
-      ver --> kf["keyframe and its listed rows"]
-    end
-    commit -. "published when current advances" .-> nj
+    gitc -. "published when current advances" .-> mirrorc
 ```
 
 ### `GIT`
@@ -319,8 +315,16 @@ call starts through `_git._build_git_command`.
 
 ### `POSTGRESQL`
 
-There is no parquet and no file: a version is rows (`OUT/postgresql/_schema.py`). The design is
-`docs/specs/2026-10-07-postgresql-warehouse-design.md`.
+There is no parquet and no file: a version is rows (`OUT/postgresql/_schema.py`). The design is `docs/specs/2026-10-07-postgresql-warehouse-design.md`.
+
+```mermaid
+flowchart LR
+    ver["version row<br/>fields, ancestors, keyframe_id"]
+    ver --> comp["component rows<br/>added_in"]
+    ver --> val["value rows<br/>a series is one float8 array"]
+    ver --> rem["removal rows<br/>removed_in"]
+    ver --> kf["keyframe<br/>and its listed rows"]
+```
 
 - **Deltas and keyframes.** A `component` or `value` row carries the version that added it
   (`added_in`); a removal is a row of its own with `removed_in`. Each `version` row holds its
