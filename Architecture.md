@@ -23,8 +23,8 @@ The words used in this guide are those of [`GLOSSARY.md`](https://github.com/tra
 | Page | Read it when you want to know |
 | --- | --- |
 | [Backend core](Architecture-‐-Backend-Core) | <ul><li>Which package does what.</li><li>Which package may import which.</li><li>How a plug-in is found.</li></ul> |
-| [The domain model](Architecture-Domain-Model) | <ul><li>What a network is made of in memory.</li><li>How a value is held.</li><li>What a framework declares.</li></ul> |
-| [The Python API](Architecture-Python-API) | <ul><li>What `Project`, `Network` and `ComponentHandle` each do.</li><li>How a notebook builds and edits a network.</li></ul> |
+| [The domain model](The-Domain-Model) | <ul><li>What a network is made of in memory.</li><li>How a value is held.</li><li>What a framework declares.</li></ul> |
+| [The Python API](The-Python-API) | <ul><li>What `Project`, `Network` and `ComponentHandle` each do.</li><li>How a notebook builds and edits a network.</li></ul> |
 | [The composition root and configuration](Architecture-Composition-Root) | <ul><li>Where a dependency is built, and who may ask for it.</li><li>The order a server starts and stops in.</li><li>What the config document sets.</li></ul> |
 | [The expression language](Architecture-Expression-Language) | <ul><li>How one grammar gives two parsers.</li><li>Who checks, compiles and evaluates an expression.</li></ul> |
 | [Storage](Architecture-Storage) | <ul><li>How a network version is kept on disk or in PostgreSQL.</li><li>What a handover is.</li><li>Why no number becomes a Python object on a write.</li></ul> |
@@ -209,7 +209,7 @@ flowchart LR
 1. **Create.** The modeller makes a project and a network, and picks a framework. The app
    reads the framework's component types and attributes from the API, so the forms and the
    grid are built from the framework description.
-   ([The domain model](Architecture-Domain-Model).)
+   ([The domain model](The-Domain-Model).)
 2. **Edit.** Each save sends the changed components with the `version_id` the editor last
    read. The warehouse refuses the write when another save got there first, and the app shows
    a conflict. ([HTTP API](Architecture-HTTP-API-and-Contracts), optimistic concurrency.)

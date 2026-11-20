@@ -5,7 +5,7 @@
 - The domain model lives in `tz_ps_models` and depends only on numpy and pydantic.
 - A network is a named collection of components on one shared time axis, and each component holds its attributes as constants, series or curves.
 - A framework declares the component types and their attributes, and also holds the registry of installed frameworks.
-- `Project`, `Network` and `ComponentHandle` in `tz_ps_conductor` are the Python API over the model. [The Python API](Architecture-Python-API) describes them.
+- `Project`, `Network` and `ComponentHandle` in `tz_ps_conductor` are the Python API over the model. [The Python API](The-Python-API) describes them.
 
 ## The types
 

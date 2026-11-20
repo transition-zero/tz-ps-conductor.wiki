@@ -5,7 +5,7 @@
 - `tz_ps_conductor` exports `Project`, `Network` and `ComponentHandle`.
 - A notebook or script calls them directly, and the HTTP routes call the same objects.
 - `Project` owns every operation that names a network, `Network` wraps one network and its version, and `ComponentHandle` edits one component.
-- They sit over the plain models of [the domain model](Architecture-Domain-Model).
+- They sit over the plain models of [the domain model](The-Domain-Model).
 
 ## `Project`
 

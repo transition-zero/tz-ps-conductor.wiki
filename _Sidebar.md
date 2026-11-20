@@ -3,8 +3,8 @@
 **Architecture**
 
 - [Overview](Architecture)
-- [Python API](Architecture-Python-API)
-- [Domain model](Architecture-Domain-Model)
+- [Python API](The-Python-API)
+- [Domain model](The-Domain-Model)
 - [Backend core](Architecture-‐-Backend-Core)
 - [Composition root and config](Architecture-Composition-Root)
 - [Expression language internals](Architecture-Expression-Language)
