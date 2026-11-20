@@ -31,7 +31,7 @@ The adapter itself is small. Most of the work is elsewhere:
 | Stores | The bookkeeping of work: runs, jobs, imports, exports, workflow runs, and the durable checkpoints | SQLite under `state/`, or the PostgreSQL database | No. They need transactions |
 | Object store | Whole files handed between processes | A folder, `objects/`, under the storage root | Yes. This page |
 
-[Storage](Architecture-Storage) describes all three.
+[Storage](Storage-‐-Warehouses-&-Stores) describes all three.
 
 ## What the object store holds
 
@@ -239,7 +239,7 @@ adapter beside the file-backed ones and PostgreSQL, announced under
 `tz_ps_datawarehouse.warehouses`, and held to the warehouse contract suites and the memory
 tests. For a deployment that wants no local state today, the route that exists is the
 `POSTGRESQL` warehouse, which also holds the stores and the durable checkpoints.
-[Storage](Architecture-Storage#choosing-and-building-a-backend) describes it.
+[Storage](Storage-‐-Warehouses-&-Stores#choosing-and-building-a-backend) describes it.
 
 ## Known gaps
 

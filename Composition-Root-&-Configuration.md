@@ -47,7 +47,7 @@ One process owns a storage root.
 - `start_root_lock()` takes an operating-system lock under the root's `state` folder.
 - A held root raises `StorageRootInUseError`.
 - `serve`, the HTTP lifespan, `seed` and `backfill-measures` take the lock. A notebook that uses the Python API does not.
-- [Storage](Architecture-Storage) describes the lock itself.
+- [Storage](Storage-‐-Warehouses-&-Stores) describes the lock itself.
 
 ## Start-up and shutdown
 

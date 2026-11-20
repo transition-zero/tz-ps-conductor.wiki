@@ -101,7 +101,7 @@ A check that names a route, status code, media type, JSON body or problem slug i
 
 ### A contract suite runs against every backend
 
-Written in `backend/CLAUDE.md` ("Storage: shape of the contracts"). [Architecture-Storage](Architecture-Storage) describes the adapters.
+Written in `backend/CLAUDE.md` ("Storage: shape of the contracts"). [Architecture-Storage](Storage-‐-Warehouses-&-Stores) describes the adapters.
 
 `backend/libs/tz_ps_datawarehouse/tests/conftest.py` parametrises the fixtures every contract test uses:
 

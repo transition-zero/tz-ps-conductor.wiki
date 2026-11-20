@@ -8,7 +8,7 @@
 - [Backend core](Backend-Core)
 - [Composition root and config](Composition-Root-&-Configuration)
 - [Expression language internals](Expression-Language-‐-How-Its-Built)
-- [Storage](Architecture-Storage)
+- [Storage](Storage-‐-Warehouses-&-Stores)
 - [Execution](Architecture-Execution)
 - [HTTP API and contracts](Architecture-HTTP-API-and-Contracts)
 - [Frontend and desktop](Architecture-Frontends-and-Desktop)

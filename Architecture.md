@@ -27,7 +27,7 @@ The words used in this guide are those of [`GLOSSARY.md`](https://github.com/tra
 | [The Python API](The-Python-API) | <ul><li>What `Project`, `Network` and `ComponentHandle` each do.</li><li>How a notebook builds and edits a network.</li></ul> |
 | [The composition root and configuration](Composition-Root-&-Configuration) | <ul><li>Where a dependency is built, and who may ask for it.</li><li>The order a server starts and stops in.</li><li>What the config document sets.</li></ul> |
 | [The expression language](Expression-Language-‐-How-Its-Built) | <ul><li>How one grammar gives two parsers.</li><li>Who checks, compiles and evaluates an expression.</li></ul> |
-| [Storage](Architecture-Storage) | <ul><li>How a network version is kept on disk or in PostgreSQL.</li><li>What a handover is.</li><li>Why no number becomes a Python object on a write.</li></ul> |
+| [Storage](Storage-‐-Warehouses-&-Stores) | <ul><li>How a network version is kept on disk or in PostgreSQL.</li><li>What a handover is.</li><li>Why no number becomes a Python object on a write.</li></ul> |
 | [Execution](Architecture-Execution) | <ul><li>What happens between pressing Run and reading results.</li><li>How a run survives a restart.</li><li>How imports, exports and workflows run.</li></ul> |
 | [The HTTP API and the contracts](Architecture-HTTP-API-and-Contracts) | <ul><li>How a route is shaped.</li><li>How an error becomes a problem document.</li><li>How the OpenAPI contract, the SDK and the expression grammar stay in step.</li></ul> |
 | [The frontend and the desktop app](Architecture-Frontends-and-Desktop) | <ul><li>How the React app is laid out.</li><li>How the Electron shell runs the backend.</li></ul> |
@@ -74,7 +74,7 @@ flowchart TD
   the same storage but takes no lock on it.
 
 What happens after a run is submitted (the durable runtime, the solve process and the object
-store) is on [Execution](Architecture-Execution) and [Storage](Architecture-Storage).
+store) is on [Execution](Architecture-Execution) and [Storage](Storage-‐-Warehouses-&-Stores).
 
 There is no authentication. The server binds to `127.0.0.1` unless the config says otherwise.
 
@@ -111,7 +111,7 @@ Most of these are rules that a test or a lint enforces. Ideas 8 and 10 are conve
    - On the default warehouse a version is a git commit.
    - A run writes its results as a new version whose parent is the inputs it solved.
    - A warehouse that keeps one version only says so through a capability.
-   - See [Storage](Architecture-Storage).
+   - See [Storage](Storage-‐-Warehouses-&-Stores).
 5. **Work that must finish is a durable workflow.**
    - A solve, an import, an export and a workflow run are each checkpointed step by step.
    - A restart continues them or fails them cleanly.
@@ -121,7 +121,7 @@ Most of these are rules that a test or a lint enforces. Ideas 8 and 10 are conve
    - On the way back, the run values (measures and constraint results) are a second parquet object.
    - A year of hourly results is about 110 million numbers, so on that path none may become a Python object.
    - Memory tests hold each path to a cost for each value.
-   - See [Execution](Architecture-Execution) and [Storage](Architecture-Storage#the-handover).
+   - See [Execution](Architecture-Execution) and [Storage](Storage-‐-Warehouses-&-Stores#the-handover).
 7. **The API is contract first.**
    - `contracts/openapi/core-api.yaml` is written by hand, and a test compares it with the routes in both directions.
    - The TypeScript client is generated from it.
@@ -215,7 +215,7 @@ flowchart LR
    a conflict. ([HTTP API](Architecture-HTTP-API-and-Contracts), optimistic concurrency.)
 3. **Store.** The warehouse splits the version into a JSON document and its series. Short
    series stay in the document, and long ones go to parquet, or to array rows in PostgreSQL.
-   ([Storage](Architecture-Storage).)
+   ([Storage](Storage-‐-Warehouses-&-Stores).)
 4. **Run.** `POST …/runs` records a run and a job and hands the job to the durable runtime.
    The runtime writes an input handover, starts a child process for the network's framework,
    and streams the solver's log back. ([Execution](Architecture-Execution).)

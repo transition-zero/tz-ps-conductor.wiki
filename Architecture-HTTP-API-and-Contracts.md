@@ -150,7 +150,7 @@ A route documents its errors with `schemas.build_problem_responses(404, 409, …
 
 ## Optimistic concurrency
 
-A network moves from one version to the next (see [Architecture-Storage](Architecture-Storage)). The API exposes the id of the version as the validator:
+A network moves from one version to the next (see [Architecture-Storage](Storage-‐-Warehouses-&-Stores)). The API exposes the id of the version as the validator:
 
 - A response that answers a version sets `ETag: "<version_id>"` and also carries `version_id` in its body, because the generated SDK cannot read response headers.
 - A write may send `If-Match: "<version_id>"`. `parse_if_match` takes exactly one strong entity tag and refuses a weak tag, a list or `*` with 422.

@@ -67,11 +67,11 @@ Every other package may import these.
 
 ### Storage
 
-See [Storage](Architecture-Storage).
+See [Storage](Storage-‐-Warehouses-&-Stores).
 
 | Package | What it is for | Third-party libraries of note |
 | --- | --- | --- |
-| `tz_ps_datawarehouse` | Storage contracts and their adapters: git, non-versioned JSON, SQLite, PostgreSQL. See [Storage](Architecture-Storage). | duckdb, filelock; sqlalchemy, alembic and asyncpg as extras |
+| `tz_ps_datawarehouse` | Storage contracts and their adapters: git, non-versioned JSON, SQLite, PostgreSQL. See [Storage](Storage-‐-Warehouses-&-Stores). | duckdb, filelock; sqlalchemy, alembic and asyncpg as extras |
 | `tz_ps_local_objectstore` | The local-filesystem `ObjectStore` adapter. | none |
 
 ### Frameworks
@@ -204,7 +204,7 @@ The same package also holds three things that are not contracts:
 Two families of contract live elsewhere, with the concept they belong to:
 
 - The `Framework` contract is in `tz_ps_models`.
-- The storage contracts (`NetworkWarehouse`, `ProjectWarehouse`, `RunStore` and the other stores) are in `tz_ps_datawarehouse` beside their adapters. See [Storage](Architecture-Storage).
+- The storage contracts (`NetworkWarehouse`, `ProjectWarehouse`, `RunStore` and the other stores) are in `tz_ps_datawarehouse` beside their adapters. See [Storage](Storage-‐-Warehouses-&-Stores).
 
 ### Entry-point groups
 

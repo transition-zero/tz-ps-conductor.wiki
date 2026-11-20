@@ -100,7 +100,7 @@ Every workflow is a module-level function in [`libs/tz_ps_durable_runner/src/tz_
 | Workflow run | `run_workflow_durably` | `tz-ps-workflow-run:<executor id>` | `worker_concurrency` | `WorkflowEngine` | `WorkflowRunStore` |
 | Scheduled job | `run_scheduled_job` | `tz-ps-scheduled-job` | 1 across all processes | the storage backend's `ScheduledJobs` | none |
 
-The stores are described in [Architecture-Storage](Architecture-Storage). On a PostgreSQL warehouse DBOS keeps its tables in the warehouse database's `dbos` schema; otherwise in `<root>/state/dbos.sqlite`, apart from the job records in `jobs.sqlite`.
+The stores are described in [Architecture-Storage](Storage-‐-Warehouses-&-Stores). On a PostgreSQL warehouse DBOS keeps its tables in the warehouse database's `dbos` schema; otherwise in `<root>/state/dbos.sqlite`, apart from the job records in `jobs.sqlite`.
 
 ## The process model
 
@@ -112,7 +112,7 @@ The stores are described in [Architecture-Storage](Architecture-Storage). On a P
 | Export child | `LocalProcessExporter`, from the export's write step | one file | the solve limit |
 | Notebook or script | a modeller | its own | as the API process |
 
-In the API process each DBOS queue worker is a thread that blocks while its child runs. A child imports the conductor for config and logging, then one framework's solver and its heavy libraries. A notebook that calls `Network.solve` or `Workflow.run` builds a durable runtime of its own through `get_runner()`, without the storage root's lock (see [Architecture-Storage](Architecture-Storage)) and without scheduled jobs.
+In the API process each DBOS queue worker is a thread that blocks while its child runs. A child imports the conductor for config and logging, then one framework's solver and its heavy libraries. A notebook that calls `Network.solve` or `Workflow.run` builds a durable runtime of its own through `get_runner()`, without the storage root's lock (see [Architecture-Storage](Storage-‐-Warehouses-&-Stores)) and without scheduled jobs.
 
 File imports and workflow steps other than `solve` run in the API process, not in a child.
 
@@ -162,7 +162,7 @@ For a version run, `LocalSolveWorker` in [`libs/tz_ps_runner/src/tz_ps_runner/wo
 5. Builds a `SolveRequest`: the run id as `solve_id`, the method and params, both handovers, a log, and a cancellation that reads the job's status from the store.
 6. Calls `solver.solve(request)`, and afterwards asks the cancellation again, so a cancel wins whatever the solver answered.
 
-The handover's format is in [Architecture-Storage](Architecture-Storage), and what a solver must read and write is in [Adding a Framework](Adding-a-Framework).
+The handover's format is in [Architecture-Storage](Storage-‐-Warehouses-&-Stores), and what a solver must read and write is in [Adding a Framework](Adding-a-Framework).
 
 ### The child process
 

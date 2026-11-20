@@ -200,7 +200,7 @@ The build argument `DATABASE` chooses the warehouse's database, and is the only 
 
 Any other value stops the build. Both configs keep storage under `/data`, listen on `0.0.0.0:8080`, and log to the console and to `/data/logs`. `TZ_PS_CONDUCTOR_CONFIG` points at the config; mount another file, or pass JSON in that variable, to replace it.
 
-`deploy/entrypoint.sh` checks two things before it starts the server: that `TZ_PS_CONDUCTOR_MODE` is `app` (the default, `tz-ps-conductor serve --no-open`) or `api` (`tz-ps-http`, the API alone), and that `/data` is writable. It then `exec`s the server so it is PID 1 and receives the container's SIGTERM. The storage back ends are on [Storage](Architecture-Storage).
+`deploy/entrypoint.sh` checks two things before it starts the server: that `TZ_PS_CONDUCTOR_MODE` is `app` (the default, `tz-ps-conductor serve --no-open`) or `api` (`tz-ps-http`, the API alone), and that `/data` is writable. It then `exec`s the server so it is PID 1 and receives the container's SIGTERM. The storage back ends are on [Storage](Storage-‐-Warehouses-&-Stores).
 
 `make docker-postgresql` tries the PostgreSQL image locally: `scripts/docker-postgresql.sh` starts a `postgres:18` container, builds the image and serves it on port 8080.
 
