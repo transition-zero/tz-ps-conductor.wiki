@@ -16,6 +16,37 @@
 - The domain model lives in `tz_ps_models` and depends only on numpy and pydantic. 
   - `Project`, `Network` and `ComponentHandle` in `tz_ps_conductor` are the Python API over it.
 
+## Overview
+
+Callers reach the backend through the Python API. The composition root reads the config, builds what a process shares, and discovers the plug-ins. Everything rests on the domain model and the contracts.
+
+```mermaid
+flowchart TD
+    callers["Callers<br/>tz_ps_http routes, a notebook"]
+    config[/"One JSON config document"/]
+    subgraph conductor["tz_ps_conductor"]
+        direction LR
+        api["The Python API<br/>Project, Network, ComponentHandle"]
+        root["The composition root<br/>dependencies.py"]
+        api -- "asks for what it needs" --> root
+    end
+    subgraph built["Built once per process"]
+        direction LR
+        persistence["Persistence<br/>warehouse and stores"] ~~~ objects["Object store"] ~~~ runner["Runner and the<br/>durable runtime"]
+    end
+    subgraph plugins["Found by entry point"]
+        direction LR
+        frameworks["Frameworks"] ~~~ formats["File formats"] ~~~ solvers["Solvers"]
+    end
+    models["tz_ps_models · tz_ps_ports<br/>the domain model and the contracts everything shares"]
+    callers --> conductor
+    config --> conductor
+    conductor -- "builds" --> built
+    conductor -- "discovers" --> plugins
+    built --> models
+    plugins --> models
+```
+
 ## The package map
 
 - Every member is a hatchling src-layout package for Python 3.13 or 3.14.
