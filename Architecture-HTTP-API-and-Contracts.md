@@ -45,7 +45,7 @@ Inside `tz_ps_http`:
 4. It registers one exception handler for each entry of `_PROBLEM_BY_ERROR`, then handlers for `BatchRefusedError`, FastAPI's `RequestValidationError`, Starlette's `HTTPException`, and any other `Exception`.
 5. It patches the generated OpenAPI description so that it files the `Error` schema and the schemas of the streamed bodies, and drops the 422 that FastAPI adds to operations that cannot answer one.
 
-The lifespan, `_build_dependencies`, starts telemetry, takes the storage root lock, opens the warehouse and the import store, writes the demo project into an empty root, and builds the runner in a worker thread. Shutdown stops them in reverse. [Architecture-Backend-Core](Architecture-Backend-Core) describes the composition root and start-up in full.
+The lifespan, `_build_dependencies`, starts telemetry, takes the storage root lock, opens the warehouse and the import store, writes the demo project into an empty root, and builds the runner in a worker thread. Shutdown stops them in reverse. [The composition root and configuration](Architecture-Composition-Root) describes the composition root and start-up in full.
 
 A route reaches its collaborators through FastAPI dependencies that wrap the composition root: `ProjectsDep` (a `ProjectFactory`), `RunnerDep`, `NetworkImportsDep`, `NetworkExportsDep`, `WorkflowRunStoreDep`. The headers and common query parameters are dependencies too: `IfMatch`, `VersionQuery`, and `ProjectSegment`, which maps the token of the unassigned project to the empty name.
 
