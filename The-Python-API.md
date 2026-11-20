@@ -1,4 +1,4 @@
-[Home](Home) · [Architecture](Architecture) · [Backend core](Architecture-‐-Backend-Core)
+[Home](Home) · [Architecture](Architecture)
 
 **In short**
 
