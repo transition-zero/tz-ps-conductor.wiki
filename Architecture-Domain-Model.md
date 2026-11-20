@@ -2,8 +2,6 @@
 
 [Home](Home) · [Architecture](Architecture) · [Backend core](Architecture-Backend-Core)
 
-Written against [d5aad1f44](https://github.com/transition-zero/tz-ps-composer/commit/d5aad1f44) on 19 Nov 2026.
-
 **In short**
 
 - The domain model lives in `tz_ps_models` and depends only on numpy and pydantic.

@@ -22,7 +22,8 @@ The words used in this guide are those of [`GLOSSARY.md`](https://github.com/tra
 
 | Page | Read it when you want to know |
 | --- | --- |
-| [Backend core](Architecture-Backend-Core) | <ul><li>Which package does what.</li><li>Which package may import which.</li><li>Where a dependency is built.</li><li>What a network is made of in memory.</li></ul> |
+| [Backend core](Architecture-Backend-Core) | <ul><li>Which package does what.</li><li>Which package may import which.</li><li>Where a dependency is built.</li></ul> |
+| [The domain model](Architecture-Domain-Model) | <ul><li>What a network is made of in memory.</li><li>How a value is held.</li><li>What a framework declares.</li></ul> |
 | [Storage](Architecture-Storage) | <ul><li>How a network version is kept on disk or in PostgreSQL.</li><li>What a handover is.</li><li>Why no number becomes a Python object on a write.</li></ul> |
 | [Execution](Architecture-Execution) | <ul><li>What happens between pressing Run and reading results.</li><li>How a run survives a restart.</li><li>How imports, exports and workflows run.</li></ul> |
 | [The HTTP API and the contracts](Architecture-HTTP-API-and-Contracts) | <ul><li>How a route is shaped.</li><li>How an error becomes a problem document.</li><li>How the OpenAPI contract, the SDK and the expression grammar stay in step.</li></ul> |
@@ -205,7 +206,7 @@ flowchart LR
 1. **Create.** The modeller makes a project and a network, and picks a framework. The app
    reads the framework's component types and attributes from the API, so the forms and the
    grid are built from the framework description.
-   ([Backend core](Architecture-Backend-Core), the domain model.)
+   ([The domain model](Architecture-Domain-Model).)
 2. **Edit.** Each save sends the changed components with the `version_id` the editor last
    read. The warehouse refuses the write when another save got there first, and the app shows
    a conflict. ([HTTP API](Architecture-HTTP-API-and-Contracts), optimistic concurrency.)
