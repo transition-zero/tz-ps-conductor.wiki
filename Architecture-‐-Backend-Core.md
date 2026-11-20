@@ -14,8 +14,8 @@
 - Four parts have their own page.
   - [The domain model](The-Domain-Model): `tz_ps_models`.
   - [The Python API](The-Python-API): `Project`, `Network` and `ComponentHandle` in `tz_ps_conductor`.
-  - [The composition root and configuration](Architecture-Composition-Root): `dependencies.py` and the config document.
-  - [The expression language](Architecture-Expression-Language): `tz_ps_expressions`.
+  - [The composition root and configuration](Composition-Root-&-Configuration): `dependencies.py` and the config document.
+  - [The expression language](Expression-Language-‐-How-Its-Built): `tz_ps_expressions`.
 
 ## Overview
 
@@ -61,7 +61,7 @@ Every other package may import these.
 | Package | What it is for | Third-party libraries of note |
 | --- | --- | --- |
 | [`tz_ps_models`](The-Domain-Model) | The domain model: networks, components, frameworks, runs, versions, the `Config` base. Imports no sibling. | numpy, pydantic |
-| [`tz_ps_expressions`](Architecture-Expression-Language) | The expression language: parser, check, evaluator, the measure catalogue. | antlr4-python3-runtime |
+| [`tz_ps_expressions`](Expression-Language-‐-How-Its-Built) | The expression language: parser, check, evaluator, the measure catalogue. | antlr4-python3-runtime |
 | `tz_ps_ports` | The plug-in and execution contracts, and the exceptions they raise. | none |
 | `tz_ps_duckdb_filesystem` | The fsspec filesystem through which DuckDB reads and writes an object store. | fsspec |
 
@@ -102,7 +102,7 @@ See [The HTTP API and the contracts](Architecture-HTTP-API-and-Contracts) for th
 
 | Package | What it is for | Third-party libraries of note |
 | --- | --- | --- |
-| `tz_ps_conductor` | [The Python API](The-Python-API) and [the composition root](Architecture-Composition-Root). | opentelemetry (one minor series), pandas |
+| `tz_ps_conductor` | [The Python API](The-Python-API) and [the composition root](Composition-Root-&-Configuration). | opentelemetry (one minor series), pandas |
 | `tz_ps_workflow` | The fluent workflow builder, its code generator and parser, and the engine that runs a stored workflow. | pydantic |
 | `tz_ps_demo_data` | The `Demo` project a server writes at its first start. | none |
 | `tz_ps_http` | The FastAPI transport. See [The HTTP API and the contracts](Architecture-HTTP-API-and-Contracts). | fastapi, uvicorn |
@@ -262,7 +262,7 @@ Other rules:
 
 ### Capabilities
 
-- `build_capabilities` in [the composition root](Architecture-Composition-Root) says what this server can do, from the warehouse it opened and not from the config.
+- `build_capabilities` in [the composition root](Composition-Root-&-Configuration) says what this server can do, from the warehouse it opened and not from the config.
 - The types are in `tz_ps_conductor/capabilities.py`.
 - [The HTTP API and the contracts](Architecture-HTTP-API-and-Contracts) describes the route and its fields.
 

@@ -13,9 +13,9 @@ was named Composer until 17 Nov 2026.
 - [The domain model](The-Domain-Model): what a network, a component, a value and a
   framework are in memory.
 - [The Python API](The-Python-API): `Project`, `Network` and `ComponentHandle`.
-- [The composition root and configuration](Architecture-Composition-Root): where each shared
+- [The composition root and configuration](Composition-Root-&-Configuration): where each shared
   dependency is built, start-up and shutdown, and the config document.
-- [The expression language: how it is built](Architecture-Expression-Language): the grammar,
+- [The expression language: how it is built](Expression-Language-‐-How-Its-Built): the grammar,
   the two parsers, and who checks and evaluates.
 - [Storage](Architecture-Storage): warehouses, stores, the object store and the handover.
 - [Execution](Architecture-Execution): runs, durable jobs, imports, exports and workflows.

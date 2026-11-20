@@ -25,8 +25,8 @@ The words used in this guide are those of [`GLOSSARY.md`](https://github.com/tra
 | [Backend core](Architecture-‐-Backend-Core) | <ul><li>Which package does what.</li><li>Which package may import which.</li><li>How a plug-in is found.</li></ul> |
 | [The domain model](The-Domain-Model) | <ul><li>What a network is made of in memory.</li><li>How a value is held.</li><li>What a framework declares.</li></ul> |
 | [The Python API](The-Python-API) | <ul><li>What `Project`, `Network` and `ComponentHandle` each do.</li><li>How a notebook builds and edits a network.</li></ul> |
-| [The composition root and configuration](Architecture-Composition-Root) | <ul><li>Where a dependency is built, and who may ask for it.</li><li>The order a server starts and stops in.</li><li>What the config document sets.</li></ul> |
-| [The expression language](Architecture-Expression-Language) | <ul><li>How one grammar gives two parsers.</li><li>Who checks, compiles and evaluates an expression.</li></ul> |
+| [The composition root and configuration](Composition-Root-&-Configuration) | <ul><li>Where a dependency is built, and who may ask for it.</li><li>The order a server starts and stops in.</li><li>What the config document sets.</li></ul> |
+| [The expression language](Expression-Language-‐-How-Its-Built) | <ul><li>How one grammar gives two parsers.</li><li>Who checks, compiles and evaluates an expression.</li></ul> |
 | [Storage](Architecture-Storage) | <ul><li>How a network version is kept on disk or in PostgreSQL.</li><li>What a handover is.</li><li>Why no number becomes a Python object on a write.</li></ul> |
 | [Execution](Architecture-Execution) | <ul><li>What happens between pressing Run and reading results.</li><li>How a run survives a restart.</li><li>How imports, exports and workflows run.</li></ul> |
 | [The HTTP API and the contracts](Architecture-HTTP-API-and-Contracts) | <ul><li>How a route is shaped.</li><li>How an error becomes a problem document.</li><li>How the OpenAPI contract, the SDK and the expression grammar stay in step.</li></ul> |
@@ -106,7 +106,7 @@ Most of these are rules that a test or a lint enforces. Ideas 8 and 10 are conve
 3. **One composition root.**
    - `backend/src/tz_ps_conductor/dependencies.py` reads the config and builds everything shared.
    - Code below it takes what it needs as arguments and reads no config.
-   - See [The composition root and configuration](Architecture-Composition-Root).
+   - See [The composition root and configuration](Composition-Root-&-Configuration).
 4. **Every save is a version.**
    - On the default warehouse a version is a git commit.
    - A run writes its results as a new version whose parent is the inputs it solved.
