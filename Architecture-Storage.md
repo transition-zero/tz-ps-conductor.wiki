@@ -4,16 +4,43 @@
 
 Written against [d5aad1f44](https://github.com/transition-zero/tz-ps-composer/commit/d5aad1f44) on 19 Nov 2026.
 
-**In short.** A *warehouse* holds the modelling data (projects, networks, their versions and the
-numbers a solve produced); a *store* holds the bookkeeping of running work. Every contract is a
-Protocol in `tz_ps_datawarehouse`, with a sync and an async form. Three kinds of warehouse
-implement them: `GIT` (the default, every version a git commit), `NON_VERSIONED` (one JSON record
-per network) and `POSTGRESQL` (rows in one database). Long series never pass through Python
-objects: they move as numpy arrays and parquet, through DuckDB. The *handover* is the parquet-and-JSON
-wire between a warehouse and a solver, kept in the object store.
+**In short**
 
-Throughout, `DW` stands for `backend/libs/tz_ps_datawarehouse/src/tz_ps_datawarehouse` and `OUT`
-for `DW/adapters/outbound`.
+- A *warehouse* holds the modelling data: projects, networks, their versions and the numbers a solve produced.
+- A *store* holds the bookkeeping of running work.
+- Every contract is a Protocol in `tz_ps_datawarehouse`, with a sync and an async form.
+- Three kinds of warehouse implement them:
+  - `GIT`, the default: every version is a git commit.
+  - `NON_VERSIONED`: one JSON record per network.
+  - `POSTGRESQL`: rows in one database.
+- Long series never pass through Python objects. They move as numpy arrays and parquet, through DuckDB.
+- The *handover* is the parquet-and-JSON wire between a warehouse and a solver, kept in the object store.
+
+Throughout, `DW` stands for `backend/libs/tz_ps_datawarehouse/src/tz_ps_datawarehouse` and `OUT` for `DW/adapters/outbound`.
+
+## Overview
+
+One `Persistence` holds the warehouse and the stores for a process, and the config chooses one kind of warehouse behind it. The object store sits beside them, and is what a solve process reads and writes.
+
+```mermaid
+flowchart TD
+    callers["tz_ps_conductor<br/>Project, Network, the runner"]
+    solver["Solve process"]
+    subgraph persistence["Persistence: one per process"]
+        direction LR
+        warehouse["Warehouse<br/>projects, networks, versions, results"]
+        stores["Stores<br/>runs, jobs, imports, exports, workflow runs"]
+    end
+    objects["Object store<br/>handovers, exports, staged uploads"]
+    subgraph kinds["One kind of warehouse, chosen by config"]
+        direction LR
+        git["GIT<br/>a commit per version"] ~~~ nv["NON_VERSIONED<br/>one JSON record per network"] ~~~ pg["POSTGRESQL<br/>rows in one database"]
+    end
+    callers --> persistence
+    callers --> objects
+    solver -- "reads and writes a handover" --> objects
+    persistence --> kinds
+```
 
 ## The packages
 
@@ -28,11 +55,17 @@ for `DW/adapters/outbound`.
 
 ## Warehouse or store
 
-A warehouse answers "what does this network hold at this version". A store answers "what happened
-to this piece of work". Results are not a store: they are values on a network version. One
-`Persistence` dataclass (`DW/persistence.py`) bundles all of them for a process: a `Warehouse`
-(`networks`, `projects`, `stop`), the run, import, export and workflow run stores, the heartbeat
-store, a `stop` callable, and optional `scheduled_jobs`.
+- A warehouse answers "what does this network hold at this version".
+- A store answers "what happened to this piece of work".
+- Results are not a store: they are values on a network version.
+
+One `Persistence` dataclass (`DW/persistence.py`) bundles all of them for a process:
+
+- a `Warehouse`: `networks`, `projects` and `stop`;
+- the run, import, export and workflow run stores;
+- the heartbeat store;
+- a `stop` callable;
+- optional `scheduled_jobs`.
 
 ## The contracts
 
@@ -42,8 +75,7 @@ its docstrings are the contract.
 
 ### `NetworkWarehouse`
 
-Three properties say what a backend keeps: `keeps_history`, `keeps_run_values` and
-`has_unique_version_ids`. Callers read these rather than naming a kind.
+Three properties say what a backend keeps: `keeps_history`, `keeps_run_values` and `has_unique_version_ids`. Callers read these rather than naming a kind.
 
 | Group | Methods |
 | --- | --- |
@@ -54,8 +86,9 @@ Three properties say what a backend keeps: `keeps_history`, `keeps_run_values` a
 | Run values | `list_run_value_names`, `read_run_values`, `update_run_values`, `record_measure_failures`, `list_measure_failures` |
 | Lifecycle | `rename`, `delete`, `delete_version` |
 
-There is no plain `get`. `update` takes its content as one union, `VersionContent`, so each form
-carries its own facts:
+There is no plain `get`.
+
+`update` takes its content as one union, `VersionContent`, so each form carries its own facts:
 
 | Content | The new version is |
 | --- | --- |
@@ -66,103 +99,121 @@ carries its own facts:
 | `DerivedValuesChange` | The parent's document with its derived values replaced. The only edit that keeps the parent's results. |
 | `None` | The parent with its outputs dropped. It must carry a `status`. |
 
-A series edit is not in the union. `write_series` takes a `SeriesChange` (one parquet object plus
-the series to remove), compares each named series with the current version inside storage, writes
-only what changed, and answers a `SeriesWriteResult`. A change that changes nothing writes no
-version.
+A series edit is not in the union. `write_series`:
+
+- takes a `SeriesChange`: one parquet object plus the series to remove;
+- compares each named series with the current version, inside storage;
+- writes only what changed, and answers a `SeriesWriteResult`;
+- writes no version when the change changes nothing.
 
 ### `ProjectWarehouse`
 
-`create`, `update` (description only), `rename` (records a `ProjectAlias`),
-`find_renamed_project`, `get`, `delete` (optionally cascading), `exists`, `list_aliases`,
-`list_network_records` and `list`. A project has no version history at the contract level.
+| Group | Methods |
+| --- | --- |
+| Write | `create`, `update` (description only), `rename` (records a `ProjectAlias`), `delete` (optionally cascading) |
+| Read | `get`, `exists`, `list`, `list_network_records`, `list_aliases`, `find_renamed_project` |
+
+A project has no version history at the contract level.
 
 ### The stores
 
 | Contract | File | What it records |
 | --- | --- | --- |
-| `RunStore`, `DurableRunStore` | `DW/run_store.py` | A run and its jobs (a temporary failure retries as an attempt within a job): `submit` with an idempotency key, the transitions `mark_running`, `mark_publishing`, `mark_cancelled`, `record_outcome`, the solver log, listings. The durable form adds `record_dispatch` and `list_pending_dispatches`. |
+| `RunStore`, `DurableRunStore` | `DW/run_store.py` | <ul><li>A run and its jobs. A temporary failure retries as an attempt within a job.</li><li>`submit` with an idempotency key.</li><li>The transitions `mark_running`, `mark_publishing`, `mark_cancelled` and `record_outcome`.</li><li>The solver log, and listings.</li><li>The durable form adds `record_dispatch` and `list_pending_dispatches`.</li></ul> |
 | `ImportStore` | `DW/import_store.py` | A network file import, its phases and its outcome. |
 | `ExportStore` | `DW/export_store.py` | A network file export and its outcome. |
 | `WorkflowRunStore` | `DW/workflow_run_store.py` | A workflow run, its steps, its owner, take-over and cancel requests. |
 | `ExecutorHeartbeatStore` | `DW/heartbeat_store.py` | When each durable executor last showed it was alive. |
 
-What these calls mean in the life of a run is the subject of
-[Architecture-Execution](Architecture-Execution). All contracts share one shape: `get` raises
-rather than answering `None`, `exists` or `has_…` is the question form, and a lifecycle
-transition absorbs a redelivered event and answers a status or a `RecordResult` (`APPLIED`,
-`DUPLICATE`, `CANCELLED`, `CONFLICT`) instead of raising.
+What these calls mean in the life of a run is the subject of [Execution](Architecture-Execution).
+
+All contracts share one shape:
+
+- `get` raises rather than answering `None`.
+- `exists` or `has_…` is the question form.
+- A lifecycle transition absorbs a redelivered event. It answers a status or a `RecordResult` (`APPLIED`, `DUPLICATE`, `CANCELLED`, `CONFLICT`) instead of raising.
 
 ### Sync and async forms
 
-Each contract has an `Async…` Protocol with the same methods as coroutines, and the rules are
-written once, on the sync form. Not every one can be built in both forms: the factories offer an
-async warehouse and async run, import and export stores, but no async workflow run store or
-heartbeat store. Two wrapper families bridge the forms:
+- Each contract has an `Async…` Protocol with the same methods as coroutines.
+- The rules are written once, on the sync form.
+- Not every contract can be built in both forms. The factories offer an async warehouse and async run, import and export stores, but no async workflow run store or heartbeat store.
 
-- `OUT/threaded_wrappers.py` gives a sync adapter an async face with `asyncio.to_thread`. Each
-  call runs whole in one worker thread, because the file adapters' locks are held per thread.
-- `OUT/sync_wrappers.py` gives an async adapter a sync face by running each coroutine on one
-  `EventLoopThread` (`OUT/event_loop_thread.py`). A connection pool binds to the loop that opened
-  it, so every call of one warehouse must run on that one loop.
+Two wrapper families bridge the forms:
 
-The file and SQLite adapters are natively sync. The PostgreSQL adapters are natively async
-(SQLAlchemy with asyncpg). A sync PostgreSQL call past its limit raises `StorageTimeoutError`;
-the async form raises the builtin `TimeoutError`.
+| Wrapper | What it does | Why |
+| --- | --- | --- |
+| `OUT/threaded_wrappers.py` | Gives a sync adapter an async face with `asyncio.to_thread` | Each call runs whole in one worker thread, because the file adapters' locks are held per thread |
+| `OUT/sync_wrappers.py` | Gives an async adapter a sync face by running each coroutine on one `EventLoopThread` (`OUT/event_loop_thread.py`) | A connection pool binds to the loop that opened it, so every call of one warehouse must run on that one loop |
+
+Which form is native:
+
+- The file and SQLite adapters are natively sync.
+- The PostgreSQL adapters are natively async (SQLAlchemy with asyncpg).
+- A sync PostgreSQL call past its limit raises `StorageTimeoutError`. The async form raises the builtin `TimeoutError`.
 
 ## Choosing and building a backend
 
-This diagram shows how the config reaches a backend, and which adapters each kind builds.
+The config names a kind, the entry-point group supplies the backends, and each backend builds its adapters.
 
 ```mermaid
-flowchart TD
-    cfg["StorageConfig, config key storage"] --> gb["backends.get_backend(warehouse_kind)"]
-    ep["entry point group tz_ps_datawarehouse.warehouses"] --> gb
+flowchart LR
+    cfg["StorageConfig<br/>config key storage"] --> gb["get_backend(warehouse_kind)"]
+    ep(["entry point group<br/>tz_ps_datawarehouse.warehouses"]) --> gb
     gb --> GIT["GitBackend"]
     gb --> NV["NonVersionedBackend"]
     gb --> PG["PostgresqlBackend"]
-    GIT --> gnw["GitJsonNetworkWarehouse and GitJsonProjectWarehouse"]
-    gnw --> mirror["NetworkMirror and ProjectMirror"]
-    mirror --> jnw["JsonNetworkWarehouse and JsonProjectWarehouse"]
-    NV --> jnw
-    GIT --> sqlite["SQLite stores in state/jobs.sqlite"]
+    GIT --> gitw["Git warehouse<br/>with a JSON mirror"]
+    NV --> jsonw["JSON warehouse"]
+    GIT --> sqlite["SQLite stores<br/>state/jobs.sqlite"]
     NV --> sqlite
-    sqlite --> s1["SqliteRunStore"]
-    sqlite --> s2["SqliteImportStore, SqliteExportStore"]
-    sqlite --> s3["SqliteWorkflowRunStore, SqliteExecutorHeartbeatStore"]
-    PG --> pnw["SyncNetworkWarehouse over PostgresqlNetworkWarehouse"]
-    PG --> ppw["SyncProjectWarehouse over PostgresqlProjectWarehouse"]
-    PG --> pst["Sync wrappers over the five PostgreSQL stores"]
-    pnw --> eng["one LoopBoundEngine, an AsyncEngine on an EventLoopThread"]
-    ppw --> eng
-    pst --> eng
+    PG --> pgall["PostgreSQL warehouse and stores<br/>on one engine"]
 ```
 
-- A kind of warehouse is a `WarehouseBackend` (`DW/backends.py`) announced under the
-  `tz_ps_datawarehouse.warehouses` entry point. It declares its `kind`, a `settings_type` that
-  parses `storage.warehouse_settings` and refuses unknown keys, and one `build_…` method per
-  contract. A backend imports its adapters inside each method, so discovery imports no driver
-  that an install may lack.
-- `DW/factories.py` names no kind. Every function is
-  `get_backend(storage.warehouse_kind).build_x(...)`, so another package can add a kind.
-- `WarehouseKind` has three members: `GIT`, `NON_VERSIONED` and `POSTGRESQL`. The warehouse kind
-  also chooses the stores: SQLite in `state/jobs.sqlite` for the two file kinds, the warehouse's
-  own database for `POSTGRESQL`.
-- `StorageConfig` (`DW/config.py`) holds `root_path` (default `~/tz-ps-conductor`),
-  `max_inline_series_length` (512) and `duckdb_memory_limit_bytes` (1 GiB), and derives
-  `state_path`, `object_store_path`, `jobs_url` and `duckdb_limits`.
+| Kind | Warehouse adapters | Stores |
+| --- | --- | --- |
+| `GIT` | `GitJsonNetworkWarehouse` and `GitJsonProjectWarehouse`, which publish through `NetworkMirror` and `ProjectMirror` to the JSON adapters | SQLite, in `state/jobs.sqlite` |
+| `NON_VERSIONED` | `JsonNetworkWarehouse` and `JsonProjectWarehouse` | SQLite, in `state/jobs.sqlite` |
+| `POSTGRESQL` | `SyncNetworkWarehouse` over `PostgresqlNetworkWarehouse`, and `SyncProjectWarehouse` over `PostgresqlProjectWarehouse` | Sync wrappers over the five PostgreSQL stores |
 
-The composition root builds one `Persistence` per process: `get_persistence()` in
-`backend/src/tz_ps_conductor/dependencies.py` memoises `build_persistence()`, and
-`get_warehouse()`, `get_import_store()`, `get_export_store()` and `get_workflow_run_store()` read
-their part of it. `build_object_store()` is the only place that names `LocalObjectStore`.
-[The composition root and configuration](Composition-Root-&-Configuration) covers the composition root as a whole.
+The SQLite stores are `SqliteRunStore`, `SqliteImportStore`, `SqliteExportStore`, `SqliteWorkflowRunStore` and `SqliteExecutorHeartbeatStore`. Every PostgreSQL adapter shares one `LoopBoundEngine`: an `AsyncEngine` on an `EventLoopThread`.
 
-**Fallback from `GIT` to `NON_VERSIONED`.** The library never infers a kind: without git,
-`GitJsonNetworkWarehouse` raises `GitNotInstalledError`. Only the composition root falls back
-(`_is_git_fallback`), and only when the config document names no `warehouse_kind`, its
-`warehouse_settings` hold nothing but defaults, and `is_git_installed()` is False.
-`GET /api/capabilities` reports the result from the warehouse the server opened.
+### A kind of warehouse
+
+- A kind is a `WarehouseBackend` (`DW/backends.py`), announced under the `tz_ps_datawarehouse.warehouses` entry point.
+- It declares its `kind`, a `settings_type` that parses `storage.warehouse_settings` and refuses unknown keys, and one `build_…` method per contract.
+- A backend imports its adapters inside each method, so discovery imports no driver that an install may lack.
+- `DW/factories.py` names no kind. Every function is `get_backend(storage.warehouse_kind).build_x(...)`, so another package can add a kind.
+- `WarehouseKind` has three members: `GIT`, `NON_VERSIONED` and `POSTGRESQL`.
+- The kind also chooses the stores: SQLite for the two file kinds, the warehouse's own database for `POSTGRESQL`.
+
+### `StorageConfig`
+
+`StorageConfig` (`DW/config.py`) holds:
+
+| Setting | Default |
+| --- | --- |
+| `root_path` | `~/tz-ps-conductor` |
+| `max_inline_series_length` | 512 |
+| `duckdb_memory_limit_bytes` | 1 GiB |
+
+It derives `state_path`, `object_store_path`, `jobs_url` and `duckdb_limits`.
+
+### What the composition root does
+
+- It builds one `Persistence` per process: `get_persistence()` in `backend/src/tz_ps_conductor/dependencies.py` memoises `build_persistence()`.
+- `get_warehouse()`, `get_import_store()`, `get_export_store()` and `get_workflow_run_store()` read their part of it.
+- `build_object_store()` is the only place that names `LocalObjectStore`.
+- [The composition root and configuration](Composition-Root-&-Configuration) covers the composition root as a whole.
+
+### Fallback from `GIT` to `NON_VERSIONED`
+
+- The library never infers a kind. Without git, `GitJsonNetworkWarehouse` raises `GitNotInstalledError`.
+- Only the composition root falls back (`_is_git_fallback`), and only when all three hold:
+  - the config document names no `warehouse_kind`;
+  - its `warehouse_settings` hold nothing but defaults;
+  - `is_git_installed()` is False.
+- `GET /api/capabilities` reports the result from the warehouse the server opened.
 
 ## How each kind keeps a version
 
@@ -262,13 +313,13 @@ call starts through `_git._build_git_command`.
 
 ### `NON_VERSIONED`
 
-`JsonNetworkWarehouse` keeps one record per network and overwrites it. `network.json` holds
-`created_at`, the document, the name of its series directory and a `version_id` token minted on
-each write. The document names its series directory, so writing the document (a temporary file,
-then a rename) is the only step that publishes a save; the old directory is removed afterwards.
-`list_versions` answers one fixed version with no parent. `expected_version_id` is still honoured
-under the record lock. A run's results land on whatever is stored when the publish runs, so only a
-versioned kind pairs results with the inputs that produced them.
+`JsonNetworkWarehouse` keeps one record per network and overwrites it.
+
+- `network.json` holds `created_at`, the document, the name of its series directory, and a `version_id` token minted on each write.
+- The document names its series directory. So writing the document (a temporary file, then a rename) is the only step that publishes a save, and the old directory is removed afterwards.
+- `list_versions` answers one fixed version with no parent.
+- `expected_version_id` is still honoured, under the record lock.
+- A run's results land on whatever is stored when the publish runs. Only a versioned kind pairs results with the inputs that produced them.
 
 ### `POSTGRESQL`
 
@@ -293,11 +344,11 @@ There is no parquet and no file: a version is rows (`OUT/postgresql/_schema.py`)
 
 ### Versions and the current version
 
-One rule holds on every kind that keeps history: **a version becomes the current version only
-when the current version is still the one its writer built on.** A person's save that loses the
-race raises `VersionConflictError`. A run's or a workflow step's save never raises: its version
-stays in the history, and the current version stays where the other writer put it. One version is
-written per attempt, so a replayed publish answers the version the first call wrote.
+One rule holds on every kind that keeps history: **a version becomes the current version only when the current version is still the one its writer built on.**
+
+- A person's save that loses the race raises `VersionConflictError`.
+- A run's or a workflow step's save never raises. Its version stays in the history, and the current version stays where the other writer put it.
+- One version is written per attempt, so a replayed publish answers the version the first call wrote.
 
 | Kind | Version id | Guard that makes check and write one step |
 | --- | --- | --- |
@@ -307,25 +358,26 @@ written per attempt, so a replayed publish answers the version the first call wr
 
 ### Locks
 
-**File kinds** (`git_document_store/_paths.py`). `record_lock(path)` is an in-process
-`threading.RLock` outside a cross-process `filelock.FileLock` on `<record>.lock`. A plain read
-takes it too, because a rename over an open file misbehaves on Windows. The project lock is the
-record lock of `project.json`. The order is a project before its networks.
+**File kinds** (`git_document_store/_paths.py`)
 
-- `add` takes the project lock, then the network lock, so a project delete cannot slip between
-  the existence check and the write.
-- A git `update` builds and commits the version with no lock held, because a publish may be
-  committing a year of hourly results. It takes the network lock only around the ref transaction,
-  the index update and the mirror write.
-- A JSON `update` holds the record lock across its read, its DuckDB write and its rename.
-- A rename takes both project locks, then the network locks, then the alias lock, by the
-  `rename` docstrings (not verified in the code).
+- `record_lock(path)` is an in-process `threading.RLock` outside a cross-process `filelock.FileLock` on `<record>.lock`.
+- A plain read takes it too, because a rename over an open file misbehaves on Windows.
+- The project lock is the record lock of `project.json`.
+- The order is a project before its networks.
 
-**PostgreSQL.** A write shares the project row (`FOR KEY SHARE`), then locks the network row
-`FOR UPDATE`; a read locks it `FOR SHARE`. A whole-model save computes its change before it locks
-and checks under the lock that the parent is unchanged. A run's publish also holds a session
-advisory lock on its network and attempt, taken on a connection outside the pool
-(`_attempt_locks.py`).
+| Operation | Locks it takes |
+| --- | --- |
+| `add` | The project lock, then the network lock, so a project delete cannot slip between the existence check and the write |
+| A git `update` | None while it builds and commits the version, because a publish may be committing a year of hourly results. The network lock only around the ref transaction, the index update and the mirror write |
+| A JSON `update` | The record lock, across its read, its DuckDB write and its rename |
+| A rename | Both project locks, then the network locks, then the alias lock, by the `rename` docstrings (not verified in the code) |
+
+**PostgreSQL**
+
+- A write shares the project row (`FOR KEY SHARE`), then locks the network row `FOR UPDATE`.
+- A read locks the network row `FOR SHARE`.
+- A whole-model save computes its change before it locks, and checks under the lock that the parent is unchanged.
+- A run's publish also holds a session advisory lock on its network and attempt, taken on a connection outside the pool (`_attempt_locks.py`).
 
 ### Migrations
 
@@ -396,19 +448,22 @@ erDiagram
     }
 ```
 
-A dotted link is a column that names another table's row with no foreign key, such as
-`jobs.run_id`; the `runs` to `version` link is a foreign key on PostgreSQL only. Both databases also hold `imports`, `exports` and `executor_heartbeats`;
-PostgreSQL adds `project_alias` and `staging_value`. The two dialects build their statements
-from shared modules (`OUT/_run_statements.py` and its siblings), which keeps them aligned.
+Notes on the diagram:
+
+- A dotted link is a column that names another table's row with no foreign key, such as `jobs.run_id`.
+- The `runs` to `version` link is a foreign key on PostgreSQL only.
+- Both databases also hold `imports`, `exports` and `executor_heartbeats`. PostgreSQL adds `project_alias` and `staging_value`.
+- The two dialects build their statements from shared modules (`OUT/_run_statements.py` and its siblings), which keeps them aligned.
 
 ## DuckDB and the memory rules
 
-A year of hourly results is about 110 million numbers. The rule that follows: **no stored number
-becomes a Python object on a write path or a read path.** A network model holds each series as a
-numpy array; storage moves arrays and parquet.
+A year of hourly results is about 110 million numbers. The rule that follows: **no stored number becomes a Python object on a write path or a read path.**
 
-DuckDB is the engine that does the moving. It is opened per call, in memory, with no database file
-of its own.
+- A network model holds each series as a numpy array.
+- Storage moves arrays and parquet.
+- DuckDB is the engine that does the moving. It is opened per call, in memory, with no database file of its own.
+
+How DuckDB is used:
 
 - **It always has a memory cap and a spill directory** (`DuckdbLimits`: `memory_limit` in bytes
   and `<root>/duckdb-temp`). Left alone, DuckDB takes most of the machine.
@@ -433,28 +488,29 @@ of its own.
   incoming series go to `staging_value` first and the save's transaction moves them.
 
 `libs/tz_ps_datawarehouse/tests/test_warehouse_memory.py` holds a write, a read and an edit to a
-memory cost per value on every kind; [Testing-Philosophy](Testing-Philosophy) covers the approach.
+memory cost per value on every kind; [Testing philosophy](Testing-Philosophy) covers the approach.
 
 ## The object store
 
-`ObjectStore` (`tz_ps_ports/object_store.py`) is a small port: `open_for_read_seekable`,
-`open_for_write`, `exists`, `discard` and `iterate_keys_under`. A write is a context manager and
-the object changes only when the block exits without an exception. A read must be seekable,
-because a parquet reader jumps to the footer first.
+`ObjectStore` (`tz_ps_ports/object_store.py`) is a small port: `open_for_read_seekable`, `open_for_write`, `exists`, `discard` and `iterate_keys_under`.
 
-An `ObjectKey` is a `str` subclass that refuses anything that reads as a path (backslash, colon,
-`..`, empty segments). It stays a `str` so that it survives a durable checkpoint as plain JSON. A
-`StoredObject` binds a store and a key, so code below the composition root holds an object and
-never a key.
+- A write is a context manager, and the object changes only when the block exits without an exception.
+- A read must be seekable, because a parquet reader jumps to the footer first.
+- `LocalObjectStore` keeps objects under `<root>/objects`. It writes to a `.part` file and renames.
+- [Adding an object store](Adding-an-Object-Store) says what another adapter, such as S3, would take.
 
-`LocalObjectStore` keeps objects under `<root>/objects`. It writes to a `.part` file and renames.
+**Keys and objects**
 
-**The DuckDB bridge.** `StoredObjectFileSystem` is an fsspec filesystem registered on a DuckDB
-connection. It serves fixed names (`handover://series`, `handover://topology`,
-`handover://run_values`), so SQL can name an object without a key. Every `COPY … TO` through it
-must carry `PARQUET_COPY_OPTIONS` (`FORMAT PARQUET, USE_TMP_FILE FALSE`): without it DuckDB writes
-a temporary name that the filesystem does not serve, and a retried attempt fails. The cost is that
-a failed `COPY` has already replaced the object, so every caller discards on failure.
+- An `ObjectKey` is a `str` subclass that refuses anything that reads as a path: a backslash, a colon, `..` or an empty segment.
+- It stays a `str` so that it survives a durable checkpoint as plain JSON.
+- A `StoredObject` binds a store and a key, so code below the composition root holds an object and never a key.
+
+**The DuckDB bridge**
+
+- `StoredObjectFileSystem` is an fsspec filesystem registered on a DuckDB connection.
+- It serves fixed names (`handover://series`, `handover://topology`, `handover://run_values`), so SQL can name an object without a key.
+- Every `COPY … TO` through it must carry `PARQUET_COPY_OPTIONS` (`FORMAT PARQUET, USE_TMP_FILE FALSE`). Without it DuckDB writes a temporary name that the filesystem does not serve, and a retried attempt fails.
+- The cost: a failed `COPY` has already replaced the object, so every caller discards on failure.
 
 ## The handover
 
@@ -466,22 +522,25 @@ A handover is one network in the object store, in a fixed format whatever its si
 | series | One parquet table in `SERIES_COLUMNS`: `component_type`, `component_name`, `attribute`, `timestep_index`, `value`, one row per number |
 | run values (a solve's output only) | One parquet table in `RUN_VALUES_COLUMNS` |
 
-`SERIES_COLUMNS` is the whole agreement on the series parquet, and the topology is the network
-document. A solver reads the two streams of its input handover and writes the two of its output
-handover, plus the run values object; it names no file and never sees the warehouse's disk. `NetworkHandover` is the live form, and `HandoverKeys` the recorded
-form that crosses a checkpoint.
+What a solver sees:
 
-`OUT/_handover_codec.py` is the format's one implementation. `HANDOVER_INLINE_LIMIT` is 0, so
-every series leaves the document; a constant or a curve stays. `SolvedNetworkWriter`
-(`DW/solved_network.py`) writes a solve into a handover target by the same rules a warehouse uses
-for a run's version, which is how a workflow's `solve` step produces a network without writing a
-version.
+- `SERIES_COLUMNS` is the whole agreement on the series parquet, and the topology is the network document.
+- A solver reads the two streams of its input handover. It writes the two of its output handover, plus the run values object.
+- It names no file and never sees the warehouse's disk.
+- `NetworkHandover` is the live form, and `HandoverKeys` the recorded form that crosses a checkpoint.
 
-A job's handovers sit under `handover/<job>/<attempt>/input` and `…/output`
-(`tz_ps_runner/handover.py`, `HandoverSpace`). **A handover is deleted by an action, never by a
-clock**: when the outcome is recorded, on cancel, and by the start-up sweep
-`discard_orphan_handovers`. Keys a caller supplies for a handover run belong to the caller and are
-never deleted. [Architecture-Execution](Architecture-Execution) describes those steps.
+How it is written:
+
+- `OUT/_handover_codec.py` is the format's one implementation.
+- `HANDOVER_INLINE_LIMIT` is 0, so every series leaves the document. A constant or a curve stays.
+- `SolvedNetworkWriter` (`DW/solved_network.py`) writes a solve into a handover target by the same rules a warehouse uses for a run's version. That is how a workflow's `solve` step produces a network without writing a version.
+
+Where it lives, and when it goes:
+
+- A job's handovers sit under `handover/<job>/<attempt>/input` and `…/output` (`tz_ps_runner/handover.py`, `HandoverSpace`).
+- **A handover is deleted by an action, never by a clock**: when the outcome is recorded, on cancel, and by the start-up sweep `discard_orphan_handovers`.
+- Keys a caller supplies for a handover run belong to the caller and are never deleted.
+- [Execution](Architecture-Execution) describes those steps.
 
 ## Three flows, traced
 
@@ -591,22 +650,23 @@ sequenceDiagram
 
 ## Who owns a storage root
 
-One process owns a local storage root. `RootLock`
-(`backend/src/tz_ps_conductor/root_lock.py`) takes non-blocking OS locks on
-`state/conductor.lock` and `state/composer.lock`. The lock is the open file, not the file's
-existence, so the OS releases it however the process ends. It takes both names so that a backend
-from before the rename and a new one exclude each other. A second process raises
-`StorageRootInUseError`. `serve`, the HTTP lifespan, `seed` and `backfill-measures` take the lock
-through `dependencies.start_root_lock()`; a notebook does not.
+One process owns a local storage root.
 
-`root_move.py` moves the former default root `~/tz-ps-composer` to `~/tz-ps-conductor` once.
-`migrate_default_root` holds a move lock beside both roots, takes the old root's `RootLock`,
-rewrites `storage.root_path` and the log path in the old `config.json` before the rename (so a
-crash between the two is finished by the next start), then renames the folder. If the new root
-already exists, nothing moves and nothing in the old root is read.
+- `RootLock` (`backend/src/tz_ps_conductor/root_lock.py`) takes non-blocking OS locks on `state/conductor.lock` and `state/composer.lock`.
+- The lock is the open file, not the file's existence, so the OS releases it however the process ends.
+- It takes both names so that a backend from before the rename and a new one exclude each other.
+- A second process raises `StorageRootInUseError`.
+- `serve`, the HTTP lifespan, `seed` and `backfill-measures` take the lock through `dependencies.start_root_lock()`. A notebook does not.
+- The root lock guards a local root only. A `POSTGRESQL` deployment relies on row locks, advisory locks and executor heartbeats instead.
 
-The root lock guards a local root only. A `POSTGRESQL` deployment relies on row locks, advisory
-locks and executor heartbeats instead.
+**The move from the old default root.** `root_move.py` moves the former default root `~/tz-ps-composer` to `~/tz-ps-conductor` once. `migrate_default_root`:
+
+1. holds a move lock beside both roots;
+2. takes the old root's `RootLock`;
+3. rewrites `storage.root_path` and the log path in the old `config.json`, before the rename, so a crash between the two is finished by the next start;
+4. renames the folder.
+
+If the new root already exists, nothing moves and nothing in the old root is read.
 
 ## Known gaps and debt
 
