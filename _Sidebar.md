@@ -3,9 +3,9 @@
 **Architecture**
 
 - [Overview](Architecture)
-- [Backend core](Architecture-‐-Backend-Core)
-- [Domain model](Architecture-Domain-Model)
 - [Python API](Architecture-Python-API)
+- [Domain model](Architecture-Domain-Model)
+- [Backend core](Architecture-‐-Backend-Core)
 - [Composition root and config](Architecture-Composition-Root)
 - [Expression language internals](Architecture-Expression-Language)
 - [Storage](Architecture-Storage)
