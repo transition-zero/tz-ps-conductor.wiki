@@ -193,7 +193,26 @@ import each other.
 
 ## The life of a network
 
-One path through the whole system, with the page that explains each step.
+One path through the whole system. A cylinder is the warehouse, and the double border is the
+child process. The steps below the picture say more, with the page that explains each.
+
+```mermaid
+flowchart TD
+    create(["1 · Create<br/>make a project and a network, pick a framework"])
+    edit["2 · Edit<br/>save changes with the version last read"]
+    store[("3 · Store<br/>a new version: document and series")]
+    run["4 · Run<br/>record a run, write the input handover"]
+    solve[["5 · Solve<br/>build the framework's model and solve it"]]
+    publish[("6 · Publish<br/>results as a new version, child of the inputs")]
+    read["7 · Read<br/>results, measures and custom statistics"]
+    create --> edit
+    edit -- "app to warehouse" --> store
+    store -- "durable runtime" --> run
+    run -- "child process" --> solve
+    solve -- "back to the warehouse" --> publish
+    publish --> read
+    read -. "change something and run again" .-> edit
+```
 
 1. **Create.** The modeller makes a project and a network, and picks a framework. The app
    reads the framework's component types and attributes from the API, so the forms and the
