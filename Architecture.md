@@ -22,7 +22,7 @@ The words used in this guide are those of [`GLOSSARY.md`](https://github.com/tra
 
 | Page | Read it when you want to know |
 | --- | --- |
-| [Backend core](Architecture-Backend-Core) | <ul><li>Which package does what.</li><li>Which package may import which.</li><li>How a plug-in is found.</li></ul> |
+| [Backend core](Architecture-‐-Backend-Core) | <ul><li>Which package does what.</li><li>Which package may import which.</li><li>How a plug-in is found.</li></ul> |
 | [The domain model](Architecture-Domain-Model) | <ul><li>What a network is made of in memory.</li><li>How a value is held.</li><li>What a framework declares.</li></ul> |
 | [The Python API](Architecture-Python-API) | <ul><li>What `Project`, `Network` and `ComponentHandle` each do.</li><li>How a notebook builds and edits a network.</li></ul> |
 | [The composition root and configuration](Architecture-Composition-Root) | <ul><li>Where a dependency is built, and who may ask for it.</li><li>The order a server starts and stops in.</li><li>What the config document sets.</li></ul> |
@@ -102,7 +102,7 @@ Most of these are rules that a test or a lint enforces. Ideas 8 and 10 are conve
 2. **Packages are layered, and the layers are checked.** 
    - `tz_ps_models` is the bottom; each package may import only the rows below it. 
    - `[tool.importlinter]` in `backend/pyproject.toml` is the architecture, and a test fails when a new package is missing from it.
-   - See [Backend core](Architecture-Backend-Core).
+   - See [Backend core](Architecture-‐-Backend-Core).
 3. **One composition root.**
    - `backend/src/tz_ps_conductor/dependencies.py` reads the config and builds everything shared.
    - Code below it takes what it needs as arguments and reads no config.

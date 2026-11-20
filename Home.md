@@ -9,7 +9,7 @@ was named Composer until 17 Nov 2026.
 ## How it is built
 
 - [Architecture](Architecture): the map. Start here.
-- [Backend core](Architecture-Backend-Core): packages, layers and plug-in seams.
+- [Backend core](Architecture-‐-Backend-Core): packages, layers and plug-in seams.
 - [The domain model](Architecture-Domain-Model): what a network, a component, a value and a
   framework are in memory.
 - [The Python API](Architecture-Python-API): `Project`, `Network` and `ComponentHandle`.

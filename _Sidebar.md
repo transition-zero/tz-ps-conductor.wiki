@@ -3,7 +3,7 @@
 **Architecture**
 
 - [Overview](Architecture)
-- [Backend core](Architecture-Backend-Core)
+- [Backend core](Architecture-‐-Backend-Core)
 - [Domain model](Architecture-Domain-Model)
 - [Python API](Architecture-Python-API)
 - [Composition root and config](Architecture-Composition-Root)
