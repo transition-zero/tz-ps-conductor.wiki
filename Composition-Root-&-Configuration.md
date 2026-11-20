@@ -1,4 +1,4 @@
-[Home](Home) · [Architecture](Architecture) · [Backend core](Architecture-‐-Backend-Core)
+[Home](Home) · [Architecture](Architecture) · [Backend core](Backend-Core)
 
 **In short**
 
@@ -38,7 +38,7 @@ The rule for callers is "pull at a root, push below it".
 - **The object store**: a `LocalObjectStore`. This is the one place an object store adapter is named.
 - **The solver registry.** Each discovered solver is wrapped in `LocalProcessSolver`, so the instance in the API process only answers whether it is provisioned and which options it offers. The solve runs in a child process, which `tz_ps_conductor/solve_process.py` prepares.
 - **The runner.** `start_durable_runner` in `tz_ps_conductor/durability.py` builds the `Runner` with a `DbosExecutor`, starts the durable runtime with the import, export, workflow and measures steps, runs the start-up sweeps, and queues the measures backfill.
-- **Capabilities**: what this server can do, read from the warehouse it opened. See [Backend core](Architecture-‐-Backend-Core#capabilities).
+- **Capabilities**: what this server can do, read from the warehouse it opened. See [Backend core](Backend-Core#capabilities).
 
 ## The root lock
 

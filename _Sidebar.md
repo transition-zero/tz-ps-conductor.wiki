@@ -5,7 +5,7 @@
 - [Overview](Architecture)
 - [Python API](The-Python-API)
 - [Domain model](The-Domain-Model)
-- [Backend core](Architecture-‐-Backend-Core)
+- [Backend core](Backend-Core)
 - [Composition root and config](Composition-Root-&-Configuration)
 - [Expression language internals](Expression-Language-‐-How-Its-Built)
 - [Storage](Architecture-Storage)
