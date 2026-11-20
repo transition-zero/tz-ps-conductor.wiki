@@ -54,7 +54,7 @@ The dependency rule is `routes -> features -> { ui, sdk }`. `frontend/biome.json
 | `src/features` | Everything that knows a network, a run or a component | `src/features`, `src/lib`, `src/ui`, the SDK |
 | `src/routes` | Routing and wiring only | Anything but `src/test` |
 
-The overrides match only the `#/` and `@/` aliases and the SDK's package name, so cross a layer through an alias; a relative import that climbs into another layer is not caught.
+The overrides match only the `#/` and `@/` aliases and the SDK's package name, so cross a layer through an alias; a relative import that climbs into another layer is not caught. The redesign bans `../` outright.
 
 Three third-party libraries are each confined to one wrapper, and the rest of the app uses the wrapper:
 
@@ -154,13 +154,57 @@ All paths are under `frontend/src/features`.
 
 ### Design system and copy
 
-Components are added with `pnpm dlx shadcn@latest add <component>` and land flat in `src/ui/components/`. The primitives are Base UI and the icons Phosphor; Radix and Lucide are banned by import rule. The app has light and dark themes. `frontend/` has no i18n: text is inline British English in sentence case, and dates go through `formatDate` in `src/lib/format-date.ts`.
+Components are added with `pnpm dlx shadcn@latest add <component>` and land flat in `src/ui/components/`. The primitives are Base UI and the icons Phosphor; Radix and Lucide are banned by import rule. The app has light and dark themes. Text is inline British English in sentence case, and dates go through `formatDate` in `src/lib/format-date.ts`; the redesign moves both to Lingui, as [the next section](#what-the-redesign-adds) describes.
 
 The test suites are described on [Testing philosophy](Testing-Philosophy) and [Testing review](Testing-Review).
 
-## The redesign
+### What the redesign adds
 
-`frontend-next/` holds the redesign of the app. It is built beside `frontend/` and will be merged into it once it reaches feature parity, so this wiki describes one frontend. Its designs are `docs/specs/2026-11-06-frontend-next-foundation-design.md` and the later `frontend-next` specs, and its rules are in `frontend-next/CLAUDE.md`.
+The redesign is built in `frontend-next/` and is merged into `frontend/` once it reaches feature parity. The design team's prototype decides what the modeller sees and does, and the sections above remain the reference for behaviour: routes, state, validation, errors, and every option the API offers. These are the improvements it brings to the frontend. Each is in place in `frontend-next/` today, and a path in this section is relative to that folder until the merge.
+
+| Area | What improves |
+| --- | --- |
+| Text | Every string goes through Lingui, so the app can be translated |
+| Rules | A rule a tool can enforce is a lint rule with a test, not prose |
+| URLs | One segment for each tab of a network, and the same tabs on an earlier version |
+| Must-have data | Loaded in `beforeLoad`, so a page never renders without it |
+| Overlays | One Zustand store for each shared overlay, mounted once in `_shell.tsx` |
+| Imports | The `@/` alias only. `../` is banned, which closes the layer gap noted under [Layers](#layers) |
+| Layout | Physical Tailwind classes are banned outside `src/ui`, so a right-to-left locale flips |
+| Devtools | Opt-in with `VITE_TANSTACK_DEVTOOLS=true`, and only in `src/devtools.tsx` |
+
+**Text goes through Lingui.** The spec is `docs/specs/2026-11-06-frontend-next-i18n-design.md`.
+
+- Write `` t`Run solve` `` from `useLingui()` in `@lingui/react/macro`. The English text is the message's id, so there are no keys, and editing the English orphans its translations.
+- Numbers and dates go through `i18n.number()` and `i18n.date()`.
+- The only locale is `en-GB`, in `src/locales/en-GB/messages.po`, loaded by `src/i18n.ts`.
+- Run `make -C frontend-next extract` after changing a string. `make lint` runs `lingui check sync`, so a stale catalogue fails.
+- Text the backend writes, such as a problem's `detail`, is shown as received.
+
+**Rules are lint.** A rule that Biome, `tsc` or a test can enforce lives in `biome.json` or as a GritQL plugin in `lint/`, with a case in `scripts/biome-lint.test.ts`. An exception needs a person's approval.
+
+| Plugin | Rule |
+| --- | --- |
+| `no-relative-imports` | No `../` inside `src/`, since the layer bans match `@/` paths only |
+| `lingui-attributes` | No literal text in `aria-label`, `title`, `placeholder`, `alt` and similar attributes |
+| `logical-classes` | No physical Tailwind classes (`ml-`, `pr-`, `left-`) outside `src/ui` |
+| `no-intl` | No `Intl` at run time |
+| `no-lucide` | Lucide is imported only by `src/ui/icons.tsx` |
+| `no-cn-package` | `cn` comes from `@/lib/utils` |
+| `no-devtools` | TanStack devtools only in `src/devtools.tsx` |
+| `no-bare-render` | Tests never use Testing Library's bare `render` |
+| `hook-file-name` | An exported hook lives in `use-<name>.ts(x)` |
+| `no-use-client` | No `"use client"` or `"use server"` directive |
+
+Built-in Biome rules add `noJsxLiterals`, kebab-case file names, no arbitrary Tailwind values or raw colours, and a ban on the `fetch` global.
+
+**URLs follow the tabs.** A network's tabs are Overview, `map`, `components[/$type]`, `visualisation`, `versions` and `solve`, one URL segment each. An earlier version is `versions/$version/<tab>`, so every tab can show any version.
+
+**A page's must-have data loads before it renders.** `beforeLoad` awaits `queryClient.query({ ...options, staleTime: "static" })` for what the page cannot render without, and the rest loads in `loader`. A 404 is read with `isApiNotFound` from `@/lib/errors`, then `throw notFound()`.
+
+**A visual change is shown against the design.** A pull request that changes what the app looks like shows the design and the build side by side, light and dark, at 1440x900, before it leaves draft.
+
+Its designs are `docs/specs/2026-11-06-frontend-next-foundation-design.md` and the later `frontend-next`, `home`, `projects-overview` and `network-overview` specs, and its rules are in `frontend-next/CLAUDE.md`. The redesign also changes the icon set to Lucide and the typeface to Figtree, and keeps its source in a flatter layout: `ui`, `components`, `hooks`, `lib`, `features`, `routes`.
 
 ## `desktop/`: the Electron shell
 
