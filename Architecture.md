@@ -108,33 +108,43 @@ Most of these are rules that a test or a lint enforces. Ideas 8 and 10 are conve
    - `tz_ps_models` is the bottom; each package may import only the rows below it. 
    - `[tool.importlinter]` in `backend/pyproject.toml` is the architecture, and a test fails when a new package is missing from it.
    - See [Backend core](Architecture-Backend-Core).
-3. **One composition root.** `backend/src/tz_ps_conductor/dependencies.py` reads the config and
-   builds everything shared. Code below it takes what it needs as arguments and reads no
-   config.
-4. **Every save is a version.** On the default warehouse a version is a git commit, and a run
-   writes its results as a new version whose parent is the inputs it solved. A warehouse that
-   keeps one version only says so through a capability. See [Storage](Architecture-Storage).
-5. **Work that must finish is a durable workflow.** A solve, an import, an export and a
-   workflow run are each checkpointed step by step, so a restart continues them or fails them
-   cleanly. See [Execution](Architecture-Execution).
-6. **A solve runs in its own process, on a copy.** The numbers go to the solver and come back
-   through a *handover*: a JSON document and the series as parquet in the object store, with
-   the run values (measures and constraint results) as a second parquet object on the way back. A year of
-   hourly results is about 110 million numbers, so on that path none may become a Python
-   object, and memory tests hold each path to a cost for each value.
-7. **The API is contract first.** `contracts/openapi/core-api.yaml` is written by hand, a
-   test compares it with the routes in both directions, and the TypeScript client is generated
-   from it. An error is a problem document whose `type` slug the client matches on. See
-   [The HTTP API and the contracts](Architecture-HTTP-API-and-Contracts).
-8. **The app asks what the server can do.** The frontend reads `GET /api/capabilities` and the
-   framework description routes, and does not infer a feature from the shape of another
-   response. Most of the UI is built from the framework description, but some places still
-   assume PyPSA; [Adding a framework](Adding-a-Framework#frontend-impact) lists them.
-9. **One vocabulary for names.** A function's leading verb says what it does and what happens
-   when the thing is absent (`get_` raises, `find_` answers `None`). A test reads the table in
-   `backend/CLAUDE.md` and fails on a verb that is not in it.
-10. **A test must be shown to fail.** A new test is run against the one change to production
-    code that should break it. Nothing records that this was done. See [Testing philosophy](Testing-Philosophy).
+3. **One composition root.**
+   - `backend/src/tz_ps_conductor/dependencies.py` reads the config and builds everything shared.
+   - Code below it takes what it needs as arguments and reads no config.
+   - See [Backend core](Architecture-Backend-Core).
+4. **Every save is a version.**
+   - On the default warehouse a version is a git commit.
+   - A run writes its results as a new version whose parent is the inputs it solved.
+   - A warehouse that keeps one version only says so through a capability.
+   - See [Storage](Architecture-Storage).
+5. **Work that must finish is a durable workflow.**
+   - A solve, an import, an export and a workflow run are each checkpointed step by step.
+   - A restart continues them or fails them cleanly.
+   - See [Execution](Architecture-Execution).
+6. **A solve runs in its own process, on a copy.**
+   - The numbers go to the solver and come back through a *handover*: a JSON document and the series as parquet in the object store.
+   - On the way back, the run values (measures and constraint results) are a second parquet object.
+   - A year of hourly results is about 110 million numbers, so on that path none may become a Python object.
+   - Memory tests hold each path to a cost for each value.
+   - See [Execution](Architecture-Execution) and [Storage](Architecture-Storage#the-handover).
+7. **The API is contract first.**
+   - `contracts/openapi/core-api.yaml` is written by hand, and a test compares it with the routes in both directions.
+   - The TypeScript client is generated from it.
+   - An error is a problem document whose `type` slug the client matches on.
+   - See [The HTTP API and the contracts](Architecture-HTTP-API-and-Contracts).
+8. **The app asks what the server can do.**
+   - The frontend reads `GET /api/capabilities` and the framework description routes.
+   - It does not infer a feature from the shape of another response.
+   - Most of the UI is built from the framework description, but some places still assume PyPSA.
+   - See [Adding a framework](Adding-a-Framework#frontend-impact), which lists them.
+9. **One vocabulary for names.**
+   - A function's leading verb says what it does and what happens when the thing is absent (`get_` raises, `find_` answers `None`).
+   - A test reads the table in `backend/CLAUDE.md` and fails on a verb that is not in it.
+   - See [Backend core](Architecture-Backend-Core).
+10. **A test must be shown to fail.**
+    - A new test is run against the one change to production code that should break it.
+    - Nothing records that this was done.
+    - See [Testing philosophy](Testing-Philosophy).
 
 ## The backend in one picture
 
