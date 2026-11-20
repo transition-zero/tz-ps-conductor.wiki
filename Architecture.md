@@ -1,8 +1,7 @@
 # Architecture
 
-[Home](Home)
-
 **In short.** 
+
 - Conductor keeps power system networks and solves them with an energy modelling framework. 
 - A versioned warehouse, which is the default, also keeps every version of each.
 - It is one Python process that serves a JSON API and a React app
