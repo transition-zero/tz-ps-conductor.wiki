@@ -35,42 +35,30 @@ The words used in this guide are those of [`GLOSSARY.md`](https://github.com/tra
 
 ## Who uses it, and through what
 
-There are three ways in, and all three reach the same Python API.
+There are three ways in, and all three reach the same Python API. Two go through the server,
+which owns the storage root; a notebook calls the API directly.
 
 ```mermaid
-flowchart LR
+flowchart TD
     modeller(["Modeller"])
-    subgraph clients["Ways in"]
-        browser["Browser<br/>React app"]
-        desktop["Desktop app<br/>Electron shell"]
+    subgraph served["Through the server"]
+        direction LR
+        browser["Browser<br/>the React app"]
+        desktop["Desktop app<br/>starts serve as a child"]
+        serve["tz-ps-conductor serve<br/>API and app on one port"]
+        browser --> serve
+        desktop --> serve
+    end
+    subgraph direct["Direct"]
         notebook["Notebook or script<br/>import tz_ps_conductor"]
     end
-    subgraph process["One Conductor process"]
-        http["tz_ps_http<br/>JSON API under /api"]
-        api["tz_ps_conductor<br/>Project, Network, composition root"]
-        durable["Durable runtime<br/>DBOS workflows"]
-    end
-    child["Solve or export process<br/>one per attempt"]
-    subgraph data["Storage root or database"]
-        warehouse[("Warehouse<br/>networks and versions")]
-        stores[("Stores<br/>runs, jobs, imports, exports")]
-        objects[("Object store<br/>handovers, workflow outputs")]
-    end
-    upstream["Framework library<br/>PyPSA or Calliope, and HiGHS"]
-    modeller --> browser
-    modeller --> desktop
-    modeller --> notebook
-    browser --> http
-    desktop --> http
-    http --> api
-    notebook --> api
-    api --> durable
-    api --> warehouse
-    durable --> stores
-    durable --> child
-    child --> objects
-    api --> objects
-    child --> upstream
+    api["tz_ps_conductor<br/>Project and Network: the one Python API"]
+    data[("Storage root or database")]
+    modeller --> served
+    modeller --> direct
+    serve -- "holds the root lock" --> api
+    notebook -- "takes no lock" --> api
+    api --> data
 ```
 
 - **The browser app** is the React app in `frontend/`. The published wheel carries its built
@@ -80,6 +68,9 @@ flowchart LR
   a child process, waits for the line that says it is listening, and shows the same React app.
 - **A notebook** imports `tz_ps_conductor` and calls `Project` and `Network` directly. It opens
   the same storage but takes no lock on it.
+
+What happens after a run is submitted (the durable runtime, the solve process and the object
+store) is on [Execution](Architecture-Execution) and [Storage](Architecture-Storage).
 
 There is no authentication. The server binds to `127.0.0.1` unless the config says otherwise.
 
