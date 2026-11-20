@@ -1,7 +1,5 @@
 [Home](Home) · [Architecture](Architecture)
 
-Written against [d5aad1f44](https://github.com/transition-zero/tz-ps-composer/commit/d5aad1f44) on 19 Nov 2026.
-
 **In short**
 
 - A *warehouse* holds the modelling data: projects, networks, their versions and the numbers a solve produced.
