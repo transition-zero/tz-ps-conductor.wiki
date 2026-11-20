@@ -1,5 +1,3 @@
-# Storage: warehouses, stores, the object store and the handover
-
 [Home](Home) · [Architecture](Architecture)
 
 Written against [d5aad1f44](https://github.com/transition-zero/tz-ps-composer/commit/d5aad1f44) on 19 Nov 2026.
