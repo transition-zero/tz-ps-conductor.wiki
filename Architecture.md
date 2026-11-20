@@ -14,6 +14,10 @@
 
 This page is the map; each section links to the page that explains the part.
 
+The words used in this guide are those of [`GLOSSARY.md`](https://github.com/transition-zero/tz-ps-composer/blob/main/GLOSSARY.md):
+- a *modeller* builds a *network* of *components* in a *project*, a *framework* defines the component types 
+- a *solver* solves the network for that framework, and each *run* writes its results as a new *version* of the network.
+
 ## The pages
 
 | Page | Read it when you want to know |
@@ -28,11 +32,6 @@ This page is the map; each section links to the page that explains the part.
 | [Testing philosophy](Testing-Philosophy) | Which kind of test a change needs, and the rules the suites hold. |
 | [Testing review](Testing-Review) | What the suites cover today, with numbers, and where they are thin. |
 
-The words used here are those of
-[`GLOSSARY.md`](https://github.com/transition-zero/tz-ps-composer/blob/main/GLOSSARY.md):
-a *modeller* builds a *network* of *components* in a *project*, a *framework* defines the
-component types and a *solver* solves the network for that framework, and each *run* writes its
-results as a new *version* of the network.
 
 ## Who uses it, and through what
 
