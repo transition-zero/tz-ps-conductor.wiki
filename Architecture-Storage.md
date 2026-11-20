@@ -667,31 +667,3 @@ One process owns a local storage root.
 4. renames the folder.
 
 If the new root already exists, nothing moves and nothing in the old root is read.
-
-## Known gaps and debt
-
-- **PostgreSQL keeps no run values and cannot rename a network.** `keeps_run_values` is False and
-  the five run-value methods raise `RunValuesNotKeptError`; `rename` raises
-  `NetworkRenameNotSupportedError` (`OUT/postgresql/network_warehouse.py`). Measures and per-cell
-  constraint results are dropped there.
-- **A `GIT` root has three copies of the truth**: git, the JSON mirror and
-  `warehouse-index.sqlite`, each with its own repair path. Git commits first and a failed mirror
-  write is not rolled back, so a retry writes a second version (`_json_mirror.py`). Each network
-  is also stored twice on disk.
-- **Version ids differ in kind by backend** (commit sha, per-write token, per-network integer that
-  can be reused after a delete), so a stored version id is only meaningful with its network.
-- **Path slugs can collide.** The digest is 48 bits; `add` detects a collision, but `update`,
-  `get` and `delete` would act on the other name (`git_document_store/_paths.py`).
-- **`PARQUET_COPY_OPTIONS` trades atomicity for retry safety.** A replayed attempt whose second
-  write fails loses the first write's object; the port has no atomic promotion
-  (`tz_ps_duckdb_filesystem/stored_object_filesystem.py`).
-- **Staged PostgreSQL rows from a person's series edit can leak** when a process is killed;
-  `staging_value.staged_at` exists but no sweep reads it (`postgresql/_changes.py`).
-- **`RunStore.create_job` does not check that its run exists**, and `jobs.run_id` has no foreign
-  key on either database.
-- **The async forms are uneven.** `AsyncWorkflowRunStore` and `AsyncExecutorHeartbeatStore`
-  exist, but neither has a factory or a threaded wrapper, so only the PostgreSQL adapters
-  implement them (`OUT/threaded_wrappers.py`, `DW/factories.py`).
-- **Doc drift in `backend/CLAUDE.md`.** It says no adapter implements
-  `AsyncExecutorHeartbeatStore` (`PostgresqlExecutorHeartbeatStore` does) and that beats always go
-  to `jobs.sqlite`; its `VersionContent` list omits `InputsChange`.
