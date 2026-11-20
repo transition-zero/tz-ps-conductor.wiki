@@ -32,6 +32,8 @@ was named Composer until 17 Nov 2026.
 
 - [Walkthroughs](Walkthroughs): PyPSA examples built and solved in the app's UI, each checked
   against PyPSA, with the findings.
+- [The expression language](Expression-Language): how to write a custom constraint and a
+  custom statistic.
 
 The architecture and testing pages were written against commit
 [d5aad1f44](https://github.com/transition-zero/tz-ps-composer/commit/d5aad1f44) on 19 Nov 2026.
