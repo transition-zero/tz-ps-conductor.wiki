@@ -2,7 +2,7 @@
 
 Built with [d5aad1f44](https://github.com/transition-zero/tz-ps-composer/commit/d5aad1f445d71d133b303a9f5f5d819d010e5a3d) on 19 Nov 2026.
 
-https://github.com/user-attachments/assets/c747245c-beb9-4e5e-88f4-3e412d698c0b
+https://github.com/user-attachments/assets/51c543e5-73b5-445d-9dbe-5ca52cbd7625
 
 [All walkthroughs](Walkthroughs)
 
