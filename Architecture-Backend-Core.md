@@ -2,8 +2,6 @@
 
 [Home](Home) · [Architecture](Architecture)
 
-Written against [d5aad1f44](https://github.com/transition-zero/tz-ps-composer/commit/d5aad1f44) on 19 Nov 2026.
-
 **In short**
 
 - The backend is one uv workspace: the application package `tz_ps_conductor` under `backend/src/` and 21 member packages under `backend/libs/`. They are published as a single wheel, `tz-ps-conductor`.
