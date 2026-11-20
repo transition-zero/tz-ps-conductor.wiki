@@ -66,7 +66,7 @@ flowchart TB
 
 ### The entry-point groups
 
-[Architecture-Backend-Core](Architecture-‐-Backend-Core) owns the full description of each
+[Backend core](Architecture-‐-Backend-Core) owns the full description of each
 group; this table is what a framework author needs.
 
 | Group | Declared by | Value | Read by | A bad entry |
