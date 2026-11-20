@@ -22,15 +22,15 @@ The words used in this guide are those of [`GLOSSARY.md`](https://github.com/tra
 
 | Page | Read it when you want to know |
 | --- | --- |
-| [Backend core](Architecture-Backend-Core) | Which package does what, which may import which, where a dependency is built, and what a network is made of in memory. |
-| [Storage](Architecture-Storage) | How a network version is kept on disk or in PostgreSQL, what a handover is, and why no number becomes a Python object on a write. |
-| [Execution](Architecture-Execution) | What happens between pressing Run and reading results, how a run survives a restart, and how imports, exports and workflows run. |
-| [The HTTP API and the contracts](Architecture-HTTP-API-and-Contracts) | How a route is shaped, how an error becomes a problem document, and how the OpenAPI contract, the SDK and the expression grammar stay in step. |
-| [Frontends and the desktop app](Architecture-Frontends-and-Desktop) | How the two React apps are laid out, and how the Electron shell runs the backend. |
-| [Build, CI and release](Architecture-Build-CI-and-Release) | How to set up a checkout, what CI runs, and how a wheel, an image and an installer are made. |
-| [Adding a framework](Adding-a-Framework) | What a framework is made of, and the steps to add one. |
-| [Testing philosophy](Testing-Philosophy) | Which kind of test a change needs, and the rules the suites hold. |
-| [Testing review](Testing-Review) | What the suites cover today, with numbers, and where they are thin. |
+| [Backend core](Architecture-Backend-Core) | <ul><li>Which package does what.</li><li>Which package may import which.</li><li>Where a dependency is built.</li><li>What a network is made of in memory.</li></ul> |
+| [Storage](Architecture-Storage) | <ul><li>How a network version is kept on disk or in PostgreSQL.</li><li>What a handover is.</li><li>Why no number becomes a Python object on a write.</li></ul> |
+| [Execution](Architecture-Execution) | <ul><li>What happens between pressing Run and reading results.</li><li>How a run survives a restart.</li><li>How imports, exports and workflows run.</li></ul> |
+| [The HTTP API and the contracts](Architecture-HTTP-API-and-Contracts) | <ul><li>How a route is shaped.</li><li>How an error becomes a problem document.</li><li>How the OpenAPI contract, the SDK and the expression grammar stay in step.</li></ul> |
+| [Frontends and the desktop app](Architecture-Frontends-and-Desktop) | <ul><li>How the two React apps are laid out.</li><li>How the Electron shell runs the backend.</li></ul> |
+| [Build, CI and release](Architecture-Build-CI-and-Release) | <ul><li>How to set up a checkout.</li><li>What CI runs.</li><li>How a wheel, an image and an installer are made.</li></ul> |
+| [Adding a framework](Adding-a-Framework) | <ul><li>What a framework is made of.</li><li>The steps to add one.</li></ul> |
+| [Testing philosophy](Testing-Philosophy) | <ul><li>Which kind of test a change needs.</li><li>The rules the suites hold.</li></ul> |
+| [Testing review](Testing-Review) | <ul><li>What the suites cover today, with numbers.</li><li>Where they are thin.</li></ul> |
 
 
 ## Who uses it, and through what
