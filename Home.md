@@ -24,6 +24,8 @@ was named Composer until 17 Nov 2026.
 
 - [Adding a framework](Adding-a-Framework): what a framework is made of and the steps to add
   one to the backend.
+- [Adding an object store](Adding-an-Object-Store): what an alternate store such as S3 takes,
+  and what it does not cover.
 - [Testing philosophy](Testing-Philosophy): which test a change needs, and the rules the suites
   hold.
 - [Testing review](Testing-Review): what the suites cover today and where they are thin.

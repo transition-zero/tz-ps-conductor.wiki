@@ -13,6 +13,7 @@
 **Contributing**
 
 - [Adding a framework](Adding-a-Framework)
+- [Adding an object store](Adding-an-Object-Store)
 - [Testing philosophy](Testing-Philosophy)
 - [Testing review](Testing-Review)
 
