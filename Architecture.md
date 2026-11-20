@@ -148,24 +148,55 @@ Most of these are rules that a test or a lint enforces. Ideas 8 and 10 are conve
 
 ## The backend in one picture
 
-The rows are the import-linter layers, top to bottom. A package may import those below it, and
-packages on one row may not import each other.
+The core names no framework. It finds each framework's three packages by entry point, and both
+sides import only the foundations.
 
 ```mermaid
-flowchart TD
-    app["tz_ps_app<br/>the tz-ps-conductor command, serves the built frontend"]
-    http["tz_ps_http<br/>FastAPI routes, problem documents"]
-    upper["tz_ps_workflow · tz_ps_demo_data"]
-    conductor["tz_ps_conductor<br/>Project and Network, the composition root"]
-    exec["tz_ps_runner · tz_ps_durable_runner · tz_ps_solver_pypsa · tz_ps_solver_calliope"]
-    files["tz_ps_files_pypsa · tz_ps_files_calliope"]
-    mid["tz_ps_pypsa · tz_ps_calliope · tz_ps_datawarehouse · tz_ps_local_objectstore<br/>tz_ps_reader_support · tz_ps_solver_support"]
-    duck["tz_ps_duckdb_filesystem"]
-    ports["tz_ps_ports<br/>the plug-in and execution contracts"]
-    expr["tz_ps_expressions<br/>the expression language"]
-    models["tz_ps_models<br/>the domain model"]
-    app --> http --> upper --> conductor --> exec --> files --> mid --> duck --> ports --> expr --> models
+flowchart LR
+    subgraph core["The core: names no framework"]
+        direction TB
+        app["tz_ps_app · tz_ps_http"]
+        wf["tz_ps_workflow"]
+        conductor["tz_ps_conductor"]
+        exec["tz_ps_runner<br/>tz_ps_durable_runner"]
+        store["tz_ps_datawarehouse<br/>tz_ps_local_objectstore"]
+        app --> wf --> conductor --> exec --> store
+    end
+    subgraph plug["A framework x: pypsa, calliope"]
+        direction TB
+        solver["tz_ps_solver_x<br/>solves"]
+        files["tz_ps_files_x<br/>reads and writes files"]
+        desc["tz_ps_x<br/>describes components"]
+        solver --> files --> desc
+    end
+    subgraph base["Foundations"]
+        direction TB
+        ports["tz_ps_ports<br/>the contracts"]
+        models["tz_ps_expressions<br/>tz_ps_models"]
+        ports --> models
+    end
+    core -. "entry points,<br/>no import" .-> plug
+    core --> base
+    plug --> base
 ```
+
+The picture leaves some packages out. The table has every one, in the order of the
+import-linter layers: a package may import the rows below it, and packages on one row may not
+import each other.
+
+| Layer | Packages | Job |
+| --- | --- | --- |
+| 1 | `tz_ps_app` | The `tz-ps-conductor` command; serves the built frontend |
+| 2 | `tz_ps_http` | FastAPI routes and problem documents |
+| 3 | `tz_ps_workflow` · `tz_ps_demo_data` | Workflows and the demo project |
+| 4 | `tz_ps_conductor` | `Project` and `Network`; the composition root |
+| 5 | `tz_ps_runner` · `tz_ps_durable_runner` · `tz_ps_solver_pypsa` · `tz_ps_solver_calliope` | Runs, durable jobs, and each framework's solver |
+| 6 | `tz_ps_files_pypsa` · `tz_ps_files_calliope` | Each framework's file formats |
+| 7 | `tz_ps_pypsa` · `tz_ps_calliope` · `tz_ps_datawarehouse` · `tz_ps_local_objectstore` · `tz_ps_reader_support` · `tz_ps_solver_support` | Framework descriptions, storage, and shared helpers |
+| 8 | `tz_ps_duckdb_filesystem` | DuckDB's bridge to stored objects |
+| 9 | `tz_ps_ports` | The plug-in and execution contracts |
+| 10 | `tz_ps_expressions` | The expression language |
+| 11 | `tz_ps_models` | The domain model |
 
 `tz_ps_testing`, which holds the shared test fixtures, sits above all of these and never ships.
 
