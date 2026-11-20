@@ -3,7 +3,7 @@
 - Each walkthrough builds one of PyPSA's examples in Conductor's UI, starting from an empty project.
 - It then runs the network and checks the answer against PyPSA's.
 - All six match PyPSA.
-- What got in the way is filed as an issue: 9 are open and 14 are closed. See [Findings](#findings).
+- What got in the way is filed as an issue labelled `walkthrough`. See [Findings](#findings).
 
 ## The walkthroughs
 
@@ -24,40 +24,10 @@
 
 ## Findings
 
-Each finding is a GitHub issue labelled `walkthrough`. Within each table, those hit in more walkthroughs come first.
+Each finding is a GitHub issue labelled `walkthrough`:
 
-### Open
-
-| Issue | Finding | Kind | Hit in |
-|---|---|---|---|
-| [#2370](https://github.com/transition-zero/tz-ps-composer/issues/2370) | Built-in statistics cut off their values (709.68…), and still scroll sideways with storage, at 1440 px | Hard to do | <ul><li>Capacity expansion, single node</li><li>Capacity expansion, three nodes</li><li>Quickstart 1</li><li>Quickstart 3</li></ul> |
-| [#1801](https://github.com/transition-zero/tz-ps-composer/issues/1801) | No energy balance chart, and no sum of one attribute across components over time | Missing feature | <ul><li>Capacity expansion, single node</li><li>Capacity expansion, three nodes</li><li>Quickstart 3</li></ul> |
-| [#1526](https://github.com/transition-zero/tz-ps-composer/issues/1526) | Epic: Keep snapshot weightings, show them and solve with them | Missing feature | <ul><li>Capacity expansion, single node</li><li>Capacity expansion, three nodes</li></ul> |
-| [#2369](https://github.com/transition-zero/tz-ps-composer/issues/2369) | A run can give another optimum than PyPSA where the answer is not unique, with nothing to say so | Hard to do | <ul><li>Quickstart 3</li><li>Unit commitment</li></ul> |
-| [#1413](https://github.com/transition-zero/tz-ps-composer/issues/1413) | Support PyPSA's other optimisation methods (rolling horizon, SCLOPF, MGA, AC power-flow check, …) | Missing feature | Unit commitment |
-| [#1796](https://github.com/transition-zero/tz-ps-composer/issues/1796) | A constraint covers one pair of components, so one is needed per region | Missing feature | Capacity expansion, three nodes |
-| [#1797](https://github.com/transition-zero/tz-ps-composer/issues/1797) | Rows with different values need one Add component sheet each | Hard to do | Capacity expansion, single node |
-| [#1802](https://github.com/transition-zero/tz-ps-composer/issues/1802) | No rolling mean or resampling in series charts | Missing feature | Capacity expansion, three nodes |
-| [#1803](https://github.com/transition-zero/tz-ps-composer/issues/1803) | No view of the optimisation model | Missing feature | Quickstart 2 |
-
-### Closed
-
-| Issue | Finding | Kind | Hit in |
-|---|---|---|---|
-| [#2104](https://github.com/transition-zero/tz-ps-composer/issues/2104) | Built-in statistics cut off their headers and put Opex past the right edge at 1440 px | Hard to do | <ul><li>Capacity expansion, single node</li><li>Capacity expansion, three nodes</li><li>Quickstart 1</li><li>Quickstart 3</li><li>Unit commitment</li></ul> |
-| [#2106](https://github.com/transition-zero/tz-ps-composer/issues/2106) | Saving a custom statistic adds a version titled "replace derived values" | Bug | <ul><li>Capacity expansion, single node</li><li>Capacity expansion, three nodes</li><li>Quickstart 3</li><li>Unit commitment</li></ul> |
-| [#2105](https://github.com/transition-zero/tz-ps-composer/issues/2105) | On a run's page, the run id's Copy button wraps onto a line of its own | Bug | <ul><li>Capacity expansion, three nodes</li><li>Quickstart 2</li><li>Unit commitment</li></ul> |
-| [#1795](https://github.com/transition-zero/tz-ps-composer/issues/1795) | A capital cost with several parts cannot be entered in the cost calculator | Missing feature | <ul><li>Capacity expansion, single node</li><li>Quickstart 3</li></ul> |
-| [#2108](https://github.com/transition-zero/tz-ps-composer/issues/2108) | On a type's page after a run, the breadcrumb cuts the network and type names to a few letters | Bug | <ul><li>Capacity expansion, three nodes</li><li>Unit commitment</li></ul> |
-| [#2109](https://github.com/transition-zero/tz-ps-composer/issues/2109) | A series chart clips its last time-axis label at the right edge | Bug | <ul><li>Capacity expansion, three nodes</li><li>Unit commitment</li></ul> |
-| [#1659](https://github.com/transition-zero/tz-ps-composer/issues/1659) | Export a whole network to one file | Missing feature | Quickstart 3 |
-| [#1714](https://github.com/transition-zero/tz-ps-composer/issues/1714) | No built-in congestion rent or line loading statistic | Missing feature | Quickstart 1 |
-| [#1793](https://github.com/transition-zero/tz-ps-composer/issues/1793) | A power flow run's solver output shows only "Running pf()" | Missing feature | Quickstart 2 |
-| [#1804](https://github.com/transition-zero/tz-ps-composer/issues/1804) | Built-in opex mixes start-up and shut-down costs with fuel cost | Missing feature | Unit commitment |
-| [#2107](https://github.com/transition-zero/tz-ps-composer/issues/2107) | The cost calculator ignores snapshot weightings: it scales to 2,920 / 8,760 on a network weighted 3 | Bug | Capacity expansion, single node |
-| [#2116](https://github.com/transition-zero/tz-ps-composer/issues/2116) | A toast covers the text at the foot of a dialog, such as the series count in Import a sheet | Bug | Capacity expansion, three nodes |
-| [#2117](https://github.com/transition-zero/tz-ps-composer/issues/2117) | Built-in statistics show Optimal Energy Capacity in TWh and Installed Energy Capacity in MWh | Hard to do | Capacity expansion, three nodes |
-| [#2118](https://github.com/transition-zero/tz-ps-composer/issues/2118) | With Columns → Outputs only, a committable generator's Status comes after every other output | Hard to do | Unit commitment |
+- [Open findings](https://github.com/transition-zero/tz-ps-composer/issues?q=is%3Aissue+label%3Awalkthrough+is%3Aopen)
+- [Closed findings](https://github.com/transition-zero/tz-ps-composer/issues?q=is%3Aissue+label%3Awalkthrough+is%3Aclosed)
 
 ## What worked well
 
