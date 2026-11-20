@@ -100,14 +100,14 @@ There is no authentication. The server binds to `127.0.0.1` unless the config sa
 
 Most of these are rules that a test or a lint enforces. Ideas 8 and 10 are conventions.
 
-1. **The core names no framework.** A framework is three packages (a description, its file
-   formats and its solver) that announce themselves under entry-point groups. The conductor,
-   the runner and the HTTP layer are forbidden by import-linter to import any of them, so
-   Conductor runs with whichever are installed. See [Adding a framework](Adding-a-Framework).
-2. **Packages are layered, and the layers are checked.** `tz_ps_models` is the bottom; each
-   package may import only the rows below it. `[tool.importlinter]` in `backend/pyproject.toml`
-   is the architecture, and a test fails when a new package is missing from it. See
-   [Backend core](Architecture-Backend-Core).
+1. **The core names no framework.** 
+   - A framework is three packages (a description, its file formats and its solver) that announce themselves under entry-point groups. 
+   - The conductor, the runner and the HTTP layer are forbidden by import-linter to import any of them, so Conductor runs with whichever are installed. 
+   - See [Adding a framework](Adding-a-Framework).
+2. **Packages are layered, and the layers are checked.** 
+   - `tz_ps_models` is the bottom; each package may import only the rows below it. 
+   - `[tool.importlinter]` in `backend/pyproject.toml` is the architecture, and a test fails when a new package is missing from it.
+   - See [Backend core](Architecture-Backend-Core).
 3. **One composition root.** `backend/src/tz_ps_conductor/dependencies.py` reads the config and
    builds everything shared. Code below it takes what it needs as arguments and reads no
    config.
