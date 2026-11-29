@@ -1,10 +1,6 @@
 # Capacity expansion, single node: wind, solar, a battery and hydrogen for one electricity node
 
-Built with [d5aad1f44](https://github.com/transition-zero/tz-ps-composer/commit/d5aad1f445d71d133b303a9f5f5d819d010e5a3d) on 19 Nov 2026.
-
 [All walkthroughs](Walkthroughs)
-
-https://github.com/user-attachments/assets/7493e28a-8258-4cb7-a0b2-a39f146337b4
 
 ## What it models
 
@@ -24,7 +20,8 @@ third row by a scratch script, as upstream does with `[::3]`. `carriers.csv` hol
 upstream's carrier colours. The costs are upstream's `technology-data` `costs_2030.csv`,
 worked into a capital cost per MW as upstream does:
 `(annuity(0.07, lifetime) + FOM / 100) × investment`. The battery's cost has two parts, a
-10-year inverter and a 25-year store, entered as parts in the cost calculator.
+10-year inverter and a 25-year store; with no cost calculator in the app, it is worked out
+the same way and typed in (80,056.73865830776).
 
 ```csv
 name,color
@@ -46,126 +43,113 @@ The Python version is
 
 ### 1. Create the project
 
-**Projects → New project.** Name: `Capacity expansion, single node`. Press Enter.
+On **Home**, click **New project**. Name: `Capacity expansion, single node`. Click **Create project**.
 
-![Projects](images/walkthroughs/pypsa-capacity-expansion-single-node/01-projects.png)
+![Home](images/walkthroughs/pypsa-capacity-expansion-single-node/01-home.png)
+
+![New project](images/walkthroughs/pypsa-capacity-expansion-single-node/02-new-project.png)
 
 ### 2. Create the network with the time axis from the series file
 
-**New network.** Name: `Electricity and hydrogen`, Framework: PyPSA. Under **Time axis**, choose **Upload CSV** and pick `time-series-3h.csv`. It reads 2,920 timesteps. Click **Create network**.
+Click **New network**. Name: `Electricity and hydrogen`. Under **Time axis**, choose **Upload CSV**, click **Choose CSV** and pick `time-series-3h.csv`: it reads 2,920 steps. Click **Create network**.
 
-![New network](images/walkthroughs/pypsa-capacity-expansion-single-node/02-new-network.png)
+![New network](images/walkthroughs/pypsa-capacity-expansion-single-node/03-new-network.png)
 
-![Network page](images/walkthroughs/pypsa-capacity-expansion-single-node/03-network-page.png)
+![Overview](images/walkthroughs/pypsa-capacity-expansion-single-node/04-overview.png)
 
 ### 3. Weight each timestep 3 hours
 
-On the **Time axis** card, click **Weight by spacing**. Weightings now read 3 at every snapshot, as upstream sets them.
+In the facts on the **Overview**, click **Weightings**, then **Weight by spacing**. Weightings now read 3 at every snapshot, as upstream sets them.
 
-![Weight by spacing](images/walkthroughs/pypsa-capacity-expansion-single-node/04-weight-by-spacing.png)
+![Edit snapshot weightings](images/walkthroughs/pypsa-capacity-expansion-single-node/05-weightings-dialog.png)
 
-![Weightings of 3](images/walkthroughs/pypsa-capacity-expansion-single-node/05-weightings.png)
+![Weightings of 3](images/walkthroughs/pypsa-capacity-expansion-single-node/06-weightings.png)
 
 ### 4. Add the carriers
 
-**Add component → Carrier**, then close the sheet: the empty Carrier grid stays open. Click **Import**, choose `carriers.csv`, and click **Add 9**.
+Open **Components → Carriers**. From the arrow beside **Add carrier**, choose **Import CSV…**, click **Choose file** and pick `carriers.csv`. Click **Import 9 carriers**.
 
-![Add carrier](images/walkthroughs/pypsa-capacity-expansion-single-node/06-add-carrier.png)
-
-![Empty Carrier grid](images/walkthroughs/pypsa-capacity-expansion-single-node/07-empty-carrier-grid.png)
+![Carriers](images/walkthroughs/pypsa-capacity-expansion-single-node/07-carriers.png)
 
 ![Import carriers](images/walkthroughs/pypsa-capacity-expansion-single-node/08-import-carriers.png)
 
 ### 5. Add the buses, the load and the generators
 
-**Add component**, one sheet per row of the table. For two names in one sheet, click **Add another name**, then **Separate values** on each field that differs. Type each Capital Cost straight in, as upstream gives it.
+For each row of the table, open its type, choose **Add in a panel…** from the arrow beside **Add**, fill the fields and click **Add to draft**. For two names, click **Add another name**, then **Separate values** on each field that differs. Load the demand's p_set from the `load_mw` column with **Load CSV**.
 
-| Type | Names | Bus | Carrier | Values |
+| Type | Names | bus | carrier | Values |
 |---|---|---|---|---|
-| Bus | electricity, hydrogen | | electricity, hydrogen (separate) | |
-| Load | demand | electricity | | (series in step 9) |
-| Generator | load shedding | electricity | load shedding | P Nom 10901.16, Marginal Cost 2000 |
-| Generator | wind, solar | electricity | wind, solar (separate) | P Nom Extendable; Capital Cost 128306.33032200082 and 64560.14335577917 (separate) |
+| Buses | electricity, hydrogen | | electricity, hydrogen (separate) | |
+| Loads | demand | electricity | | p_set: **Load CSV**, `time-series-3h.csv`, Value column `load_mw`, **Load into the form** |
+| Generators | load shedding | electricity | load shedding | p_nom 10901.16, marginal_cost 2000 |
+| Generators | wind, solar | electricity | wind, solar (separate) | p_nom_extendable on; capital_cost 128306.33032200082 and 64560.14335577917 (separate) |
 
 ![Add the buses](images/walkthroughs/pypsa-capacity-expansion-single-node/09-add-buses.png)
 
-![Cost calculator](images/walkthroughs/pypsa-capacity-expansion-single-node/10-cost-calculator.png)
+![Load the demand from CSV](images/walkthroughs/pypsa-capacity-expansion-single-node/10-load-demand-csv.png)
 
-![Add wind and solar](images/walkthroughs/pypsa-capacity-expansion-single-node/11-add-wind-solar.png)
+![Add the load](images/walkthroughs/pypsa-capacity-expansion-single-node/11-add-load.png)
 
-### 6. Add the battery
+![Add wind and solar](images/walkthroughs/pypsa-capacity-expansion-single-node/12-add-wind-solar.png)
 
-**Add component → StorageUnit.** Name `battery storage`, with the values in the table. In the Capital Cost calculator, enter the inverter, click **Add a part** for the storage, untick **Model horizon** and click **Use**.
+### 6. Load the wind and solar availability
+
+In the Generators grid, hover the p_max_pu cell of wind and click **Add series**. In its panel click **Load CSV**, choose `time-series-3h.csv`, pick the **Value column** `wind_pu` and click **Load into draft**. Do the same for solar with `pv_pu`.
+
+![Load wind from CSV](images/walkthroughs/pypsa-capacity-expansion-single-node/13-load-wind-csv.png)
+
+![Wind series](images/walkthroughs/pypsa-capacity-expansion-single-node/14-wind-series.png)
+
+### 7. Add the battery
+
+Open **Storage units** and add `battery storage` in a panel with the values in the table. Type the capital cost straight in: there is no cost calculator.
 
 | Field | Value |
 |---|---|
-| Bus | electricity |
-| Carrier | battery storage |
-| P Nom Extendable | ticked |
-| Cyclic State Of Charge | ticked |
-| Max Hours | 3 |
-| Efficiency Store | 0.96 |
-| Efficiency Dispatch | 0.96 |
-| Capital Cost, discount rate | 0.07 per unit |
+| bus | electricity |
+| carrier | battery storage |
+| p_nom_extendable | on |
+| cyclic_state_of_charge | on |
+| max_hours | 3 |
+| efficiency_store | 0.96 |
+| efficiency_dispatch | 0.96 |
+| capital_cost | 80056.73865830776 |
 
-| Part | Overnight cost | Per | Lifetime | FOM |
-|---|---|---|---|---|
-| 1, the inverter | 213.9279 | kW | 10 | 0.3375 % of overnight |
-| 2, the storage | 189.861 | kWh × Max Hours | 25 | |
+![Add battery](images/walkthroughs/pypsa-capacity-expansion-single-node/15-add-battery.png)
 
-The calculator writes 80,056.73865830776, upstream's capital cost.
+### 8. Add the hydrogen chain
 
-![Battery cost calculator](images/walkthroughs/pypsa-capacity-expansion-single-node/12-battery-cost-calculator.png)
+Click **Advanced fields** at the foot of the type list: Links and Stores appear. Add the two links and the store in a panel each, with the values in the table.
 
-![Add battery](images/walkthroughs/pypsa-capacity-expansion-single-node/13-add-battery.png)
-
-### 7. Add the hydrogen chain
-
-**Add component → Link** for the electrolysis and the turbine, and **Store** for the hydrogen storage, with the values in the table.
-
-| Type | Name | Bus0 / Bus | Bus1 | Carrier | Values |
+| Type | Name | bus0 / bus | bus1 | carrier | Values |
 |---|---|---|---|---|---|
-| Link | electrolysis | electricity | hydrogen | electrolysis | P Nom Extendable, Efficiency 0.6217, Capital Cost 237278.87451815803 |
-| Link | turbine | hydrogen | electricity | turbine | P Nom Extendable, Efficiency 0.41, Capital Cost 146916.38859501746 |
-| Store | hydrogen storage | hydrogen | | hydrogen storage | E Nom Extendable, E Cyclic, Capital Cost 187.40297262504282 |
+| Links | electrolysis | electricity | hydrogen | electrolysis | p_nom_extendable on, efficiency 0.6217, capital_cost 237278.87451815803 |
+| Links | turbine | hydrogen | electricity | turbine | p_nom_extendable on, efficiency 0.41, capital_cost 146916.38859501746 |
+| Stores | hydrogen storage | hydrogen | | hydrogen storage | e_nom_extendable on, e_cyclic on, capital_cost 187.40297262504282 |
 
-![Add electrolysis](images/walkthroughs/pypsa-capacity-expansion-single-node/14-add-electrolysis.png)
+![Advanced fields](images/walkthroughs/pypsa-capacity-expansion-single-node/16-advanced-fields.png)
 
-![Add store](images/walkthroughs/pypsa-capacity-expansion-single-node/15-add-store.png)
+![Add electrolysis](images/walkthroughs/pypsa-capacity-expansion-single-node/17-add-electrolysis.png)
 
-### 8. Save the components
+![Add store](images/walkthroughs/pypsa-capacity-expansion-single-node/18-add-store.png)
 
-The draft holds 19 changes. Click **Save version…**, give it the title `Components as upstream writes them`, and click **Save version**.
+### 9. Save the components
 
-![Draft](images/walkthroughs/pypsa-capacity-expansion-single-node/16-draft.png)
+The draft holds 22 changes. Click **Save version**, give it the title `Components as upstream writes them`, and click **Save v3**.
 
-### 9. Load the three series from the same file
+![Save a new version](images/walkthroughs/pypsa-capacity-expansion-single-node/19-save-version.png)
 
-Each series is one column of `time-series-3h.csv`. On the row, click **Add series** in the cell, then **Load from CSV**, choose the file and pick the **Value column**. The preview charts the values as loaded, 3-hourly. Click **Load 2,920 values**.
+### 10. Solve the model
 
-| Grid | Row | Column | Value column |
-|---|---|---|---|
-| Load | demand | P Set | load_mw |
-| Generator | wind | P Max Pu | wind_pu |
-| Generator | solar | P Max Pu | pv_pu |
+Click **Solve**. Keep Method **Optimize** and the defaults, and click **Solve**. The Solve page follows the run until it succeeds. Hover the objective for its full value: it is upstream's.
 
-![Load series from CSV](images/walkthroughs/pypsa-capacity-expansion-single-node/17-load-series-csv.png)
-
-![Series loaded](images/walkthroughs/pypsa-capacity-expansion-single-node/18-series-loaded.png)
-
-### 10. Run the model
-
-Click **Run…** in the header. Keep Method **Optimize** and the defaults, and click **Run**. Follow the run until it succeeds: the objective is upstream's.
-
-![Run button](images/walkthroughs/pypsa-capacity-expansion-single-node/19-run-button.png)
-
-![Run dialog](images/walkthroughs/pypsa-capacity-expansion-single-node/20-run-dialog.png)
+![Solve dialog](images/walkthroughs/pypsa-capacity-expansion-single-node/20-solve-dialog.png)
 
 ![Run succeeded](images/walkthroughs/pypsa-capacity-expansion-single-node/21-run-succeeded.png)
 
 ### 11. Read the sizes
 
-From the run page, open **Components**, then each type in the sidebar: P Nom Opt and E Nom Opt hold the sizes.
+Click **View results**. With **Results** on, p_nom_opt in the Generators, Storage units and Links grids and e_nom_opt in the Stores grid hold the sizes.
 
 ![Generator capacity](images/walkthroughs/pypsa-capacity-expansion-single-node/22-generator-capacity.png)
 
@@ -175,34 +159,33 @@ From the run page, open **Components**, then each type in the sidebar: P Nom Opt
 
 ![Store capacity](images/walkthroughs/pypsa-capacity-expansion-single-node/25-store-capacity.png)
 
-### 12. Costs, energy and prices
+### 12. Costs and energy
 
-On the network page, click **Open statistics**. Capex, opex and energy match upstream: the load reads 66.27 TWh for the year.
+In each grid, click **Columns** and tick **Capex** under Statistics (and **Opex** in Generators, **Withdrawal** in Loads). Capex, opex and the load's 66.27 TWh match upstream.
 
-![Statistics](images/walkthroughs/pypsa-capacity-expansion-single-node/26-statistics.png)
+![Generator costs](images/walkthroughs/pypsa-capacity-expansion-single-node/26-generator-costs.png)
 
-### 13. Count the hours and work out the price
+![Load withdrawal](images/walkthroughs/pypsa-capacity-expansion-single-node/27-load-withdrawal.png)
 
-Click **Add custom statistic** twice: `hours_covered` with Expression `total_timestep_weight()`, and `electricity_price` in `currency/MWh` with Expression `mean(Bus["electricity"].marginal_price)`. The panel previews each value. Click **Save**.
+### 13. Count the hours
 
-| Name | Unit | Expression | Value |
-|---|---|---|---|
-| hours_covered | | `total_timestep_weight()` | 8,760 |
-| electricity_price | currency/MWh | `mean(Bus["electricity"].marginal_price)` | 139.501934 |
+Open **Visualisation** and click **Add chart**. Component: **Buses**. From **Value**, click **Write a formula…**: Name `hours_covered`, Expression `total_timestep_weight()`, then **Apply**. Close the panel and click **Show data**: 8,760 hours.
 
-![Price statistic](images/walkthroughs/pypsa-capacity-expansion-single-node/27-price-statistic.png)
-
-![Custom statistics](images/walkthroughs/pypsa-capacity-expansion-single-node/28-custom-statistics.png)
-
-![History after the statistics](images/walkthroughs/pypsa-capacity-expansion-single-node/29-history.png)
+![Hours covered](images/walkthroughs/pypsa-capacity-expansion-single-node/28-hours-covered.png)
 
 ### 14. Read the price and the hydrogen level
 
-Open the **Bus** grid and click the electricity row's Marginal Price chip: its mean is the price. Then open the **Store** grid and click the hydrogen storage row's E chip: the store fills from February to October.
+In the **Buses** grid, click the electricity row's marginal_price chip: its Mean is the price. Then in the **Stores** grid click the hydrogen storage row's e chip: the store fills from February to October.
 
-![Electricity price](images/walkthroughs/pypsa-capacity-expansion-single-node/30-electricity-price.png)
+![Electricity price](images/walkthroughs/pypsa-capacity-expansion-single-node/29-electricity-price.png)
 
-![Hydrogen level](images/walkthroughs/pypsa-capacity-expansion-single-node/31-hydrogen-level.png)
+![Hydrogen level](images/walkthroughs/pypsa-capacity-expansion-single-node/30-hydrogen-level.png)
+
+### 15. See the solve on the Overview
+
+Open **Overview**. Its Installed capacity card counts p_nom only: 10.9 GW, all load shedding, with none of the wind, solar or storage the solve built.
+
+![Installed capacity on the Overview](images/walkthroughs/pypsa-capacity-expansion-single-node/31-overview-installed-capacity.png)
 
 ## Results compared with PyPSA
 
@@ -212,37 +195,41 @@ bn EUR, wind 32.583318 GW, store 3,672.19 GWh).
 
 | Quantity | UI | PyPSA | Match |
 |---|---|---|---|
-| Battery capital cost from the calculator (step 6) | 80,056.73865830776 | 80,056.73865830776 | Yes |
-| Objective (step 10) | 10,132,586,933.378588 | 10,132,586,933.378593 | Yes (5e-16) |
+| Objective (step 10) | 10,132,586,933.37859 | 10,132,586,933.378593 | Yes |
 | Wind | 32,583.318314 MW | 32,583.318314 MW | Yes |
 | Solar | 26,089.521123 MW | 26,089.521123 MW | Yes |
 | Battery | 14,047.946668 MW | 14,047.946668 MW | Yes |
 | Electrolysis | 3,118.498489 MW | 3,118.498489 MW | Yes |
 | Turbine | 9,692.63366 MW | 9,692.633660 MW | Yes |
 | Hydrogen store | 3,672,190.854893 MWh | 3,672,190.854893 MWh | Yes |
-| Capex: wind, solar, battery | 4.180646, 1.684343, 1.124633 G | same | Yes |
-| Capex: electrolysis, turbine, store | 0.739954, 1.424007, 0.688179 G | same | Yes |
-| Load shedding opex | 0.290825 G | 290.824885 M | Yes |
-| Load withdrawal | 66.266089 TWh | 66.266088 TWh | Yes (2e-8) |
+| Capex: wind, solar, battery | 4,180,646,002.61; 1,684,343,223.80; 1,124,632,795.07 | 4.180646, 1.684343, 1.124633 G | Yes |
+| Capex: electrolysis, turbine, store | 739,953,811.64; 1,424,006,733.34; 688,179,482.25 | 0.739954, 1.424007, 0.688179 G | Yes |
+| Load shedding opex | 290,824,884.667485 | 290.824885 M | Yes |
+| Load withdrawal | 66,266,089.12 MWh | 66.266088 TWh | Yes (2e-8) |
 | Hours covered | 8,760 | 8,760 | Yes |
 | Mean electricity price | 139.501934 currency/MWh | 139.501934 EUR/MWh | Yes |
 
 The UI reproduces upstream's objective, every capacity, the costs, the energy and the
-price to the digit, in one run with no hand rescaling.
+price to the digit, in one solve with no hand rescaling.
 
 ## Bugs
 
-- [#2107](https://github.com/transition-zero/tz-ps-composer/issues/2107) The cost calculator ignores snapshot weightings: it scales to 2,920 / 8,760 on a network weighted 3 (closed)
-- [#2106](https://github.com/transition-zero/tz-ps-composer/issues/2106) Saving a custom statistic adds a version titled "replace derived values" (closed)
+- [#2752](https://github.com/transition-zero/tz-ps-conductor/issues/2752) The series panel cuts off its Min, Max and Mean tiles, and prints float noise at full precision (open)
 
 ## Missing features
 
-- [#1801](https://github.com/transition-zero/tz-ps-composer/issues/1801) No energy balance chart, and no sum of one attribute across components over time (open)
-- [#1526](https://github.com/transition-zero/tz-ps-composer/issues/1526) Epic: Keep snapshot weightings, show them and solve with them (open)
-- [#1795](https://github.com/transition-zero/tz-ps-composer/issues/1795) A capital cost with several parts cannot be entered in the cost calculator (closed)
+- [#1801](https://github.com/transition-zero/tz-ps-conductor/issues/1801) No energy balance chart, and no sum of one attribute across components over time (open)
+- [#1526](https://github.com/transition-zero/tz-ps-conductor/issues/1526) Epic: Keep snapshot weightings, show them and solve with them (open)
+- [#2749](https://github.com/transition-zero/tz-ps-conductor/issues/2749) There is no capital cost calculator; a cost with several parts must be summed by hand (open)
+- [#2750](https://github.com/transition-zero/tz-ps-conductor/issues/2750) A custom statistic cannot be saved with the network or shown as one number (open)
 
 ## Hard to do
 
-- [#2370](https://github.com/transition-zero/tz-ps-composer/issues/2370) Built-in statistics cut off their values (709.68…), and still scroll sideways with storage, at 1440 px (open)
-- [#1797](https://github.com/transition-zero/tz-ps-composer/issues/1797) Rows with different values need one Add component sheet each (open)
-- [#2104](https://github.com/transition-zero/tz-ps-composer/issues/2104) Built-in statistics cut off their headers and put Opex past the right edge at 1440 px (closed)
+- [#2766](https://github.com/transition-zero/tz-ps-conductor/issues/2766) Statistic columns in the components grid cut off large values (open)
+- [#1797](https://github.com/transition-zero/tz-ps-conductor/issues/1797) Rows with different values need one Add component sheet each (closed)
+- [#2753](https://github.com/transition-zero/tz-ps-conductor/issues/2753) Links and Stores are hidden behind a button labelled "Advanced fields", which reveals types, not fields (open)
+- [#2754](https://github.com/transition-zero/tz-ps-conductor/issues/2754) The objective is shown to four significant figures only (open)
+- [#2755](https://github.com/transition-zero/tz-ps-conductor/issues/2755) After a capacity expansion, the Overview's Installed capacity shows p_nom, not p_nom_opt (open)
+- [#2756](https://github.com/transition-zero/tz-ps-conductor/issues/2756) A formula with one value draws one wide column; the number shows only under Show data (open)
+- [#2746](https://github.com/transition-zero/tz-ps-conductor/issues/2746) The network's Overview ignores the open draft: "No buses yet" and 0 of each type (open)
+- [#2761](https://github.com/transition-zero/tz-ps-conductor/issues/2761) Create network is below the dialog's fold once a CSV time axis is read (open)

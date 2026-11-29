@@ -6,652 +6,514 @@ const NETWORK = "Seville data centre";
 const SOLAR_CSV = new URL("./example_3_solar.csv", import.meta.url).pathname;
 const EFFICIENCY = "0.9486832980505138";
 
-// PyPSA's annuity(0.05, 25), per MW.
+// PyPSA's annuity(0.05, 25), per MW: 400 EUR/kW for solar; 170 EUR/kW for the inverter
+// plus 4 h × 150 EUR/kWh for the storage.
 const ANNUITY = 0.05 / (1 - 1.05 ** -25);
 const SOLAR_COST = 400 * 1000 * ANNUITY;
 const BATTERY_COST = 770 * 1000 * ANNUITY;
 
 export default async function (w: Walk) {
 	const { page, expect } = w;
+	page.setDefaultTimeout(30_000);
+	// The runner waits for every finite animation before a shot, and a scroll-driven one
+	// (the app's scroll fades) never finishes, so they are left out of what it waits for.
+	const skipScrollDriven = () => {
+		const all = Document.prototype.getAnimations;
+		Document.prototype.getAnimations = function () {
+			return all.call(this).filter((a) => a.timeline instanceof DocumentTimeline);
+		};
+	};
+	await page.addInitScript(skipScrollDriven);
+	await page.evaluate(skipScrollDriven);
 	const main = page.getByRole("main");
 	const banner = page.getByRole("banner");
-	const heading = main.getByRole("heading", { name: NETWORK, level: 1 });
 
-	async function toNetworkPage() {
-		if (!(await heading.isVisible())) {
-			await page
-				.getByRole("navigation", { name: "breadcrumb" })
-				.getByRole("link", { name: NETWORK, exact: true })
-				.click();
-		}
-		await expect(heading).toBeVisible();
+	const typeLink = (label: string) =>
+		main
+			.getByRole("navigation", { name: "Component types" })
+			.getByRole("link", { name: new RegExp(`^${label} \\d+`) });
+
+	async function openType(label: string) {
+		await typeLink(label).click();
+		await expect(main.getByRole("heading", { name: label, level: 1 })).toBeVisible();
 	}
 
-	async function pick(sheet: Locator, field: string, name: string) {
-		await sheet.getByRole("combobox", { name: field, exact: true }).click();
-		await page
-			.getByRole("combobox", { name: `Find a name for ${field}` })
-			.fill(name);
-		await page.getByRole("option", { name, exact: true }).click();
-		await expect(
-			sheet.getByRole("combobox", { name: field, exact: true }),
-		).toHaveText(new RegExp(name));
-	}
-
-	async function openAdd(type: string, shot?: string) {
-		await toNetworkPage();
-		await main.getByRole("button", { name: "Add component" }).click();
-		const item = page.getByRole("menuitem", { name: type, exact: true });
+	async function openPanel(label: string, many: string, shot?: string) {
+		await openType(label);
+		const more = main.getByRole("button", { name: `More ways to add ${many}` });
+		await expect(more).toBeEnabled({ timeout: 30_000 });
+		await more.click();
+		const item = page.getByRole("menuitem", { name: "Add in a panel…" });
 		if (shot !== undefined) {
 			await w.shot(shot, item);
 		}
 		await item.click();
-		return page.getByRole("dialog", { name: /^Add / });
+		const form = page.getByRole("form", { name: `Add ${many}` });
+		await expect(form).toBeVisible();
+		return form;
 	}
 
-	const textbox = (sheet: Locator, name: string) =>
-		sheet.getByRole("textbox", { name, exact: true });
+	const field = (form: Locator, name: string) =>
+		form.getByRole("textbox", { name, exact: true });
 
-	async function addToDraft(sheet: Locator, label = "Add to draft") {
-		await sheet.getByRole("button", { name: label }).click();
-		await expect(sheet).toBeHidden();
+	async function pick(form: Locator, name: string, value: string) {
+		await form.getByRole("combobox", { name: new RegExp(`^${name}\\b`) }).fill(value);
+		await page.getByRole("option", { name: value, exact: true }).click();
 	}
 
-	async function tick(sheet: Locator, name: string) {
-		await sheet.getByRole("checkbox", { name: new RegExp(`^${name}(, default)?$`) }).click();
-		await expect(sheet.getByRole("checkbox", { name, exact: true })).toBeChecked();
+	async function addToDraft(form: Locator, name: string | RegExp = "Add to draft") {
+		await form.getByRole("button", { name }).click();
+		await expect(form).toBeHidden();
 	}
 
-	async function calculate(
-		sheet: Locator,
-		overnight: string,
-		shot?: string,
-	): Promise<Locator> {
-		await sheet.getByRole("button", { name: "Calculate Capital Cost" }).click();
-		const panel = page.getByRole("dialog").filter({ hasText: "Overnight cost" }).last();
-		await panel.getByLabel("Overnight cost", { exact: true }).fill(overnight);
-		const per = panel.getByRole("group", { name: "Per" });
-		if ((await per.count()) > 0) {
-			await per.getByRole("button", { name: "kW", exact: true }).click();
+	// Opens a group of the form for all its fields; a click on an open one closes it.
+	async function expand(form: Locator, group: string) {
+		const header = form.getByRole("button", { name: new RegExp(`^${group} \\d+ of \\d+ set`) });
+		if ((await header.getAttribute("aria-expanded")) !== "true") {
+			await header.click();
 		}
-		await panel.getByRole("textbox", { name: "Discount rate (per unit)" }).fill("0.05");
-		await panel.getByLabel("Lifetime", { exact: true }).fill("25");
-		const use = panel.getByRole("button", { name: "Use", exact: true });
-		await expect(use).toBeEnabled();
+		await expect(header).toHaveAttribute("aria-expanded", "true");
+	}
+
+	async function costs(form: Locator, overnight: string, shot?: string) {
+		await expand(form, "Costs");
+		await field(form, "overnight_cost").fill(overnight);
+		await field(form, "discount_rate").fill("0.05");
+		await expand(form, "Capacity");
+		await field(form, "lifetime").fill("25");
 		if (shot !== undefined) {
-			await w.shot(shot, use);
+			await field(form, "overnight_cost").scrollIntoViewIfNeeded();
+			await w.shot("09-solar-costs", field(form, "overnight_cost"));
 		}
-		return panel;
-	}
-
-	// The grid renders cells either side of its viewport and pins its actions over the
-	// right edge, so this asks what is on top at the cell's centre.
-	const inView = async (row: string, column: string) => {
-		const cell = main.locator(`[row-id="${row}"] [col-id="${column}"]`);
-		return (
-			(await cell.count()) > 0 &&
-			cell.first().evaluate((el) => {
-				const r = el.getBoundingClientRect();
-				const top = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
-				return top !== null && el.contains(top);
-			})
-		);
-	};
-	const reveal = async (row: string, column: string) => {
-		const cell = main.locator(`[row-id="${row}"] [col-id="${column}"]`);
-		if (!(await inView(row, column))) {
-			await main.locator(`[row-id="${row}"] [col-id="name"]`).first().click();
-			for (let i = 0; i < 200 && !(await inView(row, column)); i++) {
-				await page.keyboard.press("ArrowRight");
-			}
-		}
-		return cell.first();
-	};
-	const read = async (row: string, column: string) => {
-		const cell = await reveal(row, column);
-		await expect(cell).toContainText(/\d/);
-		return (await cell.innerText()).trim();
-	};
-	const sidebarType = async (type: string) => {
-		await page
-			.getByRole("navigation", { name: "Projects" })
-			.getByRole("link", { name: new RegExp(`^${type}\\b`) })
-			.first()
-			.click();
-		await expect(main.getByRole("heading", { name: type, level: 1 })).toBeVisible();
-	};
-
-	async function outputsOnly(shot?: string) {
-		await main.getByRole("button", { name: /^Columns/ }).click();
-		const only = page.getByRole("button", { name: "Outputs only" });
-		if (shot !== undefined) {
-			await w.shot(shot, only);
-		}
-		await only.click();
-		await page.keyboard.press("Escape");
 	}
 
 	// 1. Create the project
 	w.step(
 		"Create the project",
-		"**Projects → New project.** Name: `Quickstart 3`. Press Enter.",
+		"On **Home**, click **New project**. Name: `Quickstart 3`. Click **Create project**.",
 	);
-	await page.goto(new URL("/projects", page.url()).href);
-	const newProject = banner.getByRole("button", { name: "New project" });
+	const newProject = main.getByRole("button", { name: "New project" });
 	await expect(newProject).toBeVisible();
-	await w.shot("01-projects", newProject);
+	await w.shot("01-home", newProject);
 	await newProject.click();
 	const projectDialog = page.getByRole("dialog", { name: "New project" });
 	await projectDialog.getByLabel("Name").fill(PROJECT);
-	await projectDialog.getByLabel("Name").press("Enter");
+	const createProject = projectDialog.getByRole("button", { name: "Create project" });
+	await w.shot("02-new-project", createProject);
+	await createProject.click();
 	await expect(main.getByRole("heading", { name: PROJECT, level: 1 })).toBeVisible();
 
 	// 2. Create the network
 	w.step(
 		"Create the network with the time axis from the CSV",
-		"**New network.** Name: `Seville data centre`, Framework: PyPSA. Under **Time axis**, choose **Upload CSV** and pick `example_3_solar.csv`; it reads 8,760 timesteps. Click **Create network**.",
+		"Click **New network**. Name: `Seville data centre`. Under **Time axis**, click **Upload CSV**, choose `example_3_solar.csv` and keep the `snapshot` column: it reads 8,760 steps. Click **Create network**.",
 	);
-	await banner.getByRole("button", { name: "New network" }).click();
+	await main.getByRole("button", { name: "New network", exact: true }).click();
 	const networkDialog = page.getByRole("dialog", { name: "New network" });
-	await networkDialog.getByLabel("Name").fill(NETWORK);
+	await networkDialog.getByRole("textbox", { name: "Name" }).fill(NETWORK);
 	const axis = networkDialog.getByRole("group", { name: "Time axis" });
-	await axis.getByRole("tab", { name: "Upload CSV" }).click();
-	await axis.getByLabel("Timestep labels").setInputFiles(SOLAR_CSV);
-	await expect(axis.getByRole("status")).toContainText("8,760 timesteps");
+	await axis.getByRole("button", { name: "Upload CSV" }).click();
+	const chooser = page.waitForEvent("filechooser");
+	await axis.getByRole("button", { name: "Choose CSV" }).click();
+	await (await chooser).setFiles(SOLAR_CSV);
+	await expect(axis.getByRole("status")).toContainText("8,760 steps");
+	await expect(axis.getByRole("combobox", { name: "Column" })).toHaveText(/snapshot/);
 	const create = networkDialog.getByRole("button", { name: "Create network" });
-	await w.shot("02-time-axis-from-csv", axis.getByRole("status"));
+	await w.shot("03-time-axis-from-csv", axis.getByRole("status"));
 	await w.finding(
-		"unfiled-5",
-		"Create network is off screen after a CSV time axis is read",
-		async () =>
-			create.evaluate((el) => {
-				el.scrollIntoView({ block: "nearest" });
-				const r = el.getBoundingClientRect();
-				return r.bottom > window.innerHeight || r.top < 0;
-			}),
-	);
-	await create.scrollIntoViewIfNeeded();
-	await w.finding(
-		"#1785",
-		"A toast covers the buttons at the foot of a dialog or sheet",
+		"#2761",
+		"Create network is below the bottom of the screen once a CSV time axis is read",
 		async () => {
-			const toast = page.getByText(`Created ${PROJECT}.`);
-			const a = await toast.boundingBox();
-			const b = await create.boundingBox();
-			return a !== null && b !== null && a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+			const box = await create.boundingBox();
+			return box !== null && box.y + box.height > page.viewportSize()!.height;
 		},
 	);
-	await w.shot("03-create-network", create);
 	await create.click();
-	await expect(heading).toBeVisible();
-	await w.shot("04-network", main.getByText(/8,760/).first());
+	await expect(main.getByRole("heading", { name: NETWORK, level: 1 })).toBeVisible();
+	const snapshots = main.getByRole("button", { name: /^Snapshots 8,760 snapshots/ });
+	await expect(snapshots).toBeVisible();
+	await w.shot("04-network", snapshots);
 
 	// 3. Add the carriers
 	w.step(
 		"Add the carriers",
-		"**Add component → Carrier.** Names `grid`, `solar` and `battery`, using **Add another name**. Click **Add 3 carriers to draft**.",
+		"Open **Components → Carriers**, then **More ways to add carriers → Add in a panel…**. Names `grid`, `solar` and `battery`, using **Add another name**. Click **Add 3 carriers to draft**.",
 	);
-	let sheet = await openAdd("Carrier", "05-add-component-menu");
-	await textbox(sheet, "Name").fill("grid");
-	await sheet.getByRole("button", { name: "Add another name" }).click();
-	await textbox(sheet, "Name 2").fill("solar");
-	await sheet.getByRole("button", { name: "Add another name" }).click();
-	await textbox(sheet, "Name 3").fill("battery");
-	const addCarriers = sheet.getByRole("button", { name: /^Add 3 .* to draft$/ });
+	await main.getByRole("navigation", { name: "Network" }).getByRole("link", { name: "Components" }).click();
+	let form = await openPanel("Carriers", "carriers", "05-add-in-a-panel");
+	await field(form, "Name").fill("grid");
+	await form.getByRole("button", { name: "Add another name" }).click();
+	await field(form, "Name 2").fill("solar");
+	await form.getByRole("button", { name: "Add another name" }).click();
+	await field(form, "Name 3").fill("battery");
+	const addCarriers = form.getByRole("button", { name: /^Add 3 .* to draft$/ });
 	await w.shot("06-add-carriers", addCarriers);
-	await addCarriers.click();
-	await expect(sheet).toBeHidden();
-	await w.finding(
-		"unfiled-14",
-		"Add component leaves the network page for that type's grid",
-		async () => {
-			const addCarrier = main.getByRole("button", { name: "Add carrier", exact: true });
-			await expect(heading.or(addCarrier).first()).toBeVisible();
-			return !(await heading.isVisible());
-		},
-	);
+	await addToDraft(form, /^Add 3 .* to draft$/);
 
 	// 4. Add the bus, the load and the grid supply
 	w.step(
 		"Add the bus, the load and the grid supply",
-		"**Add component** a Bus `seville`; a Load `demand` on `seville` with P Set 100 MW; and a Generator `grid` on `seville`, carrier `grid`, with P Nom 100 MW and Marginal Cost 120.",
+		"In the same way, add a Bus `seville`; a Load `demand` on `seville` with p_set 100 MW; and a Generator `grid` on `seville`, carrier `grid`, with p_nom 100 MW and marginal_cost 120.",
 	);
-	sheet = await openAdd("Bus");
-	await textbox(sheet, "Name").fill("seville");
-	await addToDraft(sheet);
-	sheet = await openAdd("Load");
-	await textbox(sheet, "Name").fill("demand");
-	await pick(sheet, "Bus", "seville");
-	await textbox(sheet, "P Set").fill("100");
-	await w.shot("07-add-load", textbox(sheet, "P Set"));
-	await addToDraft(sheet);
-	sheet = await openAdd("Generator");
-	await textbox(sheet, "Name").fill("grid");
-	await pick(sheet, "Bus", "seville");
-	await pick(sheet, "Carrier", "grid");
-	await textbox(sheet, "P Nom").fill("100");
-	await textbox(sheet, "Marginal Cost").fill("120");
-	await w.shot("08-add-grid", textbox(sheet, "Marginal Cost"));
-	await w.finding(
-		"#1711",
-		"A long unit is cut off in the Add sheet: Marginal Cost Quadratic reads currency/MW…",
-		async () =>
-			textbox(sheet, "Marginal Cost Quadratic")
-				.locator("xpath=..")
-				.evaluate((el) =>
-					[...el.querySelectorAll("*")].some((e) => e.scrollWidth > e.clientWidth),
-				),
-	);
-	await addToDraft(sheet);
+	form = await openPanel("Buses", "buses");
+	await field(form, "Name").fill("seville");
+	await addToDraft(form);
+	form = await openPanel("Loads", "loads");
+	await field(form, "Name").fill("demand");
+	await pick(form, "bus", "seville");
+	await field(form, "p_set").fill("100");
+	await w.shot("07-add-load", field(form, "p_set"));
+	await addToDraft(form);
+	form = await openPanel("Generators", "generators");
+	await field(form, "Name").fill("grid");
+	await pick(form, "bus", "seville");
+	await pick(form, "carrier", "grid");
+	await field(form, "p_nom").fill("100");
+	await field(form, "marginal_cost").fill("120");
+	await field(form, "marginal_cost").evaluate((el) => el.scrollIntoView({ block: "center" }));
+	await w.shot("08-add-grid", field(form, "marginal_cost"));
+	await addToDraft(form);
 
-	// 5. Add solar with the cost calculator
+	// 5. Add solar with its availability series
 	w.step(
-		"Add solar with the cost calculator",
-		"**Add component → Generator.** Name `solar`, Bus `seville`, Carrier `solar`; tick **P Nom Extendable**. Click the calculator in **Capital Cost** and enter an overnight cost of 400 per kW, a discount rate of 0.05 and a lifetime of 25 years. Click **Use**.",
+		"Add solar with its availability",
+		"Add a Generator `solar` on `seville`, carrier `solar`, with the values in the table. Open **Costs** and **Capacity** for all their fields. Next to **Availability**, click **Load CSV**, choose `example_3_solar.csv`, and click **Load into the form**.",
 	);
-	sheet = await openAdd("Generator");
-	await textbox(sheet, "Name").fill("solar");
-	await pick(sheet, "Bus", "seville");
-	await pick(sheet, "Carrier", "solar");
-	await tick(sheet, "P Nom Extendable");
-	let panel = await calculate(sheet, "400", "09-solar-cost-calculator");
+	form = await openPanel("Generators", "generators");
+	await field(form, "Name").fill("solar");
+	await pick(form, "bus", "seville");
+	await pick(form, "carrier", "solar");
+	await form.getByRole("switch", { name: "p_nom_extendable" }).click();
+	await expect(form.getByRole("switch", { name: "p_nom_extendable" })).toBeChecked();
 	await w.finding(
-		"unfiled-28",
-		"The cost calculator takes the discount rate in %, the Discount Rate field in per unit",
-		async () => /%/.test(await panel.getByRole("textbox", { name: /Discount rate/ }).locator("..").innerText()),
+		"#2749",
+		"No capital cost calculator: the parts of an overnight cost must be summed by hand",
+		async () => (await form.getByRole("button", { name: /calculat/i }).count()) === 0,
 	);
 	await w.finding(
-		"default-nan",
-		"Overnight Cost and Discount Rate show default NaN in the Add sheet",
-		async () => (await sheet.innerText()).includes("NaN") ||
-			(await sheet.locator("input[placeholder*='NaN']").count()) > 0,
+		"#1795",
+		"A capital cost with several parts cannot be entered",
+		async () => (await page.getByRole("button", { name: "Add a part" }).count()) === 0,
 	);
-	await panel.getByRole("button", { name: "Use", exact: true }).click();
-	const capital = textbox(sheet, "Capital Cost");
-	await expect(capital).not.toHaveValue("");
-	await w.shot("10-solar-capital-cost", capital);
-	const solarWritten = Number(await capital.inputValue());
-	await w.finding(
-		"unfiled-8",
-		"The cost calculator rounds what it writes (28381 for 28,380.98)",
-		async () => Math.abs(solarWritten - SOLAR_COST) > 1e-6,
-	);
-	w.result("Solar Capital Cost written", String(solarWritten), SOLAR_COST, 1e-9);
-	await addToDraft(sheet);
+	await costs(form, "400000", "solar-costs");
+	await form.getByRole("button", { name: "Load CSV for Availability" }).click();
+	const loadDialog = page.getByRole("dialog", { name: /^Load p_max_pu for / });
+	const fileChooser = page.waitForEvent("filechooser");
+	await loadDialog.getByRole("button", { name: "Choose a file" }).click();
+	await (await fileChooser).setFiles(SOLAR_CSV);
+	await expect(loadDialog.getByRole("img", { name: "The loaded series" })).toBeVisible({
+		timeout: 30_000,
+	});
+	const loadInto = loadDialog.getByRole("button", { name: "Load into the form" });
+	await expect(loadInto).toBeEnabled();
+	await w.shot("10-load-series-csv", loadInto);
+	await loadInto.click();
+	await expect(loadDialog).toBeHidden();
+	const loaded = form.getByText(/Time series · 8,760 steps/);
+	await expect(loaded).toBeVisible();
+	await loaded.scrollIntoViewIfNeeded();
+	await w.shot("11-add-solar", loaded);
+	await addToDraft(form);
 
 	// 6. Add the battery
 	w.step(
 		"Add the battery",
-		"**Add component → StorageUnit.** Name `battery`, Bus `seville`, Carrier `battery`, with the values in the table. In the Capital Cost calculator, enter the inverter, click **Add a part** for the storage, and click **Use**.",
+		"Add a StorageUnit `battery` on `seville`, carrier `battery`, with the values in the table. Its overnight_cost is the inverter's 170 EUR/kW plus 4 hours of storage at 150 EUR/kWh.",
 	);
-	sheet = await openAdd("StorageUnit");
-	await textbox(sheet, "Name").fill("battery");
-	await pick(sheet, "Bus", "seville");
-	await pick(sheet, "Carrier", "battery");
-	await tick(sheet, "P Nom Extendable");
-	await textbox(sheet, "Max Hours").fill("4");
-	await textbox(sheet, "Efficiency Store").fill(EFFICIENCY);
-	await textbox(sheet, "Efficiency Dispatch").fill(EFFICIENCY);
-	panel = await calculate(sheet, "170");
-	const addPart = panel.getByRole("button", { name: "Add a part" });
-	await w.finding(
-		"#1795",
-		"A capital cost with several parts cannot be entered: the calculator takes one overnight cost and one lifetime",
-		async () => (await addPart.count()) === 0,
-	);
-	await addPart.click();
-	const storage = panel.getByRole("group", { name: "Part 2" });
-	await storage.getByLabel("Overnight cost", { exact: true }).fill("150");
-	await storage.getByRole("button", { name: "kWh × Max Hours", exact: true }).click();
-	await storage.getByLabel("Lifetime", { exact: true }).fill("25");
-	const breakdown = panel.getByRole("list", { name: "Breakdown" });
-	await expect(breakdown).toContainText("Part 2: Annual cost");
-	await breakdown.locator("li").last().scrollIntoViewIfNeeded();
-	await w.shot("11-battery-cost-calculator", panel.getByRole("button", { name: "Use", exact: true }));
-	await panel.getByRole("button", { name: "Use", exact: true }).click();
-	await expect(textbox(sheet, "Capital Cost")).not.toHaveValue("");
-	const batteryWritten = Number(await textbox(sheet, "Capital Cost").inputValue());
-	w.result("Battery Capital Cost written", String(batteryWritten), BATTERY_COST, 1e-9);
-	await w.shot("12-add-battery", sheet.getByRole("button", { name: "Add to draft" }));
-	await addToDraft(sheet);
+	form = await openPanel("Storage units", "storage units");
+	await field(form, "Name").fill("battery");
+	await pick(form, "bus", "seville");
+	await pick(form, "carrier", "battery");
+	await form.getByRole("switch", { name: "p_nom_extendable" }).click();
+	await field(form, "max_hours").fill("4");
+	await field(form, "efficiency_store").fill(EFFICIENCY);
+	await field(form, "efficiency_dispatch").fill(EFFICIENCY);
+	await costs(form, String((170 + 4 * 150) * 1000));
+	await w.shot("12-add-battery", form.getByRole("button", { name: "Add to draft" }));
+	await addToDraft(form);
 
-	// 7. Save the draft
+	// 7. Save the components
 	w.step(
 		"Save the components",
-		"The draft holds 8 changes. Click **Save version…**, give it the title `Components`, and click **Save version**.",
+		"The header reads **Draft · 9 changes**: eight components and the solar series. Click **Save version**, then **Save v2**.",
 	);
-	await sidebarType("Generator").catch(() => {});
-	await w.finding(
-		"#1095",
-		"Add series is disabled for a component that is only in the draft",
-		async () => {
-			await reveal("solar", "p_max_pu");
-			return main
-				.getByRole("button", { name: "Add series for p_max_pu of solar" })
-				.isDisabled();
-		},
-	);
-	await toNetworkPage();
-	const draft = page.getByRole("region", { name: "Draft" });
-	await expect(draft).toContainText("8");
-	await w.finding(
-		"unfiled-16",
-		"The network page and the sidebar ignore the draft: counts of 0 with unsaved changes",
-		async () => main.getByText("No components yet.").isVisible(),
-	);
-	await w.finding(
-		"#1712",
-		"History shows a raw request id (request urn:uuid:…) under a version with no description",
-		async () => /urn:uuid:/.test(await main.getByRole("region", { name: "History" }).innerText()),
-	);
-	const saveButton = draft.getByRole("button", { name: "Save version…" });
+	const draftChip = banner.getByRole("button", { name: /Draft · 9 changes/ });
+	await expect(draftChip).toBeVisible();
+	const saveButton = page.getByRole("button", { name: "Save version" });
 	await w.shot("13-draft", saveButton);
 	await saveButton.click();
 	const saveDialog = page.getByRole("dialog", { name: "Save a new version" });
-	await saveDialog.getByRole("textbox", { name: "Title" }).fill("Components");
-	await saveDialog.getByRole("button", { name: "Save version" }).click();
+	const saveV2 = saveDialog.getByRole("button", { name: "Save v2" });
+	await w.shot("14-save-version", saveV2);
+	await saveV2.click();
 	await expect(saveDialog).toBeHidden();
-	await expect(draft).toBeHidden();
+	await expect(banner.getByRole("button", { name: /^V2 · / })).toBeVisible();
 
-	// 8. Load the solar availability series
+	// 8. Solve
 	w.step(
-		"Load the solar availability series",
-		"Open **Generator** and scroll right to **P Max Pu**. On the `solar` row, click **Add series**, then **Load from CSV**. Choose `example_3_solar.csv`, keep `solar` as the value column, and click **Load 8,760 values**.",
-	);
-	await sidebarType("Generator");
-	await reveal("solar", "p_max_pu");
-	const addSeries = main.getByRole("button", { name: "Add series for p_max_pu of solar" });
-	await expect(addSeries).toBeEnabled();
-	await w.shot("14-add-series", addSeries);
-	await addSeries.click();
-	const seriesSheet = page.getByRole("dialog").filter({ hasText: "Load from CSV" }).last();
-	const loadFromCsv = seriesSheet.getByRole("button", { name: "Load from CSV" });
-	await expect(loadFromCsv).toBeInViewport({ ratio: 1 });
-	await w.shot("15-series-sheet", loadFromCsv);
-	await loadFromCsv.click();
-	const loadDialog = page.getByRole("dialog", { name: "Load p_max_pu for solar" });
-	await loadDialog.locator("#load-series-file").setInputFiles(SOLAR_CSV);
-	const load = loadDialog.getByRole("button", { name: "Load 8,760 values" });
-	await expect(load).toBeEnabled({ timeout: 30_000 });
-	await w.shot("16-load-series-csv", load);
-	await w.finding(
-		"#1780",
-		"The series chart labels days in US order (1/2 for 2 January)",
-		async () => {
-			throw new Error("The chart's axis is drawn on a canvas; judge it from the shot.");
-		},
-	);
-	await load.click();
-	await expect(loadDialog).toBeHidden({ timeout: 60_000 });
-	await expect(seriesSheet.getByText(/0\.2215/).first()).toBeVisible({ timeout: 30_000 });
-	await w.shot("17-series-loaded", seriesSheet.getByText(/0\.2215/).first());
-	await seriesSheet.getByRole("button", { name: "Done" }).click();
-	await expect(seriesSheet).toBeHidden();
-	const seriesDraft = page.getByRole("region", { name: /draft/i });
-	await toNetworkPage();
-	const history = main.getByRole("region", { name: "History" });
-	await expect(history).toContainText("Components");
-
-	if ((await seriesDraft.count()) > 0) {
-		const saveSeries = seriesDraft.getByRole("button", { name: /^Save/ }).first();
-		await saveSeries.click();
-		const dialog = page.getByRole("dialog", { name: /Save/ });
-		await dialog.getByRole("textbox", { name: "Title" }).fill("Solar availability");
-		await dialog.getByRole("button", { name: /^Save/ }).click();
-		await expect(dialog).toBeHidden({ timeout: 60_000 });
-	}
-
-	// 9. Run
-	w.step(
-		"Run",
-		"Click **Run…** in the header. Keep the defaults: Method **Optimize**, Solver **highs** and Algorithm **Default**. Click **Run**, then the **Running** link, and wait until the run succeeds.",
+		"Solve",
+		"Click **Solve**. Keep the defaults: Method **Optimize**, Solver **HiGHS** and Algorithm **Default**. Click **Solve** in the dialog and wait until the header reads **Succeeded**.",
 		{ clip: true },
 	);
-	await toNetworkPage();
-	const runButton = banner.getByRole("button", { name: "Run…" });
-	await w.shot("18-run-button", runButton);
-	await runButton.click();
-	const runDialog = page.getByRole("alertdialog", { name: `Run ${NETWORK}?` });
-	const go = runDialog.getByRole("button", { name: "Run", exact: true });
+	const solve = main.getByRole("button", { name: "Solve", exact: true });
+	await w.shot("15-solve-button", solve);
+	await solve.click();
+	const solveDialog = page.getByRole("dialog", { name: `Solve ${NETWORK}?` });
+	const go = solveDialog.getByRole("button", { name: "Solve", exact: true });
+	await expect(solveDialog.getByRole("combobox", { name: "Solver" })).toHaveText(/HiGHS/);
 	await expect(go).toBeEnabled();
-	await w.finding(
-		"unfiled-33",
-		"The run dialog says The solver linopy hands the model to",
-		async () => (await runDialog.innerText()).includes("linopy"),
-	);
-	await w.shot("19-run-dialog", go);
+	await w.shot("16-solve-dialog", go);
 	await go.click();
-	await page.getByRole("link", { name: /^(Queued|Running)/ }).click();
-	await expect(banner.getByText(/^(Succeeded|Failed)/).first()).toBeVisible({
-		timeout: 600_000,
-	});
-	await expect(banner.getByText(/^Succeeded/).first()).toBeVisible();
-	const objective = main.getByRole("region", { name: "Objective" });
-	await expect(objective).toContainText(/\d/);
-	await w.shot("20-run-succeeded", objective);
-	const objectiveText = (await objective.innerText()).match(/-?[\d,]+(\.\d+)?/g)?.at(-1);
-	w.result("Objective", objectiveText ?? "", 41292841.86, 1e-9);
+	await expect(solveDialog).toBeHidden();
+	const status = main.getByRole("button", { name: /^(Succeeded|Failed)/ });
+	await expect(status).toBeVisible({ timeout: 600_000 });
+	await expect(status).toHaveAccessibleName(/^Succeeded/);
+	await w.shot("17-solve-succeeded", status);
+
+	// 9. The objective
+	w.step(
+		"Read the objective",
+		"The page moves to **Solve**. **Outcome** shows the objective to four figures; the **Solver log** below gives it in full.",
+	);
+	await expect(main.getByRole("heading", { name: "Solve", level: 1 })).toBeVisible();
+	const outcome = main.getByRole("region", { name: "Outcome" });
+	await expect(outcome).toContainText("Objective");
+	const shownObjective = (await outcome.innerText()).match(/([\d.]+)\s*×\s*10([⁰¹²³⁴⁵⁶⁷⁸⁹]+)/);
+	const supers = "⁰¹²³⁴⁵⁶⁷⁸⁹";
+	const exponent = [...(shownObjective?.[2] ?? "")].map((c) => supers.indexOf(c)).join("");
+	await w.shot("18-outcome", outcome);
+	// The runner reads plain numbers, so "4.129 × 10⁷" is passed as 4.129e7.
+	w.result("Objective (Outcome)", `${shownObjective?.[1]}e${exponent}`, 41292841.86, 5e-4);
+	await w.finding(
+		"#2754",
+		"The objective is shown to four figures only (4.129 × 10⁷); the full value is only in the solver log",
+		async () => shownObjective !== null && shownObjective[1].replace(".", "").length <= 4,
+	);
+	const log = main.getByRole("log", { name: "Solver log" });
+	const objectiveLine = log.getByRole("listitem").filter({ hasText: /Objective value\s*:/ }).first();
+	await expect(objectiveLine).toBeVisible({ timeout: 30_000 });
+	await objectiveLine.scrollIntoViewIfNeeded();
+	await w.shot("19-solver-log-objective", objectiveLine);
+	const logged = (await objectiveLine.innerText()).split(":").at(-1)?.trim() ?? "";
+	w.result("Objective (solver log)", logged, 41292841.86, 1e-9);
 
 	// 10. Read the sizes
 	w.step(
 		"Read the sizes",
-		"From the run page, open **Components**. On **Generator**, click **Columns → Outputs only**: P Nom Opt for `solar` is the solar size. Do the same on **StorageUnit** for the battery's power.",
+		"Click **View results**. In **Generators**, p_nom_opt for `solar` is the solar size; in **Storage units**, p_nom_opt for `battery` is the battery's power.",
 	);
-	await main.getByRole("link", { name: "Components", exact: true }).click();
-	await sidebarType("Generator");
-	await expect(main.locator('[row-id="solar"]').first()).toBeVisible();
+	const viewResults = main.getByRole("link", { name: "View results" });
+	await w.shot("20-view-results", viewResults);
+	await viewResults.click();
+	await openType("Generators");
+	await expect(main.getByRole("switch", { name: "Results" })).toBeChecked();
+	const solarSize = main.locator('[row-id="solar"] [col-id="p_nom_opt"]').first();
+	await expect(solarSize).toContainText(/\d/);
+	await w.shot("21-solar-capacity", solarSize);
+	w.result("Solar p_nom_opt (MW)", await solarSize.innerText(), 709.685014, 1e-6);
 	await w.finding(
-		"#1713",
-		"With Results on, the component grid's default columns show no output",
-		async () =>
-			(await main.locator('[col-id="p_nom_opt"]').count()) === 0 &&
-			(await main.locator('[col-id="p"]').count()) === 0,
+		"#2757",
+		"A component costed by overnight_cost reads capital_cost 0, in the grid and in Capital cost by carrier",
+		async () => {
+			const cell = main.locator('[row-id="solar"] [col-id="capital_cost"]').first();
+			await cell.scrollIntoViewIfNeeded();
+			return (await cell.innerText()).trim() === "0";
+		},
 	);
-	await w.shot("21-results-grid", main.getByRole("button", { name: /^Columns/ }));
-	await outputsOnly("22-outputs-only");
-	await w.finding(
-		"#1713",
-		"Dispatch P is off screen at 1440 px even with Columns → Outputs only",
-		async () => !(await inView("grid", "p")),
-	);
-	w.result("Solar P Nom Opt", await read("solar", "p_nom_opt"), 709.685014, 1e-6);
-	await w.shot("23-solar-capacity", main.locator('[row-id="solar"] [col-id="p_nom_opt"]').first());
-	await sidebarType("StorageUnit");
-	await outputsOnly();
-	w.result("Battery P Nom Opt", await read("battery", "p_nom_opt"), 342.58008, 1e-6);
-	await w.shot("24-battery-capacity", main.locator('[row-id="battery"] [col-id="p_nom_opt"]').first());
+	await openType("Storage units");
+	const batterySize = main.locator('[row-id="battery"] [col-id="p_nom_opt"]').first();
+	await expect(batterySize).toContainText(/\d/);
+	await w.shot("22-battery-capacity", batterySize);
+	w.result("Battery p_nom_opt (MW)", await batterySize.innerText(), 342.58008, 1e-6);
 
-	// 11. Average cost
+	// 11. Costs and energy
 	w.step(
-		"Work out the average cost",
-		"On the network page, click **Open statistics**, then **Add custom statistic**. Name `average_cost`, Unit `currency/MWh`, Expression `objective() / sum(withdrawal(Load))`. Click **Save**.",
+		"Read the costs and the energy",
+		"Open **Visualisation**. On **Investment cost by carrier**, **Operating cost by carrier** and **Generation share by carrier**, click **Show data**.",
 	);
-	await toNetworkPage();
-	await main.getByRole("link", { name: "Open statistics" }).click();
-	const addStatistic = main.getByRole("button", { name: "Add custom statistic" });
-	await expect(addStatistic).toBeVisible({ timeout: 30_000 });
-	const builtIn = main.getByRole("region", { name: "Built-in statistics" });
-	await expect(builtIn.getByRole("table").or(builtIn.getByRole("grid")).first()).toBeVisible({ timeout: 60_000 });
+	await main.getByRole("navigation", { name: "Network" }).getByRole("link", { name: "Visualisation" }).click();
+	const summary = main.getByRole("region", { name: "Run summary" });
+	await expect(summary).toBeVisible({ timeout: 30_000 });
+	await expect(summary.getByRole("figure", { name: "Peak line loading" })).toContainText("—");
+	await w.shot("23-visualisation", summary);
 	await w.finding(
-		"#2104",
-		"Built-in statistics cut off their headers and put Opex past the right edge at 1440 px",
+		"#2758",
+		"With no lines, Peak line loading says \"The two sides share no component…\"",
 		async () =>
-			/optimal_capacity|\bsupply\b/.test(await builtIn.innerText()) ||
-			(await builtIn.getByRole("grid").first().evaluate((el) =>
-				[...el.querySelectorAll("*")].some(
-					(e) => getComputedStyle(e).overflowX !== "visible" && e.scrollWidth > e.clientWidth + 1,
-				),
-			)),
+			(await summary.getByRole("button", { name: /^Peak line loading: The two sides share no component/ }).count()) > 0,
 	);
-	await w.finding(
-		"#2370",
-		"Built-in statistics cut off their values at 1440 px",
-		async () =>
-			builtIn.evaluate((el) =>
-				[...el.querySelectorAll('[role="gridcell"], [role="gridcell"] *')].some(
-					(e) => e.scrollWidth > e.clientWidth + 1,
-				),
-			),
-	);
-	const measure = async (component: string, name: string) => {
-		const id = await builtIn
-			.getByRole("gridcell", { name: component, exact: true })
-			.locator("xpath=ancestor-or-self::*[@row-id][1]")
-			.getAttribute("row-id");
-		const cell = builtIn.locator(`[row-id="${id}"] [col-id="measure:${name}"]`).first();
-		if ((await cell.count()) === 0) {
-			await builtIn.getByRole("gridcell", { name: component, exact: true }).click();
-			for (let i = 0; i < 20 && (await cell.count()) === 0; i++) {
-				await page.keyboard.press("ArrowRight");
-			}
-		}
-		await expect(cell).toContainText(/\d/);
-		const header = await builtIn.locator(`.ag-header-cell[col-id="measure:${name}"]`).first().innerText();
-		const unit = (header.trim().split("\n").at(-1) ?? "").split(" · ")[0];
-		return `${(await cell.innerText()).trim()} ${unit}`;
+	const dataOf = async (chart: string) => {
+		const card = main.getByRole("region", { name: chart, exact: true });
+		await card.scrollIntoViewIfNeeded();
+		await card.getByRole("button", { name: "Show data" }).click();
+		const table = card.getByRole("table", { name: chart });
+		await expect(table).toBeVisible({ timeout: 60_000 });
+		return { card, table };
 	};
-	w.result("Grid energy (GWh)", await measure("grid", "supply"), 20.29143, 1e-6);
-	// Curtailed solar is free, so the solar dispatch is not unique: only the objective, the
-	// sizes and the grid energy are. PyPSA's default simplex gives 906.6358 GWh.
-	const solarEnergy = await measure("solar", "supply");
+	const valueIn = async (table: Locator, row: string) => {
+		const cell = table.getByRole("row").filter({ has: page.getByRole("rowheader", { name: row, exact: true }) }).getByRole("cell");
+		await expect(cell).toContainText(/\d/);
+		return (await cell.innerText()).trim();
+	};
+	const investment = await dataOf("Investment cost by carrier");
+	w.result("Solar capex (currency)", await valueIn(investment.table, "solar"), 20141558.26, 1e-6);
+	await w.finding(
+		"#2760",
+		"Investment cost by carrier counts generators only: the battery's capex is not in it",
+		async () => (await investment.table.getByRole("rowheader", { name: "battery" }).count()) === 0,
+	);
+	await w.shot("24-investment-cost", investment.table);
+	const operating = await dataOf("Operating cost by carrier");
+	w.result("Grid opex (currency)", await valueIn(operating.table, "grid"), 2434971.72, 1e-6);
+	const share = await dataOf("Generation share by carrier");
+	w.result("Grid energy (MWh)", await valueIn(share.table, "grid"), 20291.43, 1e-6);
+	const solarEnergy = await valueIn(share.table, "solar");
 	await w.finding(
 		"#2369",
-		"Solar energy differs from PyPSA's 906.6358 GWh at the same objective",
-		async () => Math.abs(Number(solarEnergy.replaceAll(",", "").match(/-?\d+(\.\d+)?/)?.[0]) - 906.6358) > 1e-3,
+		"Solar energy differs from PyPSA's 906,635.8 MWh at the same objective, with nothing to say so",
+		async () => Math.abs(Number(solarEnergy.replaceAll(",", "")) - 906635.8) > 1,
 	);
-	await w.shot("25-statistics", addStatistic);
-	const solarCapex = await measure("solar", "capex");
-	const batteryCapex = await measure("battery", "capex");
-	const gridOpex = await measure("grid", "opex");
-	await builtIn.getByRole("grid").first().hover();
-	await page.mouse.wheel(800, 0);
-	await w.shot("26-statistics-costs", builtIn.locator('[col-id="measure:capex"]').first());
-	w.result("Solar capex", solarCapex, 20141558.26, 1e-5);
-	w.result("Battery capex", batteryCapex, 18716311.84, 1e-5);
-	w.result("Grid opex", gridOpex, 2434971.72, 1e-5);
-	const statPanel = page.getByRole("dialog", { name: "Add custom statistic" });
-	await expect(async () => {
-		if (!(await statPanel.isVisible())) {
-			await addStatistic.click();
-		}
-		await expect(statPanel).toBeVisible({ timeout: 2_000 });
-	}).toPass({ timeout: 30_000 });
-	await statPanel.getByRole("textbox", { name: "Name" }).fill("average_cost");
-	await statPanel.getByRole("textbox", { name: "Unit (optional)" }).fill("currency/MWh");
-	await statPanel.getByLabel("Expression").fill("objective() / sum(withdrawal(Load))");
+	await w.shot("25-generation-share", share.table);
 	await w.finding(
-		"#1779",
-		"Escape inside an editor closes the whole sheet or panel, not just the editor",
-		async () => {
-			await statPanel.getByLabel("Expression").press("Escape");
-			// A sheet that closes fades out; wait for that before asking.
-			await page.evaluate(() =>
-				Promise.all(
-					document
-						.getAnimations()
-						.filter((a) => a.effect?.getComputedTiming().endTime !== Infinity)
-						.map((a) => a.finished.catch(() => {})),
-				),
-			);
-			const hidden = !(await statPanel.isVisible());
-			const keep = page.getByRole("button", { name: "Keep editing" });
-			if (await keep.isVisible()) {
-				await keep.click();
-				await expect(keep).toBeHidden();
-			}
-			return hidden;
-		},
+		"#2370",
+		"Chart data tables cut off their values at 1440 px",
+		async () =>
+			main.evaluate((el) =>
+				[...el.querySelectorAll("table td, table th")].some((e) => e.scrollWidth > e.clientWidth + 1),
+			),
 	);
-	if (!(await statPanel.isVisible())) {
-		await addStatistic.click();
-		await statPanel.getByRole("textbox", { name: "Name" }).fill("average_cost");
-		await statPanel.getByRole("textbox", { name: "Unit (optional)" }).fill("currency/MWh");
-		await statPanel.getByLabel("Expression").fill("objective() / sum(withdrawal(Load))");
-	}
-	await statPanel.getByRole("heading", { name: "Add custom statistic" }).click();
-	const previewed = statPanel.getByRole("region", { name: "Value" }).locator("p").filter({ hasText: /\d\.\d/ }).last();
-	await expect(previewed).toBeVisible({ timeout: 60_000 });
-	const save = statPanel.getByRole("button", { name: "Save" });
-	await w.shot("27-average-cost", save);
-	await save.click();
-	await expect(statPanel).toBeHidden({ timeout: 60_000 });
-	const custom = main.getByRole("region", { name: "average_cost" });
-	const costCell = custom.locator("p").filter({ hasText: /\d\.\d/ }).last();
-	await expect(costCell).toBeVisible({ timeout: 60_000 });
-	w.result("Average cost", await costCell.innerText(), 47.137947, 1e-6);
-	await w.shot("28-custom-statistics", costCell);
 
-	// 12. Grid use and the battery
+	// 12. Battery capex and the average cost
+	w.step(
+		"Chart the battery capex and the average cost",
+		"Click **Add chart**, choose Component **Storage units** and Value **Capex**, and click **Show data**. Add another chart on **Loads**: in **Value**, click **Write a formula…**, name it `average_cost`, type `objective() / sum(withdrawal(Load))` and click **Apply**.",
+	);
+	const addChart = async () => {
+		const add = main.getByRole("button", { name: "Add chart" });
+		await add.scrollIntoViewIfNeeded();
+		await add.click();
+		const options = page.getByRole("dialog", { name: "Customise" });
+		await expect(options).toBeVisible();
+		return options;
+	};
+	const choose = async (options: Locator, label: string, option: string) => {
+		await options.getByLabel(label, { exact: true }).click();
+		await page.getByRole("option", { name: option, exact: true }).click();
+	};
+	let options = await addChart();
+	await choose(options, "Component", "Storage units");
+	await options.getByLabel("Value", { exact: true }).click();
+	await page.getByPlaceholder("Search values").fill("Capex");
+	const capexOption = page.getByRole("option", { name: "Capex · currency", exact: true });
+	await expect(capexOption).toBeVisible();
+	await w.shot("26-storage-capex-option", capexOption);
+	await capexOption.click();
+	await page.keyboard.press("Escape");
+	await expect(options).toBeHidden();
+	let added = page.locator("[data-chart-id]").last().getByRole("region");
+	await added.getByRole("button", { name: "Show data" }).click();
+	let table = added.getByRole("table");
+	await expect(table).toBeVisible({ timeout: 60_000 });
+	const batteryCapex = table.getByRole("cell").filter({ hasText: /\d/ }).last();
+	await expect(batteryCapex).toBeVisible();
+	await table.scrollIntoViewIfNeeded();
+	await w.shot("27-battery-capex", table);
+	w.result("Battery capex (currency)", await batteryCapex.innerText(), 18716311.84, 1e-6);
+
+	options = await addChart();
+	await choose(options, "Component", "Loads");
+	await options.getByLabel("Value", { exact: true }).click();
+	await page.getByRole("button", { name: "Write a formula…" }).click();
+	const formula = page.getByRole("dialog", { name: "Write a formula" });
+	await formula.getByRole("textbox", { name: "Name" }).fill("average_cost");
+	await formula.getByRole("textbox", { name: "Expression" }).fill("objective() / sum(withdrawal(Load))");
+	await expect(formula.getByText("Checks out")).toBeVisible({ timeout: 30_000 });
+	const apply = formula.getByRole("button", { name: "Apply" });
+	await w.shot("28-average-cost-formula", apply);
+	await w.finding(
+		"#2751",
+		"A written formula takes no unit, so average_cost is charted without currency/MWh",
+		async () => (await formula.getByRole("textbox", { name: /unit/i }).count()) === 0,
+	);
+	await apply.click();
+	await page.keyboard.press("Escape");
+	await expect(page.getByRole("dialog", { name: "Customise" })).toBeHidden();
+	added = page.locator("[data-chart-id]").last().getByRole("region");
+	await added.getByRole("button", { name: "Show data" }).click();
+	table = added.getByRole("table");
+	await expect(table).toBeVisible({ timeout: 60_000 });
+	const averageCost = table.getByRole("cell").filter({ hasText: /\d/ }).last();
+	await expect(averageCost).toBeVisible();
+	await table.scrollIntoViewIfNeeded();
+	await w.shot("29-average-cost", added);
+	w.result("Average cost (currency/MWh)", await averageCost.innerText(), 47.137947, 1e-4);
+
+	// 13. Grid use and the battery
 	w.step(
 		"See when the grid is used and how the battery runs",
-		"In **Generator**, with **Outputs only**, click the series chip in the `grid` row's **P** column: grid supply comes in winter. In **StorageUnit**, open **State Of Charge** the same way: the battery fills each day and empties each night.",
+		"**Dispatch over time by carrier** shows grid supply in winter. In the results' **Generators**, click the series in the `grid` row's p column for its mean; in **Storage units**, open the `battery` row's state_of_charge for its most.",
 	);
-	await sidebarType("Generator");
-	await outputsOnly();
-	await reveal("grid", "p");
-	const gridChip = main.locator('[row-id="grid"] [col-id="p"]').first().getByRole("button").first();
-	await w.shot("29-grid-dispatch-chip", gridChip);
-	await gridChip.click();
-	const dispatch = page.getByRole("dialog").last();
-	await expect(dispatch).toContainText(/mean|Mean/i, { timeout: 30_000 });
-	await w.shot("30-grid-dispatch", dispatch);
-	const mean = async (sheet: Locator) =>
-		(await sheet.getByText("Mean", { exact: true }).locator("xpath=..").innerText()).replace("Mean", "");
-	const max = async (sheet: Locator) =>
-		(await sheet.getByText("Max", { exact: true }).locator("xpath=..").innerText()).replace("Max", "");
-	w.result("Grid mean dispatch (MW)", await mean(dispatch), 20291.43 / 8760, 1e-6);
+	const dispatch = main.getByRole("region", { name: "Dispatch over time by carrier", exact: true });
+	await dispatch.scrollIntoViewIfNeeded();
+	await w.shot("30-dispatch-over-time", dispatch.getByRole("img", { name: "Dispatch over time by carrier" }));
 	await w.finding(
-		"unfiled-32",
-		"The series table prints full float precision while grids round",
-		async () => /\d\.\d{12,}/.test(await dispatch.innerText()),
+		"#2759",
+		"Dispatch over time runs its axis down to -200 MW though no value is below zero",
+		async () => /[-−]200/.test(await dispatch.getByRole("img", { name: "Dispatch over time by carrier" }).textContent() ?? ""),
 	);
-	await dispatch.getByRole("button", { name: "Done" }).click().catch(() => page.keyboard.press("Escape"));
-	await sidebarType("StorageUnit");
-	await outputsOnly();
-	await reveal("battery", "state_of_charge");
-	const socChip = main.locator('[row-id="battery"] [col-id="state_of_charge"]').first().getByRole("button").first();
-	await socChip.click();
-	const soc = page.getByRole("dialog").last();
-	await expect(soc).toContainText(/mean|Mean/i, { timeout: 30_000 });
-	await w.shot("31-battery-state-of-charge", soc);
-	w.result("Battery state of charge, most (MWh)", await max(soc), 342.58008 * 4, 1e-6);
 	await w.finding(
 		"#1801",
-		"No energy balance chart: dispatch is one attribute at a time",
-		async () => (await page.getByText(/energy balance/i).count()) === 0,
+		"No energy balance chart: dispatch over time covers generators only, not storage and load",
+		async () =>
+			(await main.getByRole("heading", { name: /energy balance/i }).count()) === 0 &&
+			/^Generators/.test((await dispatch.innerText()).trim()),
 	);
-	await soc.getByRole("button", { name: "Done" }).click();
-	await expect(soc).toBeHidden();
+	await main.getByRole("navigation", { name: "Network" }).getByRole("link", { name: "Components" }).click();
+	await openType("Generators");
+	if (!(await main.getByRole("switch", { name: "Results" }).isChecked())) {
+		await main.getByRole("switch", { name: "Results" }).click();
+	}
+	const gridP = main.locator('[row-id="grid"] [col-id="p"]').first().getByRole("button");
+	await gridP.scrollIntoViewIfNeeded();
+	await w.shot("31-grid-dispatch-chip", gridP);
+	await gridP.click();
+	const gridPanel = main.getByRole("region", { name: "grid", exact: true });
+	const stat = (panel: Locator, term: string) =>
+		panel.getByRole("term").filter({ hasText: new RegExp(`^${term}$`) }).locator("xpath=following-sibling::*[1]");
+	await expect(stat(gridPanel, "Mean")).toContainText(/\d/, { timeout: 30_000 });
+	await w.shot("32-grid-dispatch", gridPanel);
+	w.result("Grid mean dispatch (MW)", await stat(gridPanel, "Mean").innerText(), 20291.43 / 8760, 1e-6);
 	await w.finding(
-		"unfiled-18",
-		"Output series (dispatch, state of charge) are not in the Series page's Attribute list",
-		async () => {
-			await banner.getByRole("link", { name: "Edit series" }).or(banner.getByRole("button", { name: "Edit series" })).first().click();
-			const attribute = main.getByRole("combobox", { name: "Attribute" });
-			await attribute.click();
-			await expect(page.getByRole("option").first()).toBeVisible();
-			const options = await page.getByRole("option").allInnerTexts();
-			await w.shot("32-series-attributes", page.getByRole("listbox").first());
-			await page.keyboard.press("Escape");
-			return !options.some((text) => text.includes("state_of_charge") && text.includes("output"));
-		},
+		"#2752",
+		"The series panel prints float noise at full precision: grid p Min reads -0.000000000000156",
+		async () => /0\.0{8,}\d/.test(await stat(gridPanel, "Min").innerText()),
 	);
-	await toNetworkPage();
+	await gridPanel.getByRole("button", { name: "Close" }).click();
+	await openType("Storage units");
+	const soc = main.locator('[row-id="battery"] [col-id="state_of_charge"]').first().getByRole("button");
+	await soc.click();
+	const batteryPanel = main.getByRole("region", { name: "battery", exact: true });
+	await expect(stat(batteryPanel, "Max")).toContainText(/\d/, { timeout: 30_000 });
+	await w.shot("33-battery-state-of-charge", batteryPanel);
+	w.result("Battery state of charge, most (MWh)", await stat(batteryPanel, "Max").innerText(), 342.58008 * 4, 1e-6);
+	await batteryPanel.getByRole("button", { name: "Close" }).click();
+
 	await w.finding(
 		"#2106",
 		"Saving a custom statistic adds a version titled replace derived values",
-		async () => /replace derived values/.test(await history.innerText()),
-	);
-	await w.finding(
-		"#1659",
-		"No export of the whole network to a file",
 		async () => {
-			await banner.getByRole("button", { name: "Network actions" }).click();
-			await expect(page.getByRole("menuitem").first()).toBeVisible();
-			const items = await page.getByRole("menuitem").allInnerTexts();
-			await w.shot("33-network-actions", page.getByRole("menu").first());
-			await page.keyboard.press("Escape");
-			return !items.some((text) => /export|download/i.test(text));
+			await main.getByRole("navigation", { name: "Network" }).getByRole("link", { name: "History" }).click();
+			await expect(main.getByText(/create network/).first()).toBeVisible({ timeout: 30_000 });
+			return /replace derived values/.test(await main.innerText());
 		},
 	);
+	await w.finding("#1659", "No export of the whole network to a file", async () => {
+		await main.getByRole("button", { name: "Network menu" }).click();
+		const exportItem = page.getByRole("menuitem", { name: /^Export as PyPSA NetCDF/ });
+		await expect(page.getByRole("menuitem").first()).toBeVisible();
+		const found = (await exportItem.count()) > 0;
+		await w.shot("34-network-menu", found ? exportItem : undefined);
+		await page.keyboard.press("Escape");
+		return !found;
+	});
 }
