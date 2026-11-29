@@ -307,11 +307,9 @@ lossless and free to run, so many flow patterns reach the same cost.
 - [#1796](https://github.com/transition-zero/tz-ps-conductor/issues/1796) A constraint covers one pair of components, so one is needed per region (open)
 - [#1801](https://github.com/transition-zero/tz-ps-conductor/issues/1801) No energy balance chart, and no sum of one attribute across components over time (open)
 - [#1802](https://github.com/transition-zero/tz-ps-conductor/issues/1802) No rolling mean or resampling in series charts (open)
-- [#1526](https://github.com/transition-zero/tz-ps-conductor/issues/1526) Epic: Keep snapshot weightings, show them and solve with them (open)
 - [#2750](https://github.com/transition-zero/tz-ps-conductor/issues/2750) A custom statistic cannot be saved with the network or shown as one number (open)
 
 ## Hard to do
 
-- [#2370](https://github.com/transition-zero/tz-ps-conductor/issues/2370) Built-in statistics cut off their values (709.68…), and still scroll sideways with storage, at 1440 px (open)
 - [#2763](https://github.com/transition-zero/tz-ps-conductor/issues/2763) Import a sheet on the series page can be reached only once a series exists (open)
 - [#2753](https://github.com/transition-zero/tz-ps-conductor/issues/2753) Links and Stores are hidden behind a button labelled "Advanced fields", which reveals types, not fields (open)

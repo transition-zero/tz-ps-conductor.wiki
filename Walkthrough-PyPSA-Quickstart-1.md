@@ -144,13 +144,7 @@ The UI reproduces every number.
 - [#2747](https://github.com/transition-zero/tz-ps-conductor/issues/2747) The run summary counts unused capacity of non-variable generators as curtailment (open)
 - [#2748](https://github.com/transition-zero/tz-ps-conductor/issues/2748) The solver log shows the server's temporary file paths (open)
 
-## Missing features
-
-- [#1714](https://github.com/transition-zero/tz-ps-conductor/issues/1714) No built-in congestion rent or line loading statistic (closed)
-
 ## Hard to do
 
 - [#2741](https://github.com/transition-zero/tz-ps-conductor/issues/2741) With Results on, output columns come after every input, with no Outputs only view, so p, p0 and p1 are off screen (open)
 - [#2746](https://github.com/transition-zero/tz-ps-conductor/issues/2746) The network's Overview ignores the open draft: "No buses yet" and 0 of each type (open)
-- [#2370](https://github.com/transition-zero/tz-ps-conductor/issues/2370) Built-in statistics cut off their values (709.68…), and still scroll sideways with storage, at 1440 px (open)
-- [#2104](https://github.com/transition-zero/tz-ps-conductor/issues/2104) Built-in statistics cut off their headers and put Opex past the right edge at 1440 px (closed)

@@ -201,7 +201,6 @@ dispatch reaches the same cost.
 ## Hard to do
 
 - [#2369](https://github.com/transition-zero/tz-ps-conductor/issues/2369) A run can give another optimum than PyPSA where the answer is not unique, with nothing to say so (open)
-- [#2370](https://github.com/transition-zero/tz-ps-conductor/issues/2370) Built-in statistics cut off their values (709.68…), and still scroll sideways with storage, at 1440 px (open)
 - [#2761](https://github.com/transition-zero/tz-ps-conductor/issues/2761) Create network is below the dialog's fold once a CSV time axis is read (open)
 - [#2754](https://github.com/transition-zero/tz-ps-conductor/issues/2754) The objective is shown to four significant figures only (open)
 - [#2760](https://github.com/transition-zero/tz-ps-conductor/issues/2760) Investment cost by carrier counts generators only, leaving out storage (open)

@@ -219,7 +219,6 @@ price to the digit, in one solve with no hand rescaling.
 ## Missing features
 
 - [#1801](https://github.com/transition-zero/tz-ps-conductor/issues/1801) No energy balance chart, and no sum of one attribute across components over time (open)
-- [#1526](https://github.com/transition-zero/tz-ps-conductor/issues/1526) Epic: Keep snapshot weightings, show them and solve with them (open)
 - [#2749](https://github.com/transition-zero/tz-ps-conductor/issues/2749) There is no capital cost calculator; a cost with several parts must be summed by hand (open)
 - [#2750](https://github.com/transition-zero/tz-ps-conductor/issues/2750) A custom statistic cannot be saved with the network or shown as one number (open)
 

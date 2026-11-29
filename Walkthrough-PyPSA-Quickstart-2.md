@@ -168,7 +168,6 @@ angles in radians where upstream shows degrees.
 ## Missing features
 
 - [#1803](https://github.com/transition-zero/tz-ps-conductor/issues/1803) No view of the optimisation model (open)
-- [#1793](https://github.com/transition-zero/tz-ps-conductor/issues/1793) A power flow run's solver output shows only "Running pf()" (closed)
 
 ## Hard to do
 

@@ -297,21 +297,14 @@ upstream's six windows; with a longer load profile it need not.
 
 ## Bugs
 
-- [#2105](https://github.com/transition-zero/tz-ps-conductor/issues/2105) On a run's page, the run id's Copy button wraps onto a line of its own (closed)
-- [#2106](https://github.com/transition-zero/tz-ps-conductor/issues/2106) Saving a custom statistic adds a version titled "replace derived values" (closed)
-- [#2108](https://github.com/transition-zero/tz-ps-conductor/issues/2108) On a type's page after a run, the breadcrumb cuts the network and type names to a few letters (closed)
-- [#2109](https://github.com/transition-zero/tz-ps-conductor/issues/2109) A series chart clips its last time-axis label at the right edge (closed)
 - [#2762](https://github.com/transition-zero/tz-ps-conductor/issues/2762) The Default algorithm passes solver=hipo, which HiGHS ignores with a warning on every MIP solve (open)
 - [#2767](https://github.com/transition-zero/tz-ps-conductor/issues/2767) Start up and Shut down read 1 when they carry no cost, with no note (open)
 
 ## Missing features
 
 - [#1413](https://github.com/transition-zero/tz-ps-conductor/issues/1413) Support PyPSA's other optimisation methods (rolling horizon, SCLOPF, MGA, AC power-flow check, …) (open)
-- [#1804](https://github.com/transition-zero/tz-ps-conductor/issues/1804) Built-in opex mixes start-up and shut-down costs with fuel cost (closed)
 
 ## Hard to do
 
 - [#2369](https://github.com/transition-zero/tz-ps-conductor/issues/2369) A run can give another optimum than PyPSA where the answer is not unique, with nothing to say so (open)
-- [#2118](https://github.com/transition-zero/tz-ps-conductor/issues/2118) With Columns → Outputs only, a committable generator's Status comes after every other output (closed)
-- [#2104](https://github.com/transition-zero/tz-ps-conductor/issues/2104) Built-in statistics cut off their headers and put Opex past the right edge at 1440 px (closed)
 - [#2754](https://github.com/transition-zero/tz-ps-conductor/issues/2754) The objective is shown to four significant figures only (open)
