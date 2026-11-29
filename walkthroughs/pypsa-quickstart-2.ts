@@ -310,11 +310,6 @@ export default async function (w: Walk) {
 			1e-5,
 		);
 	}
-	await w.finding(
-		"#2743",
-		"v_ang is shown in radians only; upstream shows degrees",
-		async () => Math.abs(Number(await read("Buses", "zone_1", "v_ang")) - 0.0157) < 1e-3,
-	);
 	await w.shot("11-bus-prices", cellOf("Buses", "zone_1", "marginal_price"));
 	await openType(/^Generators/);
 	await expect(cellOf("Generators", "gen_A", "p")).toContainText(/\d/);

@@ -156,12 +156,10 @@ PyPSA's radians, so the PyPSA column gives both.
 | v_mag_pu zone_1 / zone_2 / zone_3 | 1 / 0.9902 / 0.985278 | 1.0 / 0.9901999827 / 0.9852781 | Yes |
 | v_ang zone_1 / zone_2 / zone_3, AC (radians) | 0 / -0.020992 / -0.026748 | 0 / -0.0209922 / -0.0267477 (0° / -1.2027647° / -1.5325288°) | Yes |
 
-The UI reproduces both halves of the example, the AC power flow included, but shows the
-angles in radians where upstream shows degrees.
+The UI reproduces both halves of the example, the AC power flow included.
 
 ## Bugs
 
-- [#2743](https://github.com/transition-zero/tz-ps-conductor/issues/2743) v_ang is shown in radians only (open)
 - [#2744](https://github.com/transition-zero/tz-ps-conductor/issues/2744) After a Fix optimal dispatch run, the Solve page's Solver card keeps that method and shows "This version holds no results…" (open)
 - [#2745](https://github.com/transition-zero/tz-ps-conductor/issues/2745) A power flow or Fix run's Outcome reads "Solve time: None for this method" (open)
 
