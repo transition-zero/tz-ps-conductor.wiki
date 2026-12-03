@@ -1,3 +1,5 @@
+<img src="images/conductor-logo.svg" alt="Conductor logo" width="96" align="right">
+
 # Conductor
 
 Conductor is an app for building models of power systems and solving them.
