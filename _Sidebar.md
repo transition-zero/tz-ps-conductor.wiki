@@ -3,6 +3,12 @@
 **Using the app**
 
 - [Walkthroughs](Walkthroughs)
+  - [Quickstart 1](Walkthrough-PyPSA-Quickstart-1)
+  - [Quickstart 2](Walkthrough-PyPSA-Quickstart-2)
+  - [Quickstart 3](Walkthrough-PyPSA-Quickstart-3)
+  - [Capacity expansion, single node](Walkthrough-PyPSA-Capacity-Expansion-Single-Node)
+  - [Capacity expansion, three nodes](Walkthrough-PyPSA-Capacity-Expansion-Three-Nodes)
+  - [Unit commitment](Walkthrough-PyPSA-Unit-Commitment)
 - [Glossary](Glossary)
 - [Expression language](Expression-Language)
 
