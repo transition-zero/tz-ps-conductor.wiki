@@ -17,17 +17,36 @@ solved three times on one growing network:
 
 Upstream keeps every third hour of the year: 2,920 timesteps, each weighted 3 hours
 (`n.snapshot_weightings = 3`). Step 3 sets the same weightings from the time axis's
-spacing, so every value is typed as upstream writes it and each run gives upstream's
-answer. Upstream solves with Gurobi; the UI and the reference use HiGHS.
+spacing, so every value is typed as upstream writes it.
 
 **Data.** Upstream's two files, `australia-example-p_set.csv` and
 `australia-example-p_max_pu.csv` from tubcloud.tu-berlin.de, cut to every third row, as
 upstream does with `[::3]`, so that the time axis can be read from the load file. The
 p_max_pu file also has its two header rows (region, technology) merged into one, such as
 `VIC wind`, and the p_set columns are named as the loads, such as `VIC load`, so that every
-column matches by name. The upstream files, the prepared files and the script that makes
-them (`prepare.py`) are in the wiki's git repository, in
-`walkthroughs/pypsa-capacity-expansion-three-nodes/`.
+column matches by name.
+
+**Files to download**
+
+| File | What it holds | Step |
+|---|---|---|
+| [`australia-p_set-3h.csv`](walkthroughs/pypsa-capacity-expansion-three-nodes/inputs/australia-p_set-3h.csv) | The time axis and each region's load, every third hour of 2011 | 2, 6 |
+| [`australia-p_max_pu-3h.csv`](walkthroughs/pypsa-capacity-expansion-three-nodes/inputs/australia-p_max_pu-3h.csv) | The wind and solar availability of each region | 6 |
+| [`cem3-carriers.csv`](walkthroughs/pypsa-capacity-expansion-three-nodes/inputs/cem3-carriers.csv) | The 14 carriers and their colours | 4 |
+| [`cem3-buses-1.csv`](walkthroughs/pypsa-capacity-expansion-three-nodes/inputs/cem3-buses-1.csv) | The three regions | 4 |
+| [`cem3-loads.csv`](walkthroughs/pypsa-capacity-expansion-three-nodes/inputs/cem3-loads.csv) | The three loads | 4 |
+| [`cem3-generators.csv`](walkthroughs/pypsa-capacity-expansion-three-nodes/inputs/cem3-generators.csv) | Wind, solar and load shedding in each region | 4 |
+| [`cem3-buses-2.csv`](walkthroughs/pypsa-capacity-expansion-three-nodes/inputs/cem3-buses-2.csv) | A hydrogen and a battery bus in each region | 10 |
+| [`cem3-links-2.csv`](walkthroughs/pypsa-capacity-expansion-three-nodes/inputs/cem3-links-2.csv) | Electrolysis, turbine, battery charger and discharger in each region | 10 |
+| [`cem3-stores.csv`](walkthroughs/pypsa-capacity-expansion-three-nodes/inputs/cem3-stores.csv) | A hydrogen and a battery store in each region | 10 |
+| [`cem3-links-3.csv`](walkthroughs/pypsa-capacity-expansion-three-nodes/inputs/cem3-links-3.csv) | The three HVDC links | 14 |
+
+The files as published,
+[`australia-example-p_set.csv`](walkthroughs/pypsa-capacity-expansion-three-nodes/upstream/australia-example-p_set.csv)
+and [`australia-example-p_max_pu.csv`](walkthroughs/pypsa-capacity-expansion-three-nodes/upstream/australia-example-p_max_pu.csv),
+are used in the side notes of step 6;
+[`prepare.py`](walkthroughs/pypsa-capacity-expansion-three-nodes/prepare.py) makes the
+files above from them.
 
 | Cost | Upstream | capital_cost in the UI |
 |---|---|---|
@@ -58,7 +77,7 @@ The dialog has no framework choice: the server offers PyPSA only.
 
 ### 3. Weight each timestep 3 hours
 
-On **Overview**, click **Weightings** (1 at every snapshot), then **Weight by spacing**. Weightings now read 3 at every snapshot, as upstream sets them.
+On **Overview**, click **Weightings** (1 at every snapshot), then **Weight by spacing**. Weightings now read 3 at every snapshot.
 
 The dialog warns first: "Weightings differ from the spacing (3 hours)". Weight by spacing
 saves the weightings at once, as a version titled "Weight by spacing".
@@ -266,36 +285,47 @@ On **Links** with **Results** on, click the VIC-NSW row's p0 series. A negative 
 
 ![VIC-NSW flow](images/walkthroughs/pypsa-capacity-expansion-three-nodes/41-vic-nsw-flow.png)
 
-## Results compared with PyPSA
+## Results
 
-PyPSA 1.4.0 with HiGHS 1.15.1, upstream's code on the full files cut to 3-hourly, snapshot
-weight 3, the charger constraint through `extra_functionality`. Its objectives, average
-costs and HVDC sizes equal the published ones (3.16e10, 1.40e10, 1.30e10; 226.57, 100.51,
-93.00 AUD/MWh; 2,512.60, 2,349.64, 434.72 MW). The app solves with HiGHS 1.16.0.
+| Quantity | Value |
+|---|---|
+| Stage 1 objective | 31,635,086,948.605247 |
+| Stage 1 wind VIC / SA / NSW | 55,072.771739 / 12,037.052632 / 84,753.221154 MW |
+| Stage 1 average cost | 226.572 |
+| Stage 1 VIC mean price | 250.44 |
+| Stage 2 objective | 14,034,045,471.284817 |
+| Stage 2 NSW battery charger / discharger | 11,425.153082 / 12,026.476928 MW |
+| Stage 2 VIC hydrogen store | 3,022,369.74385 MWh |
+| Stage 2 charger duals VIC / SA / NSW | 0 / 2,939.550557 / 0 |
+| Stage 2 average cost | 100.513 |
+| Stage 2 VIC mean price | 97.887 |
+| Stage 3 objective | 12,984,993,665.64926 |
+| Stage 3 HVDC VIC-NSW / VIC-SA / NSW-SA | 2,512.595216 / 2,349.643925 / 434.719022 MW |
+| Stage 3 charger duals VIC / SA / NSW | 1,896.184199 / 849.89539 / 0 |
+| Stage 3 average cost | 92.999 |
+| Stage 3 VIC mean price | 89.726 |
 
-| Quantity | UI | PyPSA | Match |
-|---|---|---|---|
-| Stage 1 objective | 31,635,086,948.605247 | 31,635,086,948.60535 | Yes |
-| Stage 1 wind VIC / SA / NSW | 55,072.771739 / 12,037.052632 / 84,753.221154 MW | 55,072.772 / 12,037.053 / 84,753.221 | Yes |
-| Stage 1 average cost | 226.572 | 226.572105 | Yes |
-| Stage 1 VIC mean price | 250.44 | 250.439589 | Yes |
-| Stage 2 objective | 14,034,045,471.284817 | 14,034,045,471.284824 | Yes |
-| Stage 2 NSW battery charger / discharger | 11,425.153082 / 12,026.476928 MW | 11,425.153 / 12,026.477 | Yes |
-| Stage 2 VIC hydrogen store | 3,022,369.74385 MWh | 3,022,369.743849 MWh | Yes |
-| Stage 2 charger duals VIC / SA / NSW | 0 / 2,939.550557 / 0 | 0 / 2,939.550557 / 0 | Yes |
-| Stage 2 average cost | 100.513 | 100.512549 | Yes |
-| Stage 2 VIC mean price | 97.887 | 97.886648 | Yes |
-| Stage 3 objective | 12,984,993,665.64926 | 12,984,993,665.649216 | Yes |
-| Stage 3 HVDC VIC-NSW / VIC-SA / NSW-SA | 2,512.595216 / 2,349.643925 / 434.719022 MW | 2,512.595216 / 2,349.643925 / 434.719022 | Yes |
-| Stage 3 charger duals VIC / SA / NSW | 1,896.184199 / 849.89539 / 0 | 1,896.184199 / 849.895390 / 0 | Yes |
-| Stage 3 average cost | 92.999 | 92.999186 | Yes |
-| Stage 3 VIC mean price | 89.726 | 89.725646 | Yes |
+The HVDC links are lossless and cost nothing to run, so many flow patterns reach the same
+cost, and the flow on each link can differ from one solve to another.
 
-With weightings of 3 set from the spacing, the UI reproduces every objective, capacity,
-store size, price and dual of all three stages as upstream writes the model, with no
-hand rescaling; the average cost and the price show to three decimals only. The VIC-NSW
-mean flow (-685.16 MW here, -684.58 MW in PyPSA) is not compared: the links are
-lossless and free to run, so many flow patterns reach the same cost.
+> **💡 Key learnings**
+>
+> - **Wind and solar alone are an expensive system.** With nothing to store energy or
+>   move it between regions, each region must meet its own load hour by hour,
+>   by overbuilding wind and solar or by shedding load at 3,000 AUD/MWh: the average cost is about 227 AUD/MWh.
+> - **Storage is the biggest saving.** Adding batteries for the daily cycle and hydrogen
+>   for longer gaps cuts the total cost by more than half, from 31.6 to 14.0 bn AUD, and
+>   the average cost to about 101 AUD/MWh.
+> - **Transmission shares the weather.** The wind and sun differ between regions at any
+>   one time, so HVDC links let one region's surplus cover another's shortfall. They cut
+>   the cost again, to 13.0 bn AUD and about 93 AUD/MWh.
+> - **Solving in stages shows what each option is worth.** Each stage is one more
+>   technology on the same network, and the fall in the objective is its value to the
+>   system.
+> - **A dual is the price of a rule.** Each charger is tied to 0.95 times its discharger.
+>   A dual of 0 means the rule costs nothing in that region: it would size them so anyway.
+>   SA's dual of about 2,940 means the rule binds there, and loosening it by 1 MW would
+>   save about that much a year.
 
 ## Bugs
 

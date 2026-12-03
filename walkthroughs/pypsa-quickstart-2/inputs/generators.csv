@@ -1,0 +1,5 @@
+name,bus,p_nom,marginal_cost
+gen_A,zone_1,140,7.5
+gen_B,zone_1,285,6
+gen_C,zone_2,90,14
+gen_D,zone_3,85,10

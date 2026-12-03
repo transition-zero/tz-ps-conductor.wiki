@@ -2,7 +2,7 @@
 
 [Home](Home) · [Architecture](Architecture)
 
-Written against [d5aad1f44](https://github.com/transition-zero/tz-ps-composer/commit/d5aad1f44) on 19 Nov 2026.
+Written against [d5aad1f44](https://github.com/transition-zero/tz-ps-conductor/commit/d5aad1f44) on 19 Nov 2026.
 
 **In short**
 
@@ -26,9 +26,9 @@ Inside `tz_ps_http`:
 
 | File | Holds |
 | --- | --- |
-| [`routes.py`](https://github.com/transition-zero/tz-ps-composer/blob/main/backend/libs/tz_ps_http/src/tz_ps_http/routes.py) | Every route, the FastAPI dependencies, the ETag and `If-Match` helpers |
+| [`routes.py`](https://github.com/transition-zero/tz-ps-conductor/blob/main/backend/libs/tz_ps_http/src/tz_ps_http/routes.py) | Every route, the FastAPI dependencies, the ETag and `If-Match` helpers |
 | `schemas.py` | The wire models, `build_problem_responses`, `OptInDescription` |
-| [`app.py`](https://github.com/transition-zero/tz-ps-composer/blob/main/backend/libs/tz_ps_http/src/tz_ps_http/app.py) | `build_app`, the lifespan, `Problem`, `_PROBLEM_BY_ERROR` |
+| [`app.py`](https://github.com/transition-zero/tz-ps-conductor/blob/main/backend/libs/tz_ps_http/src/tz_ps_http/app.py) | `build_app`, the lifespan, `Problem`, `_PROBLEM_BY_ERROR` |
 | `multipart.py` | A streaming multipart reader, for the import file and the batch form |
 | `correlation.py` | `CorrelationIdMiddleware` |
 | `errors.py` | Errors only the transport raises, under `HttpError` |
@@ -296,7 +296,7 @@ The frontend gets into the package through `make bundle` at the root, which buil
 | `tz-ps-conductor serve [--root] [--port] [--no-open] [--stop-on-stdin-close]` | Serves the app and its API on one port |
 | `tz-ps-conductor seed [--root]` | Writes the demo project |
 | `tz-ps-conductor backfill-measures [--root]` | Gives old runs the measures they lack |
-| `tz-ps-conductor migrate-root` | Moves the old default storage root `~/tz-ps-composer` |
+| `tz-ps-conductor migrate-root` | Moves the default storage root of the former name to `~/tz-ps-conductor` |
 | `tz-ps-http` | Serves the API alone. `make serve` and the image's `api` mode run this |
 
 ### The contract with the desktop shell
@@ -315,7 +315,7 @@ The desktop app starts `serve` as a child process and reads its standard streams
 
 ## The OpenAPI contract
 
-[`contracts/openapi/core-api.yaml`](https://github.com/transition-zero/tz-ps-composer/blob/main/contracts/openapi/core-api.yaml) is written by hand. Nothing exports it from the app. Two checks hold it in place.
+[`contracts/openapi/core-api.yaml`](https://github.com/transition-zero/tz-ps-conductor/blob/main/contracts/openapi/core-api.yaml) is written by hand. Nothing exports it from the app. Two checks hold it in place.
 
 **Conformance.** `backend/tests/features/api_contract_conformance.feature` loads the YAML and the description that `build_app().openapi()` generates, and compares them:
 

@@ -49,7 +49,7 @@ How they join:
 - Import-linter makes `tz_ps_runner` and `tz_ps_durable_runner` siblings that may not import each other.
 - The durable runtime sees the work only through the step Protocols.
 - The runner sees DBOS only through the `Executor` port.
-- `start_durable_runner` in [`src/tz_ps_conductor/durability.py`](https://github.com/transition-zero/tz-ps-composer/blob/main/backend/src/tz_ps_conductor/durability.py) joins them.
+- `start_durable_runner` in [`src/tz_ps_conductor/durability.py`](https://github.com/transition-zero/tz-ps-conductor/blob/main/backend/src/tz_ps_conductor/durability.py) joins them.
 - `tz_ps_workflow` sits above the conductor. So the conductor finds the workflow engine through the `tz_ps_conductor.workflow_runs` entry point and never imports it.
 
 The diagram shows who owns the steps, and how the work and the durable runtime call each other.
@@ -81,7 +81,7 @@ Two calls the picture leaves out: the workflow engine's `solve` step calls the `
 
 ## The durable jobs at a glance
 
-- Every workflow is a module-level function in [`libs/tz_ps_durable_runner/src/tz_ps_durable_runner/runtime.py`](https://github.com/transition-zero/tz-ps-composer/blob/main/backend/libs/tz_ps_durable_runner/src/tz_ps_durable_runner/runtime.py), because `@DBOS.workflow` cannot decorate a closure.
+- Every workflow is a module-level function in [`libs/tz_ps_durable_runner/src/tz_ps_durable_runner/runtime.py`](https://github.com/transition-zero/tz-ps-conductor/blob/main/backend/libs/tz_ps_durable_runner/src/tz_ps_durable_runner/runtime.py), because `@DBOS.workflow` cannot decorate a closure.
 - Each takes ids and keys only, and reads the rest from storage.
 
 | Work | Workflow | Queue | At once | Steps implemented by | Record |
@@ -178,7 +178,7 @@ A step never raises a failure it can report. `LocalSolveWorker.solve` returns a 
 
 ### The solve step
 
-For a version run, `LocalSolveWorker` in [`libs/tz_ps_runner/src/tz_ps_runner/worker.py`](https://github.com/transition-zero/tz-ps-composer/blob/main/backend/libs/tz_ps_runner/src/tz_ps_runner/worker.py):
+For a version run, `LocalSolveWorker` in [`libs/tz_ps_runner/src/tz_ps_runner/worker.py`](https://github.com/transition-zero/tz-ps-conductor/blob/main/backend/libs/tz_ps_runner/src/tz_ps_runner/worker.py):
 
 1. Finds the network's current name with `read_current_key`, since the project or network may have been renamed since submission.
 2. Reads the version's record, not its model, to learn the framework, and takes the solver from the `SolverRegistry`. No solver is `no_solver_found`; one whose runtime is missing is `solver_not_provisioned`.
@@ -194,7 +194,7 @@ The handover's format is in [Storage](Storage-‐-Warehouses-&-Stores#the-handov
 The composition root wraps each discovered solver in `LocalProcessSolver` (`build_solvers` in `dependencies.py`).
 
 - The solver object in the API process answers only `is_provisioned` and `build_solve_options`.
-- The solve itself happens in a child, in [`local_process_solver.py`](https://github.com/transition-zero/tz-ps-composer/blob/main/backend/libs/tz_ps_runner/src/tz_ps_runner/local_process_solver.py).
+- The solve itself happens in a child, in [`local_process_solver.py`](https://github.com/transition-zero/tz-ps-conductor/blob/main/backend/libs/tz_ps_runner/src/tz_ps_runner/local_process_solver.py).
 
 **Start**
 

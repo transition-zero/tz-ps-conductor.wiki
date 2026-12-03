@@ -120,24 +120,31 @@ Open **Visualisation**. The run summary at the top shows the objective and the p
 
 ![Run summary](images/walkthroughs/pypsa-quickstart-1/21-run-summary.png)
 
-## Results compared with PyPSA
+## Results
 
-PyPSA 1.4.0 with HiGHS 1.15.1, built the same way. The congestion rent and line loading
-are worked out from PyPSA's prices and flow.
+| Quantity | Value |
+|---|---|
+| Objective | 39,450 |
+| gen_1 p (MW) | 900 |
+| gen_2 p (MW) | 1,100 |
+| zone_1 marginal_price | 19.00009 |
+| zone_2 marginal_price | 35.00011 |
+| line_1 p0 (MW) | 400 |
+| line_1 p1 (MW) | -400 |
+| Congestion rent (currency) | 6,400.008 |
+| Peak line loading (%) | 100 |
 
-| Quantity | UI | PyPSA | Match |
-|---|---|---|---|
-| Objective | 39,450 | 39,450.0 | Yes |
-| gen_1 p (MW) | 900 | 900.0 | Yes |
-| gen_2 p (MW) | 1,100 | 1,100.0 | Yes |
-| zone_1 marginal_price | 19.00009 | 19.00009 | Yes |
-| zone_2 marginal_price | 35.00011 | 35.00011 | Yes |
-| line_1 p0 (MW) | 400 | 400.0 | Yes |
-| line_1 p1 (MW) | -400 | -400.0 | Yes |
-| Congestion rent (currency) | 6,400.008 | 6,400.008 | Yes |
-| Peak line loading (%) | 100 | 100 | Yes |
-
-The UI reproduces every number.
+> **💡 Key learnings**
+>
+> - **A congested line splits one market into two prices.** Zone 1's generator is cheaper,
+>   but the 400 MW line cannot carry all it could sell. Zone 2 must make its last
+>   1,100 MW itself, so each zone's price is set by its own generator.
+> - **With a quadratic cost, the price is the cost of the last MWh.** Each MWh costs more
+>   than the one before: zone 1's price is 10 + 2 × 0.005 × 900 = 19, zone 2's is
+>   13 + 2 × 0.01 × 1,100 = 35.
+> - **Congestion rent is the value of the bottleneck.** The line moves 400 MW from a price
+>   of 19 to a price of 35, worth 400 × 16 = 6,400 an hour. It is a first measure of what
+>   more transmission between the zones would be worth.
 
 ## Bugs
 

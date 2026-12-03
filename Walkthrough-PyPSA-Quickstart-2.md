@@ -20,6 +20,10 @@ The question has two halves. First, the least-cost dispatch with the linear powe
 dispatch fixed, a non-linear AC power flow: the losses on the lines, the reactive power,
 and the voltage at each bus. The slack generator, gen_A, covers the losses.
 
+**Files to download**
+
+- [`generators.csv`](walkthroughs/pypsa-quickstart-2/inputs/generators.csv): the four generators, for step 4.
+
 ## Steps
 
 ### 1. Create the project and the network
@@ -50,7 +54,7 @@ Open **Loads**, then **▾ → Add in a panel…**. Name `load_1`, and **Add ano
 
 ### 4. Import the generators from a CSV file
 
-Four generators with different buses and costs are quicker as a file. Open **Generators**, then **▾ → Import CSV…**, and choose `generators.csv`. The review lists 4 new rows. Click **Import**.
+Four generators with different buses and costs are quicker as a file. Download [`generators.csv`](walkthroughs/pypsa-quickstart-2/inputs/generators.csv). Open **Generators**, then **▾ → Import CSV…**, and choose it. The review lists 4 new rows. Click **Import**.
 
 `generators.csv`:
 
@@ -130,33 +134,42 @@ Click **View results**. Generators: gen_A, the slack, now makes 53.861 MW, cover
 
 ![Buses after the power flow](images/walkthroughs/pypsa-quickstart-2/21-pf-buses.png)
 
-## Results compared with PyPSA
+## Results
 
-PyPSA 1.4.0 with HiGHS 1.15.1, built the same way. The notebook prints no values, so
-they come from running it. The notebook prints the angles in degrees; the UI shows
-PyPSA's radians, so the PyPSA column gives both.
+| Quantity | Value |
+|---|---|
+| Objective | 2,835 |
+| marginal_price zone_1 / zone_2 / zone_3 | 7.5 / 11.25 / 10 |
+| p gen_A / gen_B / gen_C / gen_D (MW) | 50 / 285 / 0 / 75 |
+| p0 line_1 / line_2 / line_3 (MW) | 126 / 159 / 66 |
+| p1 line_1 / line_2 / line_3 (MW) | -126 / -159 / -66 |
+| v_ang zone_1 / zone_2 / zone_3, linear (radians) | 0.015702 / -0.005124 / -0.010579 |
+| **AC power flow** | |
+| p gen_A, the slack (MW) | 53.860705 |
+| p gen_B / gen_D (MW) | 285 / 75 |
+| q gen_A (MVar) | 7.379326 |
+| p0 line_1 / line_2 / line_3 (MW) | 124.843189 / 164.017515 / 63.554834 |
+| p1 line_1 / line_2 / line_3 (MW) | -123.554834 / -161.787249 / -63.212751 |
+| q0 line_1 / line_2 / line_3 (MVar) | -1.811567 / 9.190894 / -4.388279 |
+| q1 line_1 / line_2 / line_3 (MVar) | 4.388279 / -4.730362 / 4.730362 |
+| Losses, sum of p0 + p1 (MW) | 3.860704 |
+| v_mag_pu zone_1 / zone_2 / zone_3 | 1 / 0.9902 / 0.985278 |
+| v_ang zone_1 / zone_2 / zone_3, AC (radians) | 0 / -0.020992 / -0.026748 |
 
-| Quantity | UI | PyPSA | Match |
-|---|---|---|---|
-| Objective | 2,835 | 2,835.0 | Yes |
-| marginal_price zone_1 / zone_2 / zone_3 | 7.5 / 11.25 / 10 | 7.5 / 11.25 / 10.0 | Yes |
-| p gen_A / gen_B / gen_C / gen_D (MW) | 50 / 285 / 0 / 75 | 50 / 285 / 0 / 75 | Yes |
-| p0 line_1 / line_2 / line_3 (MW) | 126 / 159 / 66 | 126 / 159 / 66 | Yes |
-| p1 line_1 / line_2 / line_3 (MW) | -126 / -159 / -66 | -126 / -159 / -66 | Yes |
-| v_ang zone_1 / zone_2 / zone_3, linear (radians) | 0.015702 / -0.005124 / -0.010579 | 0.0157025 / -0.0051240 / -0.0105785 (0.8996858° / -0.2935817° / -0.6061041°) | Yes |
-| **AC power flow** | | | |
-| p gen_A, the slack (MW) | 53.860705 | 53.8607047 | Yes |
-| p gen_B / gen_D (MW) | 285 / 75 | 285 / 75 | Yes |
-| q gen_A (MVar) | 7.379326 | 7.3793263 | Yes |
-| p0 line_1 / line_2 / line_3 (MW) | 124.843189 / 164.017515 / 63.554834 | 124.8431893 / 164.0175153 / 63.5548337 | Yes |
-| p1 line_1 / line_2 / line_3 (MW) | -123.554834 / -161.787249 / -63.212751 | -123.5548337 / -161.7872494 / -63.2127506 | Yes |
-| q0 line_1 / line_2 / line_3 (MVar) | -1.811567 / 9.190894 / -4.388279 | -1.8115673 / 9.1908936 / -4.3882786 | Yes |
-| q1 line_1 / line_2 / line_3 (MVar) | 4.388279 / -4.730362 / 4.730362 | 4.3882786 / -4.7303617 / 4.7303617 | Yes |
-| Losses, sum of p0 + p1 (MW) | 3.860704 | 3.8607047 | Yes |
-| v_mag_pu zone_1 / zone_2 / zone_3 | 1 / 0.9902 / 0.985278 | 1.0 / 0.9901999827 / 0.9852781 | Yes |
-| v_ang zone_1 / zone_2 / zone_3, AC (radians) | 0 / -0.020992 / -0.026748 | 0 / -0.0209922 / -0.0267477 (0° / -1.2027647° / -1.5325288°) | Yes |
-
-The UI reproduces both halves of the example, the AC power flow included.
+> **💡 Key learnings**
+>
+> - **Power on a meshed network goes where physics sends it, not where it is sold.** In a
+>   triangle of lines, power from zone 1 to zone 3 flows partly the direct way and partly
+>   through zone 2, split by the lines' reactances. Once line_1 is full, sending more to
+>   zone 3 also pushes more onto that line, so the dispatch must work round it.
+> - **A price can sit between the generators' costs.** Zone 2's price, 11.25, is no
+>   generator's cost: it is the cost of a mix of more gen_D and less gen_A that serves one
+>   more MWh at zone 2 without overloading line_1.
+> - **The optimisation uses a linear power flow; an AC power flow checks it.** The linear
+>   model ignores losses and voltages, which keeps the problem fast. Fixing the dispatch
+>   and running an AC power flow shows what it left out: 3.86 MW of losses, about 1% of the
+>   load, covered by the slack generator, reactive power, and voltages that sag towards
+>   the zone with the most load.
 
 ## Bugs
 

@@ -2,7 +2,7 @@
 
 [Home](Home) · [Architecture](Architecture)
 
-Written against [d5aad1f44](https://github.com/transition-zero/tz-ps-composer/commit/d5aad1f44) on 19 Nov 2026.
+Written against [d5aad1f44](https://github.com/transition-zero/tz-ps-conductor/commit/d5aad1f44) on 19 Nov 2026.
 
 ## In short
 
@@ -138,7 +138,7 @@ Settle these with the owner before any code:
 Then:
 
 1. Write the design to `docs/specs/YYYY-MM-DD-x-framework-design.md`. Calliope's is
-   [`docs/specs/2026-10-01-calliope-framework-design.md`](https://github.com/transition-zero/tz-ps-composer/blob/main/docs/specs/2026-10-01-calliope-framework-design.md);
+   [`docs/specs/2026-10-01-calliope-framework-design.md`](https://github.com/transition-zero/tz-ps-conductor/blob/main/docs/specs/2026-10-01-calliope-framework-design.md);
    read "Packages and layers" and decision 20 (build order and what to cut).
 2. A framework is an epic. Run `/tz-skills:epic`, and create no sub-issues until the owner
    approves.
@@ -712,7 +712,7 @@ place.
 ### The Framework contract
 
 `Framework` in
-[`backend/libs/tz_ps_models/src/tz_ps_models/framework.py`](https://github.com/transition-zero/tz-ps-composer/blob/main/backend/libs/tz_ps_models/src/tz_ps_models/framework.py):
+[`backend/libs/tz_ps_models/src/tz_ps_models/framework.py`](https://github.com/transition-zero/tz-ps-conductor/blob/main/backend/libs/tz_ps_models/src/tz_ps_models/framework.py):
 
 | Member | Default | What reads it |
 | --- | --- | --- |
@@ -739,7 +739,7 @@ generic, so a new framework needs no new route
 ### The Solver port and its helpers
 
 `Solver`, `SolveRequest`, `SolverDependencies` and `SolveLimits` are in
-[`backend/libs/tz_ps_ports/src/tz_ps_ports/solver.py`](https://github.com/transition-zero/tz-ps-composer/blob/main/backend/libs/tz_ps_ports/src/tz_ps_ports/solver.py);
+[`backend/libs/tz_ps_ports/src/tz_ps_ports/solver.py`](https://github.com/transition-zero/tz-ps-conductor/blob/main/backend/libs/tz_ps_ports/src/tz_ps_ports/solver.py);
 the docstring of `Solver.solve` states what a solve writes. Neither existing solver reads
 `SolveRequest.cancellation`: each solve runs in a child process, and `LocalProcessSolver`
 kills it on a cancel. `backend/libs/tz_ps_solver_support` is what both solvers share:

@@ -2,7 +2,7 @@
 
 [Home](Home)
 
-Written against [d5aad1f44](https://github.com/transition-zero/tz-ps-composer/commit/d5aad1f44) on 20 Nov 2026.
+Written against [d5aad1f44](https://github.com/transition-zero/tz-ps-conductor/commit/d5aad1f44) on 20 Nov 2026.
 
 ## In short
 

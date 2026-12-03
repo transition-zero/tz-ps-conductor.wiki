@@ -119,7 +119,7 @@ Never shipped.
 ## Layers and import contracts
 
 - All packages install into one virtualenv, so nothing in Python stops one importing another.
-- The `[tool.importlinter]` section of [`backend/pyproject.toml`](https://github.com/transition-zero/tz-ps-composer/blob/main/backend/pyproject.toml) is the only enforcement.
+- The `[tool.importlinter]` section of [`backend/pyproject.toml`](https://github.com/transition-zero/tz-ps-conductor/blob/main/backend/pyproject.toml) is the only enforcement.
 - `make lint` runs it.
 
 ### The layers

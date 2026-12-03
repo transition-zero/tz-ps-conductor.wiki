@@ -9,7 +9,7 @@
 
 ## The composition root
 
-[`backend/src/tz_ps_conductor/dependencies.py`](https://github.com/transition-zero/tz-ps-composer/blob/main/backend/src/tz_ps_conductor/dependencies.py) builds everything a process shares.
+[`backend/src/tz_ps_conductor/dependencies.py`](https://github.com/transition-zero/tz-ps-conductor/blob/main/backend/src/tz_ps_conductor/dependencies.py) builds everything a process shares.
 
 - Nothing is held as a ready-made module-level instance.
 - The module keeps empty slots behind one re-entrant lock and fills them on first use.

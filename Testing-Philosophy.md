@@ -2,7 +2,7 @@
 
 [Home](Home) · [Architecture](Architecture)
 
-Written against [d5aad1f44](https://github.com/transition-zero/tz-ps-composer/commit/d5aad1f44) on 19 Nov 2026.
+Written against [d5aad1f44](https://github.com/transition-zero/tz-ps-conductor/commit/d5aad1f44) on 19 Nov 2026.
 
 **In short**
 
@@ -61,7 +61,7 @@ flowchart TB
 
 ### A test must be shown to fail
 
-Written in `backend/CLAUDE.md` ("Tests") and [`.claude/skills/nightly/prove-the-test.md`](https://github.com/transition-zero/tz-ps-composer/blob/main/.claude/skills/nightly/prove-the-test.md).
+Written in `backend/CLAUDE.md` ("Tests") and [`.claude/skills/nightly/prove-the-test.md`](https://github.com/transition-zero/tz-ps-conductor/blob/main/.claude/skills/nightly/prove-the-test.md).
 
 Name the one change to production code that should break the test. Make it, watch that test fail, then restore the code with the inverse edit. If the test stays green, fix the test, not the code.
 

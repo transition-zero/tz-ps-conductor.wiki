@@ -2,7 +2,7 @@
 
 [Home](Home)
 
-Written against [d5aad1f44](https://github.com/transition-zero/tz-ps-composer/commit/d5aad1f44) on 20 Nov 2026.
+Written against [d5aad1f44](https://github.com/transition-zero/tz-ps-conductor/commit/d5aad1f44) on 20 Nov 2026.
 
 **In short.** Conductor has one small formula language, used in two places. A **custom
 constraint** is a linear rule the solver must keep, such as "wind supplies at least 30% of the

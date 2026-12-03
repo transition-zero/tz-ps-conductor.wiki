@@ -21,11 +21,14 @@ The costs are entered as PyPSA's own overnight_cost, discount_rate and lifetime,
 annualises them when it solves. The battery's overnight_cost is its two parts summed per
 MW of power: 170,000 for the inverter plus 4 × 150,000 for the storage, 770,000 in all.
 
-Upstream downloads its solar series from model.energy. This walkthrough uses the committed
-series `backend/tests/fixtures/example_3_solar.csv` (8,760 hours of 2011), as the Python
-version `docs/examples/pypsa/example-3/build_the_data_centre_network.ipynb` does. The
-reference values below are PyPSA 1.4.0 with HiGHS 1.15.1 on the same file. The script
-expects the file next to it.
+Upstream downloads its solar series from model.energy. This walkthrough uses a fixed copy
+of it, 8,760 hours of 2011, as the Python version
+`docs/examples/pypsa/example-3/build_the_data_centre_network.ipynb` does.
+
+**Files to download**
+
+- [`example_3_solar.csv`](walkthroughs/pypsa-quickstart-3/inputs/example_3_solar.csv): the
+  time axis and the hourly solar availability, for steps 2 and 5.
 
 ## Steps
 
@@ -166,25 +169,38 @@ chart. A written formula takes no unit.
 ![Battery state of charge](images/walkthroughs/pypsa-quickstart-3/33-battery-state-of-charge.png)
 ![Network menu](images/walkthroughs/pypsa-quickstart-3/34-network-menu.png)
 
-## Results compared with PyPSA
+## Results
 
-| Quantity | UI | PyPSA | Match |
-|---|---|---|---|
-| Objective (Outcome) | 4.129 × 10⁷ | 41,292,841.86 | Yes, to the four figures shown |
-| Objective (solver log) | 4.1292841859e+07 | 41,292,841.86 | Yes |
-| Solar p_nom_opt | 709.685014 MW | 709.685014 MW | Yes |
-| Battery p_nom_opt | 342.58008 MW | 342.58008 MW | Yes |
-| Solar capex | 20,141,558.267 currency | 20,141,558.26 | Yes |
-| Battery capex | 18,716,311.835 currency | 18,716,311.84 | Yes |
-| Grid opex | 2,434,971.757 currency | 2,434,971.72 | Yes |
-| Grid energy | 20,291.431 MWh | 20,291.43 MWh | Yes |
-| Average cost | 47.138 | 47.137947 | Yes, to the three decimals shown |
-| Grid mean dispatch | 2.316373 MW | 2.316373 MW | Yes |
-| Battery state of charge, most | 1,370.320319 MWh | 1,370.32032 MWh | Yes |
+| Quantity | Value |
+|---|---|
+| Objective (Outcome) | 4.129 × 10⁷ |
+| Objective (solver log) | 4.1292841859e+07 |
+| Solar p_nom_opt | 709.685014 MW |
+| Battery p_nom_opt | 342.58008 MW |
+| Solar capex | 20,141,558.267 currency |
+| Battery capex | 18,716,311.835 currency |
+| Grid opex | 2,434,971.757 currency |
+| Grid energy | 20,291.431 MWh |
+| Average cost | 47.138 |
+| Grid mean dispatch | 2.316373 MW |
+| Battery state of charge, most | 1,370.320319 MWh |
 
-The UI reproduces PyPSA's answer to every digit it shows. Solar energy (948,678.39 MWh
-here, 906,635.8 MWh in PyPSA) is not compared: curtailed solar is free, so more than one
-dispatch reaches the same cost.
+Curtailed solar costs nothing, so more than one dispatch reaches the same cost, and the
+solar energy can differ from one solve to another.
+
+> **💡 Key learnings**
+>
+> - **Solar is built far beyond the demand.** A 100 MW load gets 710 MW of solar, because
+>   solar produces only part of the day and less in winter. The surplus at noon is either
+>   stored or curtailed.
+> - **Storage turns daytime solar into night-time supply.** The 4-hour battery, 343 MW,
+>   charges at midday and discharges at night, so the grid supplies only about 2% of the
+>   energy, mostly in winter.
+> - **Building beats buying.** Grid power costs 120 per MWh; with solar and the battery the
+>   average cost falls to about 47.
+> - **Investment and running costs are compared over the same year.** An overnight cost
+>   is spread over the lifetime at the discount rate, an annuity, so one year of capacity
+>   can be weighed against one year of grid purchases.
 
 ## Bugs
 

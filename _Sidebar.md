@@ -1,5 +1,11 @@
 **[Home](Home)**
 
+**Using the app**
+
+- [Walkthroughs](Walkthroughs)
+- [Glossary](Glossary)
+- [Expression language](Expression-Language)
+
 **Architecture**
 
 - [Overview](Architecture)
@@ -22,8 +28,3 @@
 - [Adding an object store](Adding-an-Object-Store)
 - [Testing philosophy](Testing-Philosophy)
 - [Testing review](Testing-Review)
-
-**Using the app**
-
-- [Walkthroughs](Walkthroughs)
-- [Expression language](Expression-Language)

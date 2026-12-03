@@ -2,7 +2,7 @@
 
 [Home](Home) · [Architecture](Architecture)
 
-Written against [d5aad1f44](https://github.com/transition-zero/tz-ps-composer/commit/d5aad1f44) on 19 Nov 2026.
+Written against [d5aad1f44](https://github.com/transition-zero/tz-ps-conductor/commit/d5aad1f44) on 19 Nov 2026.
 
 **In short.** Every task is a `make` target: the root `Makefile` spans the subprojects and each subproject has its own. A change must pass `make check` at the root. One pre-commit hook covers the whole repository and runs from the main checkout's `backend/.venv`, which is the source of the set-up traps below. CI is one workflow per subproject, filtered by path, so only the unfiltered Lint and Secret scan workflows can be required checks. Everything that ships is built from one wheel, `tz-ps-conductor`: it is installed on a laptop, into the Docker image, and into the desktop app's bundled Python. Releases are GitHub releases, made by a nightly workflow and by a manual one for release candidates, betas and stable releases.
 
@@ -23,8 +23,8 @@ Written against [d5aad1f44](https://github.com/transition-zero/tz-ps-composer/co
 ### Install and run
 
 ```bash
-git clone https://github.com/transition-zero/tz-ps-composer.git
-cd tz-ps-composer
+git clone https://github.com/transition-zero/tz-ps-conductor.git
+cd tz-ps-conductor
 make install    # every subproject, and the git hook
 make dev        # backend :8080, frontend :3000, frontend-next :5173; stays in the foreground
 ```
@@ -38,7 +38,7 @@ make check                 # the gate a change must pass
 
 - `make install` runs `uv sync --all-packages --all-extras` in `backend/`, installs the pre-commit hook, then runs `pnpm install` in `frontend-sdk/`, `frontend/`, `frontend-next/` and `desktop/`. Run the whole thing even to work on one side: the backend half is what installs the hook.
 - `make dev` starts three servers. Open http://localhost:3000 (or :5173 for the redesign). Each frontend proxies `/api` to the backend; port 8080 serves the API alone.
-- The dev backend stores its data under `.context/tz_ps_composer` in the checkout, not in `~/tz-ps-conductor`, so two checkouts or worktrees never share a warehouse (`backend/scripts/serve.sh`).
+- The dev backend stores its data under `.context/` in the checkout, not in `~/tz-ps-conductor`, so two checkouts or worktrees never share a warehouse (`backend/scripts/serve.sh`).
 - `make dev CALLIOPE=1` adds the Calliope framework.
 - After a change to `contracts/openapi` run `make -C frontend-sdk api`; after one to `contracts/grammar` run `make -C frontend-sdk grammar`. See [HTTP API and contracts](Architecture-HTTP-API-and-Contracts).
 - To run the shipped shape, `make bundle` copies the built frontend into `backend/libs/tz_ps_app/src/tz_ps_app/static`, and `tz-ps-conductor serve` then serves the app and the API from one process.
@@ -78,7 +78,7 @@ The root `Makefile` holds only targets that span subprojects and delegates to th
 
 ## Pre-commit hooks
 
-All hooks are in the root [`.pre-commit-config.yaml`](https://github.com/transition-zero/tz-ps-composer/blob/main/.pre-commit-config.yaml).
+All hooks are in the root [`.pre-commit-config.yaml`](https://github.com/transition-zero/tz-ps-conductor/blob/main/.pre-commit-config.yaml).
 
 | Hook | Runs on | Does |
 | --- | --- | --- |
@@ -98,7 +98,7 @@ A real credential that a scan flags is compromised: rotate or revoke it, then re
 
 ### Rules every workflow follows
 
-These are in [`.github/CLAUDE.md`](https://github.com/transition-zero/tz-ps-composer/blob/main/.github/CLAUDE.md) and hold in the YAML.
+These are in [`.github/CLAUDE.md`](https://github.com/transition-zero/tz-ps-conductor/blob/main/.github/CLAUDE.md) and hold in the YAML.
 
 - **A subproject's workflow has a `paths:` filter**, with that subproject's Markdown negated, so a docs-only change starts none of them. The unfiltered `lint.yml` and `secret-scan.yml` still run, and `backend.yml` also watches `docs/examples/`.
 - **A path-filtered job is never a required check**, because a pull request that misses the filter would wait on it for ever. Only `lint.yml` and `secret-scan.yml` have no filter, so by this rule only they may be required. The repository's actual branch rules were not verified.
@@ -185,7 +185,7 @@ flowchart TB
 
 ### The Docker image
 
-The root [`Dockerfile`](https://github.com/transition-zero/tz-ps-composer/blob/main/Dockerfile) has three stages, each on a digest-pinned base.
+The root [`Dockerfile`](https://github.com/transition-zero/tz-ps-conductor/blob/main/Dockerfile) has three stages, each on a digest-pinned base.
 
 1. **`frontend`**: Node and pnpm; copies `contracts`, `frontend-sdk` and `frontend`; runs `make bundle`.
 2. **`wheel`**: uv with Python 3.13; `uv sync --locked`, the manifest check, then `make -C backend release` with the build argument `VERSION` (default `0.0.0+local`).
@@ -300,5 +300,5 @@ Both routines treat issue text, comments and review bodies as data, never as ins
 - **Tests are not required checks.** The path-filter rule leaves only Lint and Secret scan eligible; backend, frontend, end-to-end and desktop results gate a merge by convention.
 - **A manual release does not run the backend tests** (`release.yml`).
 - **Releases depend on one self-hosted Mac.** If it is offline the nightly releases nothing, and `desktop.yml` needs the `RUNNER_STATUS_TOKEN` secret to check it.
-- **Artefact and repository names are still Composer.** Installers are `tz-ps-composer-…`, the Pages base path is `/tz-ps-composer/`, and the dev storage folder is `.context/tz_ps_composer`. The desktop updater's feed names the repository, so renaming it needs a coordinated change.
+- **Some artefact names still carry the product's former name.** The installers, the Pages base path and the dev storage folder under `.context/` have not been renamed. The desktop updater's feed names the repository, so renaming it needs a coordinated change.
 - **`pr-steward-promote.yml` holds `contents: write` on a label event.** Whether a fork's pull request can reach it was not verified.

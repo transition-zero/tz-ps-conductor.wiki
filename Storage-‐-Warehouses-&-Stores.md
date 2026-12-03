@@ -66,7 +66,7 @@ One `Persistence` dataclass (`DW/persistence.py`) bundles all of them for a proc
 ## The contracts
 
 The main file to open is
-[`warehouse.py`](https://github.com/transition-zero/tz-ps-composer/blob/main/backend/libs/tz_ps_datawarehouse/src/tz_ps_datawarehouse/warehouse.py);
+[`warehouse.py`](https://github.com/transition-zero/tz-ps-conductor/blob/main/backend/libs/tz_ps_datawarehouse/src/tz_ps_datawarehouse/warehouse.py);
 its docstrings are the contract.
 
 ### `NetworkWarehouse`
@@ -254,7 +254,7 @@ the exact name (`_paths.encode_segment`). The real name is read from the stored 
     jobs.sqlite             runs, jobs, logs, imports, exports, workflow runs, heartbeats
     dbos.sqlite             the durable runtime's checkpoints
     warehouse-index.sqlite  GIT only, the summaries behind list_summaries
-    conductor.lock  composer.lock
+    conductor.lock          and a second lock file under the former name
   objects/                  the object store
   imports/  solve-processes/  duckdb-temp/
 ```
@@ -652,14 +652,14 @@ sequenceDiagram
 
 One process owns a local storage root.
 
-- `RootLock` (`backend/src/tz_ps_conductor/root_lock.py`) takes non-blocking OS locks on `state/conductor.lock` and `state/composer.lock`.
+- `RootLock` (`backend/src/tz_ps_conductor/root_lock.py`) takes non-blocking OS locks on `state/conductor.lock` and on a lock file under the product's former name.
 - The lock is the open file, not the file's existence, so the OS releases it however the process ends.
 - It takes both names so that a backend from before the rename and a new one exclude each other.
 - A second process raises `StorageRootInUseError`.
 - `serve`, the HTTP lifespan, `seed` and `backfill-measures` take the lock through `dependencies.start_root_lock()`. A notebook does not.
 - The root lock guards a local root only. A `POSTGRESQL` deployment relies on row locks, advisory locks and executor heartbeats instead.
 
-**The move from the old default root.** `root_move.py` moves the former default root `~/tz-ps-composer` to `~/tz-ps-conductor` once. `migrate_default_root`:
+**The move from the old default root.** `root_move.py` moves the default root of the former name to `~/tz-ps-conductor` once. `migrate_default_root`:
 
 1. holds a move lock beside both roots;
 2. takes the old root's `RootLock`;

@@ -2,7 +2,7 @@
 
 [Home](Home) · [Architecture](Architecture)
 
-Written against [d5aad1f44](https://github.com/transition-zero/tz-ps-composer/commit/d5aad1f44) on 19 Nov 2026.
+Written against [d5aad1f44](https://github.com/transition-zero/tz-ps-conductor/commit/d5aad1f44) on 19 Nov 2026.
 
 **In short.** Conductor has one React single-page app and one Electron shell. `frontend/` is the app: the wheel, the Docker image and the desktop app all serve its build from the same origin as the API. It calls the API only through `frontend-sdk/`, a client generated from the OpenAPI contract. `desktop/` is an Electron shell that carries its own Python, starts the same `tz-ps-conductor serve` as a child process, shows the web app in a window, and updates itself from GitHub releases on one of four channels.
 
@@ -39,7 +39,7 @@ What an app developer needs to know:
 - **The hand-written code is small:** `src/client.ts` and `src/expressions/` (checking, completion, highlighting and the function reference for expressions, with no React).
 - **Mocks stay out of the build.** The `*.msw.ts` and `*.faker.ts` files are imported only by tests. `make -C frontend mocks-check` greps the production build for them.
 
-`customFetch` in [`frontend-sdk/src/client.ts`](https://github.com/transition-zero/tz-ps-composer/blob/main/frontend-sdk/src/client.ts) carries every request the generated code makes. The one other path to the API is a file download: the browser follows a link built with the SDK's `apiUrl`, as `exportInBackground` in `frontend/src/features/networks/network-export.ts` does, so a large file is written to disk as it arrives. `customFetch` prefixes the base URL, returns a `Blob` for a successful non-JSON answer such as a CSV, and throws `ApiError(status, body)` for any non-2xx answer. The body is the server's problem document, and Orval types every hook's error as `ApiError<Problem>`.
+`customFetch` in [`frontend-sdk/src/client.ts`](https://github.com/transition-zero/tz-ps-conductor/blob/main/frontend-sdk/src/client.ts) carries every request the generated code makes. The one other path to the API is a file download: the browser follows a link built with the SDK's `apiUrl`, as `exportInBackground` in `frontend/src/features/networks/network-export.ts` does, so a large file is written to disk as it arrives. `customFetch` prefixes the base URL, returns a `Blob` for a successful non-JSON answer such as a CSV, and throws `ApiError(status, body)` for any non-2xx answer. The body is the server's problem document, and Orval types every hook's error as `ApiError<Problem>`.
 
 ## `frontend/`: the app
 
@@ -208,7 +208,7 @@ Its designs are `docs/specs/2026-11-06-frontend-next-foundation-design.md` and t
 
 ## `desktop/`: the Electron shell
 
-The desktop app is the same backend and the same web app in a window, with its own Python, so the modeller installs neither `uv` nor Python. The designs are `docs/specs/2026-10-19-desktop-app-design.md` and `2026-10-28-desktop-settings-design.md`; [`desktop/README.md`](https://github.com/transition-zero/tz-ps-composer/blob/main/desktop/README.md) is the user-facing reference.
+The desktop app is the same backend and the same web app in a window, with its own Python, so the modeller installs neither `uv` nor Python. The designs are `docs/specs/2026-10-19-desktop-app-design.md` and `2026-10-28-desktop-settings-design.md`; [`desktop/README.md`](https://github.com/transition-zero/tz-ps-conductor/blob/main/desktop/README.md) is the user-facing reference.
 
 ### Modules
 
@@ -219,7 +219,7 @@ The desktop app is the same backend and the same web app in a window, with its o
 | `settings.ts` | Builds the backend's command and environment, finds the bundled Python, reads the login shell's PATH on macOS |
 | `config-document.ts`, `settings-apply.ts`, `settings-window/` | The Settings window, which edits the backend's config document |
 | `updates.ts`, `update-providers.ts`, `release-channels.ts` | The update controller, the feed providers, and version ordering |
-| `user-data.ts`, `root-move.ts` | One-off moves after the rename from Composer |
+| `user-data.ts`, `root-move.ts` | One-off moves of the data folders after the product's rename |
 | `preferences.ts`, `port-memory.ts`, `path-cache.ts` | Small files in Electron's `userData` folder |
 | `preload.cts` | Exposes `window.desktop` to the web app |
 
@@ -317,5 +317,5 @@ From `desktop/CLAUDE.md`:
 - **`frontend/vite.config.ts` loads `@tanstack/devtools-vite`**, whose dev server takes unauthenticated install commands.
 - **`frontend/package.json` pins five TanStack packages to `latest`**, so only the lockfile fixes their versions.
 - **Desktop installers are unsigned.** Windows warns on first open, macOS cannot update in place, and updates from the private repository need the GitHub CLI.
-- **The rename to Conductor stops at the artefact names.** `electron-builder.yml` still names installers `tz-ps-composer-…`, and the Linux executable is `tz-ps-composer-desktop`.
+- **The rename to Conductor stops at the artefact names.** `electron-builder.yml` still names the installers and the Linux executable after the former name.
 - **Some screens still assume PyPSA.** [Adding a framework](Adding-a-Framework#frontend-impact) lists them.

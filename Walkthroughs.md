@@ -1,20 +1,20 @@
 **In short**
 
-- Each walkthrough builds one of PyPSA's examples in Conductor's UI, starting from an empty project.
-- It then runs the network and checks the answer against PyPSA's.
-- All six match PyPSA.
+- Each walkthrough builds one of PyPSA's examples in Conductor's UI, starting from an empty project, and solves it.
+- Each lists the files it uses, ready to download, and ends with its key learnings.
+- New to the terms? See the [Glossary](Glossary).
 - What got in the way is filed as an issue labelled `walkthrough`. See [Findings](#findings).
 
 ## The walkthroughs
 
-| Walkthrough | Models | Matches PyPSA |
+| Walkthrough | Models | What you learn |
 |---|---|---|
-| [Quickstart 1](Walkthrough-PyPSA-Quickstart-1) | Two-zone market with a congested line and quadratic costs | **Yes**<ul><li>Objective 39,450</li><li>Prices 19.00009 / 35.00011</li><li>Congestion rent 6,400.008</li></ul> |
-| [Quickstart 2](Walkthrough-PyPSA-Quickstart-2) | Three-zone market with linear and AC power flow | **Yes**<ul><li>Objective 2,835</li><li>AC power flow losses 3.860704 MW</li><li>V Mag Pu 1 / 0.9902 / 0.985278</li></ul> |
-| [Quickstart 3](Walkthrough-PyPSA-Quickstart-3) | Solar and battery sizing for a data centre over 8,760 hours | **Yes**<ul><li>Objective 41,292,841.86</li><li>Solar 709.685014 MW</li><li>Battery 342.58008 MW</li><li>Solar energy is not unique, so it is not compared</li></ul> |
-| [Capacity expansion, single node](Walkthrough-PyPSA-Capacity-Expansion-Single-Node) | Wind, solar, battery and hydrogen for one node over 2,920 3-hour timesteps | **Yes**, with weightings of 3 set from the spacing<ul><li>Objective 10,132,586,933.38</li><li>Price 139.501934</li><li>Every capacity and cost, to the digit</li></ul> |
-| [Capacity expansion, three nodes](Walkthrough-PyPSA-Capacity-Expansion-Three-Nodes) | Three Australian regions in three stages: renewables, storage, HVDC | **Yes**, with weightings of 3 set from the spacing<ul><li>Objectives 31,635,086,948.61 / 14,034,045,471.28 / 12,984,993,665.65</li><li>Every capacity, store size, price and dual</li></ul> |
-| [Unit commitment](Walkthrough-PyPSA-Unit-Commitment) | Coal and gas on one bus in 9 cases: part load, up and down times, start-up and shut-down costs, ramp limits | **Yes**, all 9 cases<ul><li>Objectives 356,000 / 306,150 / 486,000 / 491,025 / 40 / 950,000 / 1,675,000 / 1,149,000 / 2,227,450</li><li>Every status series but one tie</li><li>The rolling horizon is solved as one window</li></ul> |
+| [Quickstart 1](Walkthrough-PyPSA-Quickstart-1) | Two-zone market with a congested line and quadratic costs | Why prices differ between zones, and what congestion rent is |
+| [Quickstart 2](Walkthrough-PyPSA-Quickstart-2) | Three-zone market with linear and AC power flow | How power splits over lines, and what losses and voltages an AC power flow adds |
+| [Quickstart 3](Walkthrough-PyPSA-Quickstart-3) | Solar and battery sizing for a data centre over 8,760 hours | How a model sizes solar and storage against buying from the grid |
+| [Capacity expansion, single node](Walkthrough-PyPSA-Capacity-Expansion-Single-Node) | Wind, solar, battery and hydrogen for one node over 2,920 3-hour timesteps | Why a renewable system needs both daily and seasonal storage, and how snapshot weightings shrink a model |
+| [Capacity expansion, three nodes](Walkthrough-PyPSA-Capacity-Expansion-Three-Nodes) | Three Australian regions in three stages: renewables, storage, HVDC | What storage and transmission each save, and how to read a constraint's dual |
+| [Unit commitment](Walkthrough-PyPSA-Unit-Commitment) | Coal and gas on one bus in 9 cases: part load, up and down times, start-up and shut-down costs, ramp limits, rolling horizon | How on/off limits on power plants raise the cost, and what a rolling horizon is |
 
 ## How they were built
 
@@ -53,11 +53,7 @@ Each finding is a GitHub issue labelled `walkthrough`:
 
 **Running**
 
-- The **Solve** dialog's **Method** runs a power flow: **Fix optimal dispatch**, then **Power flow**, gives PyPSA's AC power flow to 1e-6, losses and voltages included.
+- The **Solve** dialog's **Method** runs a power flow: **Fix optimal dispatch**, then **Power flow**, gives an AC power flow, losses and voltages included.
 - A solved version can be solved again with other options, such as a MIP gap, without a copy of the network.
 - The solver log shows the MIP gap reached HiGHS ("tolerance: 50%").
 
-**Matching PyPSA**
-
-- With weightings set from the spacing, three solves on a growing network match PyPSA to 1e-15, duals included.
-- All nine unit commitment cases match PyPSA's objective to the digit, and every on/off series but one tie.

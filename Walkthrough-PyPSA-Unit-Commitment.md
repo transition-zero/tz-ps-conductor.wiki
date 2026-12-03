@@ -113,7 +113,7 @@ with sloped lines rather than steps.
 ![Status](images/walkthroughs/pypsa-unit-commitment/14-status.png)
 
 coal · start_up reads 0, 1, 1, 1, though coal starts no time. With no start-up cost the
-solver may set it to 1, as PyPSA does; nothing on the column or the page says so.
+solver may set it to 1; nothing on the column or the page says so.
 
 ![Start-up](images/walkthroughs/pypsa-unit-commitment/15-start-up.png)
 
@@ -248,52 +248,63 @@ Switching on **Linearised unit commitment** under **Advanced → PyPSA** also tu
 
 ![MIP gap log](images/walkthroughs/pypsa-unit-commitment/35-mip-gap-log.png)
 
-## Results compared with PyPSA
+## Results
 
-PyPSA 1.4.0 with HiGHS 1.15.1, upstream's code for each case. "Status" is each committable
-generator's on/off series, read from the series page's **Download → CSV**. The start-up and
-shut-down costs are PyPSA's `n.statistics.opex(cost_types=["start_up_cost"])` and
-`["shut_down_cost"]`, which the notebook does not print. The UI solves with HiGHS 1.16.0.
+"Status" is each committable generator's on/off series, read from the series page's
+**Download → CSV**.
 
-| Case | Quantity | UI | PyPSA | Match |
-|---|---|---|---|---|
-| Minimum part load | Objective | 356,000 | 356,000 | Yes |
-| | coal p / status | 4000, 6000, 5000, 0 / 1, 1, 1, 0 | same | Yes |
-| | gas p / status | 0, 0, 0, 800 / 0, 0, 0, 1 | same | Yes |
-| Minimum up time | Objective | 306,150 | 306,150 | Yes |
-| | coal p / status | 3900, 0, 4900, 3000 / 1, 0, 1, 1 | same | Yes |
-| | gas p / status | 100, 800, 100, 0 / 1, 1, 1, 0 | same | Yes |
-| Minimum down time | Objective | 486,000 | 486,000 | Yes |
-| | coal p / status | 0, 0, 3000, 8000 / 0, 0, 1, 1 | same | Yes |
-| | gas p / status | 3000, 800, 0, 0 / 1, 1, 0, 0 | same | Yes |
-| Start-up and shut-down costs | Objective | 491,025 | 491,025 | Yes |
-| | coal start_up / shut_down | 0, 0, 1, 0 / 1, 0, 0, 0 | same | Yes |
-| | gas shut_down | 0, 0, 1, 0 | same | Yes |
-| | coal Start-up opex / gas Shut-down opex | 5,000 / 25 | 5,000 / 25 | Yes |
-| | coal / gas Opex | 225,000 / 266,025 | 225,000 / 266,025 | Yes |
-| | coal_start_ups (formula chart) | 1 | 1 | Yes |
-| Time-varying costs | Objective | 40 | 40 | Yes |
-| | cheap-committable start_up / shut_down | 1, 1, 0, 0, 0 / 0, 0, 0, 0, 1 | same | Yes |
-| Ramp limits | Objective | 950,000 | 950,000 | Yes |
-| | coal p | 4000, 5000, 6000, 7000, 5000, 3000 | same | Yes |
-| | gas p | 0, 2000, 1000, 0, 2000, 0 | same | Yes |
-| Ramp limits with expansion | Objective | 1.675 × 10⁶ | 1,675,000 | Yes, to 4 figures |
-| | coal p_nom_opt | 5,000 MW | 5,000 MW | Yes |
-| | coal p | 4000, 4500, 5000, 5000, 4000, 3000 | same | Yes |
-| Ramp limits at start-up and shut-down | Objective | 1.149 × 10⁶ | 1,149,000 | Yes, to 4 figures |
-| | coal p / status | 0, 0, 1000, 3000, 4000, 1500, 0 / 0, 0, 1, 1, 1, 1, 0 | same | Yes |
-| | gas p | 0, 200, 6000, 4000, 3000, 500, 0 | same | Yes |
-| Rolling horizon, one window | Objective | 2.227 × 10⁶ | 2,227,450 | Yes, to 4 figures |
-| | coal status | 1, 1, 0, 0, then 1, 1, 1, 0, 0 five times, then 1 | same | Yes |
-| | Objective with MIP gap 0.5, same version | 2.227 × 10⁶ | 2,227,450 | Yes, to 4 figures |
-| Rolling horizon, upstream's six windows | Total cost of the joined result | 2.227 × 10⁶ | 2,225,000 fuel + 1,450 start-up + 1,000 shut-down = 2,227,450 | Same cost |
+| Case | Quantity | Value |
+|---|---|---|
+| Minimum part load | Objective | 356,000 |
+| | coal p / status | 4000, 6000, 5000, 0 / 1, 1, 1, 0 |
+| | gas p / status | 0, 0, 0, 800 / 0, 0, 0, 1 |
+| Minimum up time | Objective | 306,150 |
+| | coal p / status | 3900, 0, 4900, 3000 / 1, 0, 1, 1 |
+| | gas p / status | 100, 800, 100, 0 / 1, 1, 1, 0 |
+| Minimum down time | Objective | 486,000 |
+| | coal p / status | 0, 0, 3000, 8000 / 0, 0, 1, 1 |
+| | gas p / status | 3000, 800, 0, 0 / 1, 1, 0, 0 |
+| Start-up and shut-down costs | Objective | 491,025 |
+| | coal start_up / shut_down | 0, 0, 1, 0 / 1, 0, 0, 0 |
+| | gas shut_down | 0, 0, 1, 0 |
+| | coal Start-up opex / gas Shut-down opex | 5,000 / 25 |
+| | coal / gas Opex | 225,000 / 266,025 |
+| | coal_start_ups (formula chart) | 1 |
+| Time-varying costs | Objective | 40 |
+| | cheap-committable start_up / shut_down | 1, 1, 0, 0, 0 / 0, 0, 0, 0, 1 |
+| Ramp limits | Objective | 950,000 |
+| | coal p | 4000, 5000, 6000, 7000, 5000, 3000 |
+| | gas p | 0, 2000, 1000, 0, 2000, 0 |
+| Ramp limits with expansion | Objective | 1.675 × 10⁶ (1,675,000 in the solver log) |
+| | coal p_nom_opt | 5,000 MW |
+| | coal p | 4000, 4500, 5000, 5000, 4000, 3000 |
+| Ramp limits at start-up and shut-down | Objective | 1.149 × 10⁶ (1,149,000 in the solver log) |
+| | coal p / status | 0, 0, 1000, 3000, 4000, 1500, 0 / 0, 0, 1, 1, 1, 1, 0 |
+| | gas p | 0, 200, 6000, 4000, 3000, 500, 0 |
+| Rolling horizon, one window | Objective | 2.227 × 10⁶ |
+| | coal status | 1, 1, 0, 0, then 1, 1, 1, 0, 0 five times, then 1 |
+| | Objective with MIP gap 0.5, same version | 2.227 × 10⁶ |
 
-The UI reproduces every one of the nine answers, on/off series included, but for one tie;
-the three largest objectives are shown to four significant figures only.
-In the time-varying case, cheap-committable's last hour (off here, on in PyPSA) is not
-compared: 10 of stand-by cost, or 0.1 MW from expensive-fallback at 100, cost the same.
-The rolling horizon is solved as one 30-timestep problem, which here costs the same as
-upstream's six windows; with a longer load profile it need not.
+In the time-varying case, cheap-committable's last hour can be on or off at the same cost:
+10 of stand-by cost, or 0.1 MW from expensive-fallback at 100, cost the same.
+
+> **💡 Key learnings**
+>
+> - **A power plant is not a tap.** Unit commitment adds the on/off decision, and with it
+>   the limits of real plants: a minimum output while on, minimum times on and off, the
+>   cost of starting and stopping, and how fast output can change. Each limit stops the
+>   cheap coal plant from following the load exactly, so dearer gas fills the gaps and the
+>   cost rises.
+> - **On/off decisions make the problem much harder.** Each is a yes or no, which makes a
+>   mixed-integer problem. Its solve time grows fast with the number of plants and
+>   timesteps, and a MIP gap trades a little accuracy for a much faster answer.
+> - **Rolling horizon.** Besides accounting for imperfect forecast horizons in reality,
+>   rolling horizon optimisation can also help manage computational complexity by
+>   breaking up large problems into smaller chunks. The limited foresight leads to
+>   suboptimal operational decisions, resulting in additional system costs compared to the
+>   perfect foresight case. Here the 30 hours are solved as one window, with perfect
+>   foresight; on this short, repeating load the six windows of a rolling horizon would
+>   cost the same, but on a longer, less regular profile they need not.
 
 ## Bugs
 

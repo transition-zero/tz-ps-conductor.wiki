@@ -1,10 +1,28 @@
 # Conductor
 
-Conductor keeps power system networks and solves them with an energy modelling framework such
-as PyPSA. On a versioned warehouse, the default, it also keeps every version of each. This wiki
-explains how it is built and how to work on it. The repository is
-[transition-zero/tz-ps-composer](https://github.com/transition-zero/tz-ps-composer); Conductor
-was named Composer until 17 Nov 2026.
+Conductor is an app for building models of power systems and solving them.
+
+- **Build a network.** A network describes a power system: its buses (nodes), generators,
+  loads, lines, storage and the hours it runs over. You build it in the web or desktop
+  app, or from Python.
+- **Solve it.** Conductor hands the network to an energy modelling framework, today
+  [PyPSA](https://pypsa.org), which works out the cheapest way to run the system, or to
+  build and run it. You read the results in the app's tables and charts.
+- **Keep every version.** Each saved change and each solve is stored as a numbered
+  version, so you can go back to, copy or solve again any earlier state of a network.
+
+New to the terms? See the [Glossary](Glossary).
+
+## How to use it
+
+- [Walkthroughs](Walkthroughs): PyPSA examples built and solved step by step in the app,
+  with the files to download and the key learnings of each.
+- [Glossary](Glossary): the power system and PyPSA terms the walkthroughs use.
+- [The expression language](Expression-Language): how to write a custom constraint and a
+  custom statistic.
+
+The rest of this wiki explains how Conductor is built and how to work on it. The
+repository is [transition-zero/tz-ps-conductor](https://github.com/transition-zero/tz-ps-conductor).
 
 ## How it is built
 
@@ -38,14 +56,7 @@ was named Composer until 17 Nov 2026.
   hold.
 - [Testing review](Testing-Review): what the suites cover today and where they are thin.
 
-## How it is used
-
-- [Walkthroughs](Walkthroughs): PyPSA examples built and solved in the app's UI, each checked
-  against PyPSA, with the findings.
-- [The expression language](Expression-Language): how to write a custom constraint and a
-  custom statistic.
-
 The architecture and testing pages were written against commit
-[d5aad1f44](https://github.com/transition-zero/tz-ps-composer/commit/d5aad1f44) on 19 Nov 2026.
+[d5aad1f44](https://github.com/transition-zero/tz-ps-conductor/commit/d5aad1f44) on 19 Nov 2026.
 The rules a change must follow live in the repository's `CLAUDE.md` files and win where a page
 here disagrees.

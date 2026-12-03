@@ -12,7 +12,7 @@ turbine) at least cost. Load shedding at 2,000 EUR/MWh keeps it feasible.
 
 Upstream keeps every third hour of the year: 2,920 timesteps, each weighted 3 hours
 (`n.snapshot_weightings = 3`). Step 3 sets the same weightings from the time axis's
-spacing, so one run gives upstream's answer.
+spacing.
 
 **Data.** The series are upstream's own file
 (`https://tubcloud.tu-berlin.de/s/9toBssWEdaLgHzq/download/time-series.csv`), cut to every
@@ -39,6 +39,17 @@ hydrogen,grey
 The Python version is
 `docs/examples/pypsa/capacity-expansion-planning-single-node/plan_capacity_for_one_electricity_node.ipynb`.
 
+**Files to download**
+
+- [`time-series-3h.csv`](walkthroughs/pypsa-capacity-expansion-single-node/inputs/time-series-3h.csv):
+  the time axis, the demand (`load_mw`) and the wind and solar availability (`wind_pu`,
+  `pv_pu`), every third hour of 2019. For steps 2, 5 and 6.
+- [`carriers.csv`](walkthroughs/pypsa-capacity-expansion-single-node/inputs/carriers.csv):
+  the nine carriers and their colours, for step 4.
+- [`time-series.csv`](walkthroughs/pypsa-capacity-expansion-single-node/upstream/time-series.csv)
+  and [`prepare.py`](walkthroughs/pypsa-capacity-expansion-single-node/prepare.py): the
+  hourly file as published, and the script that cuts it to every third hour.
+
 ## Steps
 
 ### 1. Create the project
@@ -59,7 +70,7 @@ Click **New network**. Name: `Electricity and hydrogen`. Under **Time axis**, ch
 
 ### 3. Weight each timestep 3 hours
 
-In the facts on the **Overview**, click **Weightings**, then **Weight by spacing**. Weightings now read 3 at every snapshot, as upstream sets them.
+In the facts on the **Overview**, click **Weightings**, then **Weight by spacing**. Weightings now read 3 at every snapshot.
 
 ![Edit snapshot weightings](images/walkthroughs/pypsa-capacity-expansion-single-node/05-weightings-dialog.png)
 
@@ -141,7 +152,7 @@ The draft holds 22 changes. Click **Save version**, give it the title `Component
 
 ### 10. Solve the model
 
-Click **Solve**. Keep Method **Optimize** and the defaults, and click **Solve**. The Solve page follows the run until it succeeds. Hover the objective for its full value: it is upstream's.
+Click **Solve**. Keep Method **Optimize** and the defaults, and click **Solve**. The Solve page follows the run until it succeeds. Hover the objective for its full value.
 
 ![Solve dialog](images/walkthroughs/pypsa-capacity-expansion-single-node/20-solve-dialog.png)
 
@@ -161,7 +172,7 @@ Click **View results**. With **Results** on, p_nom_opt in the Generators, Storag
 
 ### 12. Costs and energy
 
-In each grid, click **Columns** and tick **Capex** under Statistics (and **Opex** in Generators, **Withdrawal** in Loads). Capex, opex and the load's 66.27 TWh match upstream.
+In each grid, click **Columns** and tick **Capex** under Statistics (and **Opex** in Generators, **Withdrawal** in Loads). The load withdraws 66.27 TWh.
 
 ![Generator costs](images/walkthroughs/pypsa-capacity-expansion-single-node/26-generator-costs.png)
 
@@ -187,30 +198,42 @@ Open **Overview**. Its Installed capacity card counts p_nom only: 10.9 GW, all l
 
 ![Installed capacity on the Overview](images/walkthroughs/pypsa-capacity-expansion-single-node/31-overview-installed-capacity.png)
 
-## Results compared with PyPSA
+## Results
 
-PyPSA 1.4.0 with HiGHS 1.15.1, upstream's code on the same files, snapshot weight 3. Its
-objective and capacities equal the published ones on docs.pypsa.org (total 10.13258693
-bn EUR, wind 32.583318 GW, store 3,672.19 GWh).
+| Quantity | Value |
+|---|---|
+| Objective (step 10) | 10,132,586,933.37859 |
+| Wind | 32,583.318314 MW |
+| Solar | 26,089.521123 MW |
+| Battery | 14,047.946668 MW |
+| Electrolysis | 3,118.498489 MW |
+| Turbine | 9,692.63366 MW |
+| Hydrogen store | 3,672,190.854893 MWh |
+| Capex: wind, solar, battery | 4,180,646,002.61; 1,684,343,223.80; 1,124,632,795.07 |
+| Capex: electrolysis, turbine, store | 739,953,811.64; 1,424,006,733.34; 688,179,482.25 |
+| Load shedding opex | 290,824,884.667485 |
+| Load withdrawal | 66,266,089.12 MWh |
+| Hours covered | 8,760 |
+| Mean electricity price | 139.501934 currency/MWh |
 
-| Quantity | UI | PyPSA | Match |
-|---|---|---|---|
-| Objective (step 10) | 10,132,586,933.37859 | 10,132,586,933.378593 | Yes |
-| Wind | 32,583.318314 MW | 32,583.318314 MW | Yes |
-| Solar | 26,089.521123 MW | 26,089.521123 MW | Yes |
-| Battery | 14,047.946668 MW | 14,047.946668 MW | Yes |
-| Electrolysis | 3,118.498489 MW | 3,118.498489 MW | Yes |
-| Turbine | 9,692.63366 MW | 9,692.633660 MW | Yes |
-| Hydrogen store | 3,672,190.854893 MWh | 3,672,190.854893 MWh | Yes |
-| Capex: wind, solar, battery | 4,180,646,002.61; 1,684,343,223.80; 1,124,632,795.07 | 4.180646, 1.684343, 1.124633 G | Yes |
-| Capex: electrolysis, turbine, store | 739,953,811.64; 1,424,006,733.34; 688,179,482.25 | 0.739954, 1.424007, 0.688179 G | Yes |
-| Load shedding opex | 290,824,884.667485 | 290.824885 M | Yes |
-| Load withdrawal | 66,266,089.12 MWh | 66.266088 TWh | Yes (2e-8) |
-| Hours covered | 8,760 | 8,760 | Yes |
-| Mean electricity price | 139.501934 currency/MWh | 139.501934 EUR/MWh | Yes |
-
-The UI reproduces upstream's objective, every capacity, the costs, the energy and the
-price to the digit, in one solve with no hand rescaling.
+> **💡 Key learnings**
+>
+> - **A system run on wind and solar needs storage at two time scales.** The battery
+>   shifts solar from day to night. Hydrogen, made by electrolysis, held in an underground
+>   store and burnt in a turbine, shifts energy between seasons: the store fills from
+>   February to October and empties over the winter.
+> - **Cheap to store a lot, dear to move it fast.** Hydrogen loses most of its energy on
+>   the round trip (0.62 × 0.41, about 25% comes back), but its store is cheap per MWh, so
+>   it holds 3.7 TWh, about 87 times the battery's 42 GWh (14 GW for 3 hours). The battery
+>   is efficient but dear per MWh, so it covers only a few hours.
+> - **Load shedding is a safety valve with a price.** At 2,000 per MWh it meets about 0.2%
+>   of the demand, in the tightest hours, where building more would cost more than going
+>   without.
+> - **Wind and solar are overbuilt.** About 59 GW of them serve a peak of 10.9 GW, because
+>   they produce only part of the time.
+> - **Snapshot weightings trade detail for speed.** Keeping every third hour and weighting
+>   each 3 makes the problem three times smaller while energy and costs still add up to a
+>   full year, 8,760 hours. The cost is that peaks and swings within the 3 hours are lost.
 
 ## Bugs
 

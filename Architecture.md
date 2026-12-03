@@ -14,7 +14,7 @@
 
 This page is the map; each section links to the page that explains the part.
 
-The words used in this guide are those of [`GLOSSARY.md`](https://github.com/transition-zero/tz-ps-composer/blob/main/GLOSSARY.md):
+The words used in this guide are those of [`GLOSSARY.md`](https://github.com/transition-zero/tz-ps-conductor/blob/main/GLOSSARY.md):
 - a *modeller* builds a *network* of *components* in a *project*, a *framework* defines the component types 
 - a *solver* solves the network for that framework, and each *run* writes its results as a new *version* of the network.
 
@@ -137,7 +137,7 @@ Most of these are rules that a test or a lint enforces. Ideas 8 and 10 are conve
 9. **One vocabulary for names.**
    - A function's leading verb says what it does and what happens when the thing is absent (`get_` raises, `find_` answers `None`).
    - A test reads the table in `backend/CLAUDE.md` and fails on a verb that is not in it.
-   - See the Naming section of [`backend/CLAUDE.md`](https://github.com/transition-zero/tz-ps-composer/blob/main/backend/CLAUDE.md#naming).
+   - See the Naming section of [`backend/CLAUDE.md`](https://github.com/transition-zero/tz-ps-conductor/blob/main/backend/CLAUDE.md#naming).
 10. **A test must be shown to fail.**
     - A new test is run against the one change to production code that should break it.
     - Nothing records that this was done.
@@ -240,7 +240,7 @@ keep their data in the same folder.
 | The desktop app | <ul><li>An installer.</li><li>It carries its own Python runtime with every released backend package.</li><li>It includes PyPSA, and not the optional Calliope packages.</li></ul> | `~/tz-ps-conductor`: <ul><li>`projects/` and `.git/` hold the warehouse.</li><li>`state/` holds runs and checkpoints.</li><li>`objects/` holds handovers.</li></ul> |
 | The wheel | <ul><li>`uv tool install` of the one `tz-ps-conductor` wheel.</li><li>It holds the same packages and the built `frontend/`.</li></ul> | The same folder as the desktop app. |
 | A container | <ul><li>The image, built with `DATABASE=git` or `DATABASE=postgresql`.</li></ul> | <ul><li>With `git`: a mounted storage root.</li><li>With `postgresql`: one database holds the warehouse, the run records and the workflow checkpoints.</li><li>With `postgresql`, a mounted root still holds the object store, scratch space and logs.</li></ul> |
-| A checkout | <ul><li>`make dev` at the root.</li><li>The backend is on port 8080.</li><li>`frontend/` is on port 3000 and proxies the API.</li></ul> | `.context/tz_ps_composer` in the checkout. |
+| A checkout | <ul><li>`make dev` at the root.</li><li>The backend is on port 8080.</li><li>`frontend/` is on port 3000 and proxies the API.</li></ul> | `.context/` in the checkout. |
 
 [Build, CI and release](Architecture-Build-CI-and-Release) has the commands for each.
 
