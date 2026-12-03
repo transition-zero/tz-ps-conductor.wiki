@@ -1,4 +1,4 @@
-<img src="images/conductor-logo.svg" alt="Conductor logo" width="96" align="right">
+<img src="images/conductor-logo.svg" alt="Conductor logo" width="80">
 
 # Conductor
 
