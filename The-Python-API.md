@@ -14,8 +14,10 @@
 - create, read, save, copy, rename and delete;
 - version history: `list_versions`, `compare_versions`, `restore_version`;
 - series reads and writes;
-- the partial edits: `update_components`, `update_timesteps`, `update_constraints`, and the like;
+- the partial edits: `update_components`, `update_timesteps`, `slice_timesteps`, `update_constraints`, and the like;
 - results;
+- the reads worked out in storage: `read_component_columns`, `read_series_aggregates` and `read_grouped_values`;
+- a network's views: `get_views`;
 - file import and export.
 
 `Project.create`, `Project.get` and `Project.list_projects` pull the warehouse from the composition root.
@@ -28,7 +30,8 @@
 ## `Network`
 
 - It wraps a `NetworkModel` and the `VersionInfo` it was loaded from or last saved as.
-- It offers the self-named call over each `Project` method (`save`, `get_results`, `has_results`, `list_versions`), and `solve`.
+- It offers the self-named call over each `Project` method (`save`, `get_results`, `has_results`, `list_versions`, `export`), and `solve`.
+- `validate` raises one error listing every problem. `save` and `solve` call it first.
 - It keeps a digest of the saved model, so `has_unsaved_changes` needs no read.
 
 `add_component`, `add_or_replace_component` and `set_timesteps` answer the network, so they chain:
