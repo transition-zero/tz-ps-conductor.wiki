@@ -3,7 +3,7 @@
 **In short**
 
 - Every long piece of work is a DBOS workflow. There is no non-durable path.
-  - That covers a solve, a network file import, a network file export, the measures backfill, a workflow run and a scheduled job.
+  - That covers a solve, a network file import, a network file export, the measures backfill, the figures backfill, a workflow run and a scheduled job.
 - A job's record is written to its store before anything is queued, and a cancel is recorded before the workflow is touched.
   - Start-up sweeps repair whatever a crash leaves between the two.
 - Each solve attempt runs in a child process of its own, under a memory limit.
@@ -21,7 +21,7 @@ Every job follows the same four moves. A solve or an export also starts a child 
 
 ```mermaid
 flowchart LR
-    caller(["Caller<br/>a route or the Python API"])
+    caller(["Caller<br/>a route, an MCP tool or the Python API"])
     record["1 · Record<br/>the job, in its store"]
     queue["2 · Queue<br/>a DBOS workflow"]
     steps["3 · Run the steps<br/>each one checkpointed"]
@@ -37,12 +37,12 @@ flowchart LR
 
 | Package | Role |
 | --- | --- |
-| `libs/tz_ps_ports` | The contracts: `Solver`, `Executor`, `ImportExecutor`, `ExportExecutor`, `WorkflowRunExecutor`, the step Protocols (`SolveSteps`, `ImportSteps`, `ExportSteps`, `MeasuresSteps`, `WorkflowRuns`), `StepRecorder`, `NetworkHandover`. |
+| `libs/tz_ps_ports` | The contracts: `Solver`, `Executor`, `ImportExecutor`, `ExportExecutor`, `WorkflowRunExecutor`, the step Protocols (`SolveSteps`, `ImportSteps`, `ExportSteps`, `MeasuresSteps`, `FiguresSteps`, `WorkflowRuns`), `StepRecorder`, `NetworkHandover`. |
 | `libs/tz_ps_runner` | `Runner` (submit, cancel, read a run), `LocalSolveWorker` (the solve, publish and record steps), `SolverRegistry`, `LocalProcessSolver` and `LocalProcessExporter` (the child process), `HandoverSpace`. |
 | `libs/tz_ps_durable_runner` | Everything that names DBOS: the workflows and queues (`runtime.py`), the executors (`executor.py`), the start-up sweeps (`sweep.py`), the take-over (`takeover.py`), `DurableConfig` and `RetryPolicy`. |
 | `libs/tz_ps_workflow` | The workflow builder, the code generator and parser, the step registry, the engine and the built-in steps. |
 | `libs/tz_ps_solver_support` | Helpers a solver uses to read an input handover and write an output handover. See [Adding a framework](Adding-a-Framework). |
-| `src/tz_ps_conductor` | The composition root (`dependencies.py`, `durability.py`), and the steps of the jobs that need a `Project`: `NetworkImports`, `NetworkExports`, `MeasuresBackfill`. Also what a child process runs first: `solve_process.py`, `export_process.py`. |
+| `src/tz_ps_conductor` | The composition root (`dependencies.py`, `durability.py`), and the steps of the jobs that need a `Project` or the warehouse: `NetworkImports`, `NetworkExports`, `MeasuresBackfill`, `FiguresBackfill`. Also what a child process runs first: `solve_process.py`, `export_process.py`. |
 
 How they join:
 
@@ -56,11 +56,11 @@ The diagram shows who owns the steps, and how the work and the durable runtime c
 
 ```mermaid
 flowchart TB
-    entry["tz_ps_http routes · the Python API"]
+    entry["tz_ps_http routes and MCP tools · the Python API"]
     subgraph work["The work: who owns the steps"]
         direction LR
         runner["tz_ps_runner<br/>Runner, LocalSolveWorker"]
-        jobs["tz_ps_conductor<br/>NetworkImports, NetworkExports,<br/>MeasuresBackfill"]
+        jobs["tz_ps_conductor<br/>NetworkImports, NetworkExports,<br/>MeasuresBackfill, FiguresBackfill"]
         engine["tz_ps_workflow<br/>WorkflowEngine"]
     end
     subgraph durable["tz_ps_durable_runner: the only package that names DBOS"]
@@ -90,6 +90,7 @@ Two calls the picture leaves out: the workflow engine's `solve` step calls the `
 | File import | `import_durably` | `tz-ps-import` | `durable.import_concurrency` (2) | `NetworkImports` | `ImportStore` |
 | File export | `export_durably` | `tz-ps-measures` | 1 | `NetworkExports` | `ExportStore` |
 | Measures backfill | `write_missing_measures_durably` | `tz-ps-measures` | 1 | `MeasuresBackfill` | on the network version |
+| Figures backfill | `write_missing_figures_durably` | `tz-ps-measures` | 1 | `FiguresBackfill` | on the network version |
 | Workflow run | `run_workflow_durably` | `tz-ps-workflow-run:<executor id>` | `worker_concurrency` | `WorkflowEngine` | `WorkflowRunStore` |
 | Scheduled job | `run_scheduled_job` | `tz-ps-scheduled-job` | 1 across all processes | the storage backend's `ScheduledJobs` | none |
 
@@ -113,13 +114,13 @@ What runs where:
 
 - In the API process, each DBOS queue worker is a thread that blocks while its child runs.
 - A child imports the conductor for config and logging, then one framework's solver and its heavy libraries.
-- File imports, and workflow steps other than `solve`, run in the API process, not in a child.
+- File imports, the figures backfill, and workflow steps other than `solve`, run in the API process, not in a child.
 - A notebook that calls `Network.solve` or `Workflow.run` builds a durable runtime of its own through `get_runner()`. It has no lock on the storage root (see [Storage](Storage-‐-Warehouses-&-Stores)) and no scheduled jobs.
 
 ### Sizing
 
 - `durable.worker_concurrency` solves run at once.
-- One more solve-sized process runs for the backfill or an export. Those two share a queue, so they are never two.
+- One more solve-sized process runs for the measures backfill or an export. Those two share a queue, so they are never two.
 - With no explicit limit, `ComputeConfig.calculate_memory_limits` in `src/tz_ps_conductor/compute_config.py` works the limits out:
   - it takes `solve_memory_fraction` (0.8) of the visible memory and divides it by `worker_concurrency + 1`;
   - the floor is 4 GiB or 80% of the visible memory;
@@ -137,11 +138,13 @@ What runs where:
 
 The route answers 202 at once. See [The HTTP API and the contracts](Architecture-HTTP-API-and-Contracts) for the resource.
 
+The MCP tool `solve_network` (`tz_ps_http/mcp/run_tools.py`) calls `Network.solve` the same way, on the version the caller names.
+
 A request pairs an input with a target, and only two pairings exist:
 
 | Kind | Input | Target | Used by |
 | --- | --- | --- | --- |
-| Version run | `StoredVersionInput` (a pinned `NetworkRef`) | `NewVersionTarget` | `Network.solve`, `POST …/runs` |
+| Version run | `StoredVersionInput` (a pinned `NetworkRef`) | `NewVersionTarget` | `Network.solve`, `POST …/runs`, the MCP `solve_network` tool |
 | Handover run | `HandoverInput` (keys the caller owns) | `HandoverTarget` | the workflow `solve` step |
 
 `Runner.solve` does three things:
@@ -194,6 +197,7 @@ The handover's format is in [Storage](Storage-‐-Warehouses-&-Stores#the-handov
 The composition root wraps each discovered solver in `LocalProcessSolver` (`build_solvers` in `dependencies.py`).
 
 - The solver object in the API process answers only `is_provisioned` and `build_solve_options`.
+- Before it discovers the solvers, `build_solvers` calls `configure_gurobi` (`src/tz_ps_conductor/gurobi_config.py`). With a `gurobi` config section it puts the Gurobi package folder first on `sys.path` and sets `GRB_LICENSE_FILE`, so the PyPSA solver can offer Gurobi among its solve options.
 - The solve itself happens in a child, in [`local_process_solver.py`](https://github.com/transition-zero/tz-ps-conductor/blob/main/backend/libs/tz_ps_runner/src/tz_ps_runner/local_process_solver.py).
 
 **Start**
@@ -206,7 +210,7 @@ The composition root wraps each discovered solver in `LocalProcessSolver` (`buil
 **Pipe**
 
 - One one-way pipe carries the solver's log lines, the child's own Python log records, a memory ceiling, and finally one response.
-- The response is one of: solved, a `SolveError` with its reason, or a transient error.
+- The response is one of: solved, a `SolveError` with its reason, a transient error, or, from an export, a refused write with the problems the format's writer located.
 - Nothing goes on stdout, because HiGHS writes there from C.
 
 **Parent watch**
@@ -355,7 +359,7 @@ Anything else is permanent and recorded on the first attempt. No solver in the r
 
 ### Cancel
 
-`POST /api/runs/{id}/cancel` or `SolveRun.cancel()` reaches `Runner.cancel`:
+`POST /api/runs/{id}/cancel`, `SolveRun.cancel()` or the MCP tool `cancel_run` reaches `Runner.cancel`:
 
 1. `RunStore.mark_cancelled`. It applies only to a live job that has not begun to publish. A job that began to publish answers 409 `run-writing-results`; one that ended answers 409 `run-finished`.
 2. `Executor.cancel_solve` cancels the DBOS workflow, so no further attempt or publish starts.
@@ -372,14 +376,14 @@ Why this order, and how a running solve stops:
 - DBOS recovers a workflow only when its application version matches.
 - It replays the workflow by step position, and reads back the recorded arguments and results.
 - Left alone, that version is a hash of the workflow source, so any edit would strand in-flight work.
-- `runtime.py` pins it to the constant `APPLICATION_VERSION` (`"24"` at this commit). The comment above it is its change log.
+- `runtime.py` pins it to the constant `APPLICATION_VERSION` (`"27"` at this commit). The comment above it is its change log.
 
-**Bump it** when any of these change:
+**Bump it** when a step, a parameter, or a type a step returns changes in `solve_durably`, `import_durably`, `export_durably`, `write_missing_measures_durably` or `write_missing_figures_durably`. That includes a type another package owns, such as `ImportOutcome`.
 
-- a step, a parameter, or a type a step returns, in any of the workflows. That includes a type another package owns, such as `ImportOutcome`.
-- a framework's measures, because the backfill records its failures under the version.
+Two changes need no bump:
 
-A change inside a step needs no bump.
+- a change inside a step;
+- a change to a framework's measures, or to how its solver works them out. The measures backfill keys its failures on those, not on this version (see [The measures backfill](#the-measures-backfill)).
 
 ### What start-up does
 
@@ -388,12 +392,13 @@ A change inside a step needs no bump.
 1. It deletes the objects of ended exports.
 2. It launches DBOS with a new random executor id.
 3. It sweeps what the previous process left, as the table shows.
-4. It queues the measures backfill.
+4. It queues the measures backfill and the figures backfill.
 
 | Left behind | Sweep | Result |
 | --- | --- | --- |
 | A solve with no workflow, or one not waiting or pending under the current version | `mark_stranded_jobs_failed` | failed as `dispatch_error` |
-| An import or export in the same state | `submit_stranded_imports`, `submit_stranded_exports` | submitted again under a new workflow, since the staged file or stored version is still there |
+| An import or export with no workflow, or one waiting or pending under another version | `submit_stranded_imports`, `submit_stranded_exports` | submitted again, since the staged file or stored version is still there |
+| An import or export whose workflow ended without recording an outcome | the same two sweeps | failed as `unknown` |
 | The network of a cancelled import | `discard_networks_of_cancelled_imports` | deleted |
 | Handovers of an ended or missing job | `discard_orphan_handovers` | deleted |
 
@@ -406,6 +411,7 @@ The HTTP app's lifespan builds the runner at start, so this happens before the f
 - A restarted process does not know its old id. So the work it was running when it stopped resumes after that limit, five minutes by default.
 - Work still waiting on a shared queue is taken at once.
 - A recovered solve step runs its attempt again, with the same handover keys and a restarted log.
+- The same loop also deletes the step outputs of ended workflow runs that nobody has used for `durable.step_output_days` (7). It checks every `durable.output_sweep_seconds` (3,600), on a thread of its own. See [The workflow engine](The-Workflow-Engine).
 
 ## The solver log
 
@@ -434,7 +440,7 @@ A measure is a quantity a framework's solver works out from a solved network. Wh
 
 At start-up the service queues `write_missing_measures_durably`:
 
-1. One step lists every succeeded run whose version lacks a declared measure.
+1. One step lists every succeeded run whose version lacks a declared measure. A framework whose solver cannot work out measures in this process is left out.
 2. One step per run follows. `MeasuresBackfill` in `src/tz_ps_conductor/measures_backfill.py`:
    - writes the stored version to a handover under `measures/<run_id>/`;
    - has the solver's `MeasuresWriter` work out only the missing measures, in a solve-sized child;
@@ -442,6 +448,25 @@ At start-up the service queues `write_missing_measures_durably`:
 
 Three more rules:
 
-- A failure is recorded on the version under the current `APPLICATION_VERSION`, and is not tried again until that moves.
+- A failure is recorded on the version under a retry key: the solver's `measures_revision` and a hash of the measures its framework declares. It is not tried again until one of the two changes.
 - A PostgreSQL warehouse keeps no measures, so nothing is queued there.
 - `tz-ps-conductor backfill-measures` runs it by hand.
+
+## The figures backfill
+
+A figure is a headline number a framework declares. It is worked out when a version is written, and stored in that version's metadata. A version written before its framework provided a figure, or whose write could not work one out, lacks it.
+
+At start-up the service queues `write_missing_figures_durably`, on the measures backfill's queue:
+
+1. One step lists every network that holds a version lacking a figure its framework provides.
+2. One step per network follows. `FiguresBackfill` in `src/tz_ps_conductor/figures_backfill.py`:
+   - reads each version through the warehouse, as a page does;
+   - works out the figures the version lacks;
+   - stores them with `NetworkWarehouse.write_figures`, which keeps the version's id.
+
+Four more rules:
+
+- It runs in the API process and starts no child.
+- A figure it cannot work out is stored as "not worked out" under the hash of the figure's own definition, and is not tried again until that definition changes.
+- A version that cannot be read is reported in the step's result, not raised. The network's other versions are still filled, and the next start-up reaches that one again.
+- It is queued on every kind of warehouse, and has no command of its own.
