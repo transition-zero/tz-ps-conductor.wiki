@@ -117,13 +117,16 @@ classDiagram
 
 ## Constraints, statistics and measures
 
-- A network carries `constraints`. A `CustomConstraint` is a name and an expression.
-- A network carries `derived_values`. A `DerivedValue` is a name, an expression and a unit label.
+- A network carries `constraints`. A `CustomConstraint` is a name, an expression and a description.
+- A network carries `derived_values`. A `DerivedValue` is a name, an expression, a unit label and a description.
 - The glossary calls a derived value a custom statistic, and a measure a built-in statistic.
-- Measures are declared in the shared catalogue, `tz_ps_expressions/measures.py`, where each `Measure` names the frameworks that provide it.
+- Each framework declares its own measures in `Framework.measures`, and its solver must compute each one. `Measure` is in `tz_ps_models/measures.py`. Two frameworks that declare one name declare one measure.
+- `Framework.built_ins` declares the framework's own formulas a derived value may call. A `BuiltIn` is worked out on request from its formula and is not stored.
+- `Framework.figures` declares the headline numbers. A `Figure` is a name, an expression and a unit, worked out when a version is written and stored in that version's metadata.
 - `Framework.measure_keys` declares the fields a run's measures may be grouped and filtered by.
 - A solve stores measures in the run values table described by `tz_ps_models/run_values.py`.
 - Snapshot weightings are a mapping from a weighting name to one number per timestep.
+- A network has views. A `View` is a name and a list of panels, each with a query. Views belong to the network and to none of its versions, so they are not on `NetworkModel`. `Framework.view_presets` declares ready-made panels.
 
 ## Results
 
