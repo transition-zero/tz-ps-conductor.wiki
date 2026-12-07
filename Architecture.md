@@ -5,6 +5,7 @@
 - Conductor keeps power system networks and solves them with an energy modelling framework. 
 - A versioned warehouse, which is the default, also keeps every version of each.
 - It is one Python process that serves a JSON API and a React app
+- The same process can serve MCP to an AI client on the same computer; that is off until the config turns it on.
 - It keeps its data in a warehouse
   - git
   - plain files
@@ -41,7 +42,7 @@ The words used in this guide are those of [`GLOSSARY.md`](https://github.com/tra
 
 ## Who uses it, and through what
 
-There are three ways in, and all three reach the same Python API. Two go through the server,
+There are four ways in, and all four reach the same Python API. Three go through the server,
 which owns the storage root; a notebook calls the API directly.
 
 ```mermaid
@@ -51,9 +52,11 @@ flowchart TD
         direction LR
         browser["Browser<br/>the React app"]
         desktop["Desktop app<br/>starts serve as a child"]
+        client["AI client<br/>MCP at /api/mcp"]
         serve["tz-ps-conductor serve<br/>API and app on one port"]
         browser --> serve
         desktop --> serve
+        client --> serve
     end
     subgraph direct["Direct"]
         notebook["Notebook or script<br/>import tz_ps_conductor"]
@@ -72,6 +75,11 @@ flowchart TD
   (`http://127.0.0.1:8080/` by default).
 - **The desktop app** (`desktop/`) is an Electron shell. It starts the same `serve` command as
   a child process, waits for the line that says it is listening, and shows the same React app.
+- **An AI client** speaks MCP to the same server at `/api/mcp`. The MCP server is
+  `tz_ps_http.mcp`: its tools call the same Python API as the REST routes. It is served
+  only when `mcp.enabled` is true, and only to a loopback host. `tz-ps-conductor mcp` is a
+  proxy for a client that starts its MCP servers as a command. See
+  [`docs/mcp/quickstart.md`](https://github.com/transition-zero/tz-ps-conductor/blob/main/docs/mcp/quickstart.md).
 - **A notebook** imports `tz_ps_conductor` and calls `Project` and `Network` directly. It opens
   the same storage but takes no lock on it.
 
@@ -79,18 +87,19 @@ What happens after a run is submitted (the durable runtime, the solve process an
 store) is on [Execution](Execution-‐-Runs-&-Durable-Jobs) and [Storage](Storage-‐-Warehouses-&-Stores).
 
 There is no authentication. The server binds to `127.0.0.1` unless the config says otherwise.
+MCP has no sign-in either, so it refuses a `Host` that is not a loopback name.
 
 ## The parts of the repository
 
 | Folder | Holds | Stack |
 | --- | --- | --- |
-| `backend/` | The Python service: the application package `tz_ps_conductor` under `src/` and 21 workspace libraries under `libs/`. | Python 3.13 to 3.14, uv, hatchling, FastAPI, pydantic, DuckDB, DBOS |
+| `backend/` | The Python service: the application package `tz_ps_conductor` under `src/` and 22 workspace libraries under `libs/`. | Python 3.13 to 3.14, uv, hatchling, FastAPI, pydantic, DuckDB, DBOS |
 | `contracts/` | What the backend and the frontends agree on: the OpenAPI document and the expression grammar with its shared tables and cases. | OpenAPI YAML, ANTLR 4 |
 | `frontend-sdk/` | The API client generated from the OpenAPI document, and the TypeScript expression parser generated from the grammar. | Orval, antlr-ng |
-| `frontend/` | The React app. | React 19, Vite, TanStack Router, Query and Form |
+| `frontend/` | The React app. | React 19, Vite, TanStack Router, Query and Form, Tailwind CSS, AG Grid |
 | `desktop/` | The Electron shell and its packaging. | Electron, electron-builder |
 | `deploy/`, `Dockerfile` | The image: one config file for each database, and the entry point. | Docker |
-| `docs/` | `specs/`, the dated design documents committed with the work they describe, and `examples/`, the notebooks. | Markdown, Jupyter |
+| `docs/` | `specs/`, the dated design documents committed with the work they describe; `examples/`, the notebooks; `mcp/`, the guide to connecting an AI client; `reviews/`, dated review notes. | Markdown, Jupyter |
 | `.github/` | The CI workflows. | GitHub Actions |
 
 ## The ideas that hold it together
@@ -169,7 +178,7 @@ flowchart LR
     subgraph base["Foundations"]
         direction TB
         ports["tz_ps_ports<br/>the contracts"]
-        models["tz_ps_expressions<br/>tz_ps_models"]
+        models["tz_ps_expression_sql<br/>tz_ps_expressions<br/>tz_ps_models"]
         ports --> models
     end
     core -. "entry points,<br/>no import" .-> plug
@@ -184,7 +193,7 @@ import each other.
 | Layer | Packages | Job |
 | --- | --- | --- |
 | 1 | `tz_ps_app` | The `tz-ps-conductor` command; serves the built frontend |
-| 2 | `tz_ps_http` | FastAPI routes and problem documents |
+| 2 | `tz_ps_http` | FastAPI routes and problem documents; the MCP server |
 | 3 | `tz_ps_workflow` · `tz_ps_demo_data` | Workflows and the demo project |
 | 4 | `tz_ps_conductor` | `Project` and `Network`; the composition root |
 | 5 | `tz_ps_runner` · `tz_ps_durable_runner` · `tz_ps_solver_pypsa` · `tz_ps_solver_calliope` | Runs, durable jobs, and each framework's solver |
@@ -192,8 +201,9 @@ import each other.
 | 7 | `tz_ps_pypsa` · `tz_ps_calliope` · `tz_ps_datawarehouse` · `tz_ps_local_objectstore` · `tz_ps_reader_support` · `tz_ps_solver_support` | Framework descriptions, storage, and shared helpers |
 | 8 | `tz_ps_duckdb_filesystem` | DuckDB's bridge to stored objects |
 | 9 | `tz_ps_ports` | The plug-in and execution contracts |
-| 10 | `tz_ps_expressions` | The expression language |
-| 11 | `tz_ps_models` | The domain model |
+| 10 | `tz_ps_expression_sql` | An expression as one SQL aggregate over stored values |
+| 11 | `tz_ps_expressions` | The expression language |
+| 12 | `tz_ps_models` | The domain model |
 
 `tz_ps_testing`, which holds the shared test fixtures, sits above all of these and never ships.
 
@@ -215,8 +225,8 @@ flowchart LR
 2. **Edit.** Each save sends the changed components with the `version_id` the editor last
    read. The warehouse refuses the write when another save got there first, and the app shows
    a conflict. ([HTTP API](Architecture-HTTP-API-and-Contracts), optimistic concurrency.)
-3. **Store.** The warehouse splits the version into a JSON document and its series. Short
-   series stay in the document, and long ones go to parquet, or to array rows in PostgreSQL.
+3. **Store.** The warehouse splits the version into a JSON document and its series. By
+   default every series leaves the document: to parquet, or to array rows in PostgreSQL.
    ([Storage](Storage-‐-Warehouses-&-Stores).)
 4. **Run.** `POST …/runs` records a run and a job and hands the job to the durable runtime.
    The runtime writes an input handover, starts a child process for the network's framework,
@@ -239,8 +249,8 @@ keep their data in the same folder.
 | --- | --- | --- |
 | The desktop app | <ul><li>An installer.</li><li>It carries its own Python runtime with every released backend package.</li><li>It includes PyPSA, and not the optional Calliope packages.</li></ul> | `~/tz-ps-conductor`: <ul><li>`projects/` and `.git/` hold the warehouse.</li><li>`state/` holds runs and checkpoints.</li><li>`objects/` holds handovers.</li></ul> |
 | The wheel | <ul><li>`uv tool install` of the one `tz-ps-conductor` wheel.</li><li>It holds the same packages and the built `frontend/`.</li></ul> | The same folder as the desktop app. |
-| A container | <ul><li>The image, built with `DATABASE=git` or `DATABASE=postgresql`.</li></ul> | <ul><li>With `git`: a mounted storage root.</li><li>With `postgresql`: one database holds the warehouse, the run records and the workflow checkpoints.</li><li>With `postgresql`, a mounted root still holds the object store, scratch space and logs.</li></ul> |
-| A checkout | <ul><li>`make dev` at the root.</li><li>The backend is on port 8080.</li><li>`frontend/` is on port 3000 and proxies the API.</li></ul> | `.context/` in the checkout. |
+| A container | <ul><li>The image, built with `DATABASE=git` or `DATABASE=postgresql`.</li><li>The API is on port 8080. MCP, when enabled, listens on a port of its own, 8081.</li></ul> | <ul><li>With `git`: a mounted storage root.</li><li>With `postgresql`: one database holds the warehouse, the run records and the workflow checkpoints.</li><li>With `postgresql`, a mounted root still holds the object store, scratch space and logs.</li></ul> |
+| A checkout | <ul><li>`make dev` at the root.</li><li>The backend is on port 8080.</li><li>`frontend/` is on port 5173 and proxies the API.</li></ul> | `.context/tz_ps_composer/` in the checkout. |
 
 [Build, CI and release](Architecture-Build-CI-and-Release) has the commands for each.
 
