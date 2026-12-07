@@ -12,7 +12,17 @@
 - A file package advertises one class per format under the `tz_ps_conductor.network_file_formats` entry point.
 - The class subclasses `NetworkFileReader`, `NetworkFileWriter` or both (`tz_ps_ports/network_file_format.py`).
 - `src/tz_ps_conductor/network_file_formats.py` discovers them and skips a broken one.
-- Only a self-contained reader can be imported over HTTP. That keeps a Calliope `model.yaml`, which names other files, off the upload path.
+- Only a self-contained reader can be imported over HTTP. That keeps a Calliope `model.yaml`, which names other files, off the upload path. In Python, `Network.load_network_file(framework, path)` reads any installed format by the path's file extension and saves nothing.
+- The `network_files` capability lists the installed formats, each with whether it imports and exports.
+- `tz_ps_reader_support` opens a NetCDF file for any framework's reader and names why an open failed.
+
+The file packages in the repository advertise three formats:
+
+| Format | Class | Framework | Extension | Reads | Writes | Self-contained |
+| --- | --- | --- | --- | --- | --- | --- |
+| `pypsa-netcdf` | `tz_ps_files_pypsa:PyPSANetCDF` | PyPSA | `.nc` | yes | yes | yes |
+| `calliope-netcdf` | `tz_ps_files_calliope:CalliopeNetCDF` | Calliope | `.nc` | yes | yes | yes |
+| `calliope-yaml` | `tz_ps_files_calliope:CalliopeYaml` | Calliope | `.yaml` | yes | no | no |
 - Writing a format is covered in [Adding a framework](Adding-a-Framework).
 
 ## Import
@@ -29,8 +39,8 @@ The workflow:
 - It reads the file and saves the network in separate steps, marking each phase.
 - It reads a cancel from the record at each mark.
 - The read step keeps the parsed network in memory for the save step. After a restart, the save step reads the file again.
-- A failure is returned as an `ImportOutcome` with an `ImportFailureReason`, not raised.
-- What the reader could not carry over comes back as `NetworkFileWarning`s.
+- A failure is returned as an `ImportOutcome` with an `ImportFailureReason`, not raised. Its `problems` hold one `LocatedMessage` for each place in the file that failed it, and the server writes every word a client shows.
+- What the reader could not carry over comes back as `NetworkFileWarning`s. The outcome keeps the first 500 and counts the rest in `dropped_warnings`.
 - A cancelled import deletes the network it saved, unless another write has added a version since.
 
 The sequence shows an import from upload to outcome. All of it runs in the API process.
@@ -66,6 +76,8 @@ sequenceDiagram
 
 `NetworkExports.submit` pins the version, checks the network's framework has a writer for the format, records the request and enqueues `export_durably(export_id)`. Its three steps are: mark running, write the file, record the outcome.
 
+A failure is returned as an `ExportOutcome` with an `ExportFailureReason`. A writer that refuses a network raises `UnwritableNetworkError`, and the outcome's `problems` hold one `LocatedMessage` for each place it refused.
+
 **The write step**
 
 1. It puts the version into an input handover at `exports/<id>/input/`.
@@ -76,9 +88,11 @@ sequenceDiagram
 
 | Request | Answer |
 | --- | --- |
-| `GET /api/exports/{id}/file`, export succeeded | The file is streamed, and deleted once sent |
+| `GET /api/exports/{id}/file`, export succeeded | The file is streamed. A full download deletes it; a download that breaks keeps it |
 | The export has no file | 409 `export-not-succeeded` |
 | The file is already gone | 410 `export-file-gone` |
+
+The export resource carries `has_file`, so a client reads whether its download link still works.
 
 **Clean-up.** An export's objects are deleted by an action: the input at the outcome, everything on a failure or cancel, and whatever an ended export left at the next start.
 
