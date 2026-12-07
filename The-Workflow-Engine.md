@@ -4,6 +4,7 @@
 
 - A workflow is a modeller's repeatable script over networks: load, change, solve, loop until a condition, save.
 - It is built with a fluent API, stored as a generated Python module, and run step by step as a durable job.
+- A project stores a workflow as a line of versions, and a run names the version it runs.
 - A step is either recorded (its output is kept and replayed) or recomputed.
 - A run uses only steps that an entry point announces, and reaches only a process that has its step packages.
 
@@ -23,7 +24,7 @@ A workflow is a modeller's repeatable script over networks: load, change, solve,
 | `add_condition(id, condition, then=Branch(), otherwise=Branch())` | a branch |
 | `add_loop_until(id, body=LoopBody(), max_passes=, on_limit=)` | a loop, whose body calls `set_finished_when(condition, value=)` |
 
-Arguments refer to other values with `Var("name")`, `Output("step id").field` and `LoopInput()`.
+Arguments refer to other values with `Var("name")`, `Output("step id").field` and `LoopInput()`. A loop test can also read `PassNumber()` and `Previous(Output("step id"))`, the value in the pass before.
 
 The graph is not what runs. `build_module_text` generates a Python module:
 
@@ -42,7 +43,7 @@ Writing and reading it:
 
 ## Steps and the registry
 
-- `@step(name=, version=, recovery=)` marks a function as a step.
+- `@step(name=, version=, recovery=, label=, group=, description=)` marks a function as a step.
 - A call with `id=` is a step of the active run. A call without is a plain call, which is how a step is tested.
 - A step returns a `Network`, a plain value, or a frozen pydantic model of these.
 - A run uses only steps announced under the `tz_ps_workflow.steps` entry point, whose value names a module.
@@ -51,24 +52,26 @@ Writing and reading it:
 
 | Recovery | On a replay | Built-in steps (`tz_ps_workflow/steps.py`) |
 | --- | --- | --- |
-| `RECORD` (the default) | answered from its record; the function does not run | `load`, `solve`, `save` |
+| `RECORD` (the default) | answered from its record; the function does not run | `load`, `calculate`, `solve`, `save` |
 | `RECOMPUTE` | runs again | `check_predicate`, `update_component`, `add_constraint`, `update_constraint`, `remove_constraint` |
 
 ## Running
 
-`Workflow.run(project=, **values)`:
+`Workflow.run(project=, solve_params=, **values)`:
 
 1. checks the project, the steps and the values;
 2. writes the module text to `workflow-code/<sha256>.py` in the object store;
 3. creates the record in the `WorkflowRunStore`, with the names and versions of the steps it needs;
-4. enqueues `run_workflow_durably(run_id)` on this process's own run queue;
+4. submits the run through the `WorkflowRunExecutor`, which enqueues `run_workflow_durably(run_id)` on this process's own run queue;
 5. returns a `WorkflowRun` handle at once.
+
+`solve_params` holds, under a framework's name, the params each `solve` of a network on that framework takes for an option that the step leaves unchosen.
 
 `WorkflowEngine.run` reads everything from storage, on the first attempt too:
 
 - the record;
 - the module, by its hash;
-- a strict parse (`parse_generated_text`) that accepts only text equal, byte for byte, to what the generator writes.
+- a strict parse (`parse_stored_text`) that accepts only text equal, byte for byte, to what the generator writes for its graph, in either of its two call forms.
 
 Only then does it execute the module. A missing, changed or foreign module fails the run with a note and runs no step.
 
@@ -81,9 +84,18 @@ The engine runs the entry function in a thread, and each step call goes through 
   - Nothing is pickled.
   - On a replay, the engine reads the output back through the step's return type.
 - A `RECOMPUTE` step is called directly.
+- Every step that answers, a `RECOMPUTE` step included, gets a preview: `StepPreviews` writes the first rows of its output to `workflow-run/<run_id>/<step key>/preview.json`.
 - Step statuses are batched and written when a `RECORD` step starts, when it ends and when the run ends, so a long solve shows as `running`.
 
 A step key has one part for each loop around the step, as `raise-loop/2/solve`. A loop has a status row of its own.
+
+## Step outputs after the run
+
+- When a run ends, the process that recorded the end discards the recorded network of each step that is not a solve. A solve keeps its network, and every step keeps its JSON record.
+- `WorkflowRun.get_step_output(step_key)` reads a recorded output, and `get_step_preview(step_key)` reads a preview. Each read counts as a use of the run's outputs.
+- `WorkflowRun.save_step_output(step_key, as_new_version_of=, as_new_network=)` saves the one network of an output to the warehouse. The version records the run and the step as its `AuthoringStep`.
+- The take-over loop sweeps every `output_sweep_seconds`. `WorkflowEngine.discard_unused_outputs` deletes every object of each ended run whose outputs nobody used for `step_output_days` (7 by default). It never deletes the outputs of a run that has not ended.
+- A read after the sweep raises `StepOutputExpiredError`.
 
 ## The solve step
 
@@ -94,6 +106,7 @@ A step key has one part for each loop around the step, as `raise-loop/2/solve`. 
 - That is an ordinary handover run: a run record, `solve_durably` on the solve queue, a solve child.
 - The step waits for it and returns a `SolveResult` with `is_feasible`, `detail`, `objective`, `run_id` and `network`.
 - With `OnInfeasible.CONTINUE`, an infeasible solve is a result and the step reads `infeasible`.
+- The target handover names a `run_values.parquet`, so the solved network carries its measures and `calculate` can read them.
 - Every other failed solve raises `SolveFailedError`.
 
 The sequence shows a workflow run with a load, a solve and a save.
@@ -115,7 +128,7 @@ sequenceDiagram
   E->>OS: read module, strict parse, execute
   E->>WS: mark_running
   E->>E: load, a RECORD step
-  E->>OS: write recorded output of load
+  E->>OS: write recorded output and preview of load
   E->>E: update_component, a RECOMPUTE step
   E->>WS: read cancel flag
   E->>WS: record steps, solve running
@@ -124,9 +137,10 @@ sequenceDiagram
   R->>S: solve_durably
   S->>OS: publish writes the target handover
   S-->>E: outcome
-  E->>OS: write recorded output of solve
+  E->>OS: write recorded output and preview of solve
   E->>E: save, a RECORD step
   E->>WS: record outcome succeeded
+  E->>OS: discard the recorded network of load
 ```
 
 ## Ownership, take-over and cancel
@@ -147,7 +161,26 @@ sequenceDiagram
 **Reading a run**
 
 - `get_workflow_run(run_id)` gives a handle in any process.
-- Over HTTP, a workflow run can be read but not started or cancelled.
+- Over HTTP, a run of a stored workflow can be started and read, and a step output saved, but a run cannot be cancelled.
+
+## Stored workflows
+
+`ProjectWorkflows.get(project)` gives the workflows of one project, over the `WorkflowWarehouse` port of `tz_ps_datawarehouse`.
+
+| Call | What it does |
+| --- | --- |
+| `add(workflow, title=)` | stores the first version |
+| `save(workflow, title=, expected_version_id=)` | stores a new version on top of the one the caller read, or raises `WorkflowChangedError` |
+| `open(name, version_id=)` | answers a `StoredWorkflow`: the builder, the version and the version count |
+| `read_code`, `get_record`, `list`, `list_versions` | read without parsing the code |
+| `restore_version`, `rename`, `copy` | store an old version's code as a new version, move the whole history, or start a new workflow from one version |
+
+- A workflow's history is one straight line. Every backend keeps every version, the one that keeps no network history included.
+- A version owns its code, the text of `build_stored_module_text`. Its `code_hash` is the hash a run of the same workflow writes, so a version and a run of one workflow name one module.
+- A file-backed warehouse keeps the code in the workflow's own directory. PostgreSQL keeps it in the object store.
+- `open` parses the stored text with `parse_generated_text`, so a version whose step package has gone raises, while `read_code` still answers.
+- `StoredWorkflow.run(**values)` starts a run of that version and records its `workflow_version_id`. The store refuses a second live run of one stored workflow with `WorkflowRunInProgressError`. An `idempotency_key` makes a retried start answer the first run.
+- The HTTP routes are in `tz_ps_http/workflow_routes.py`. They accept no Python: `workflow_replay.py` replays the JSON form of a workflow as builder calls, and `workflow_forms.py` writes that form from a graph.
 
 ## Statuses
 
