@@ -1,5 +1,7 @@
 # Work with AI Agents
 
+[Home](Home)
+
 - An MCP client, such as Claude Code, Cursor or Claude Desktop, can list, build, import, edit, solve and chart your projects and networks, through Conductor's [MCP](https://modelcontextprotocol.io) server.
 - MCP is off until you turn it on.
 - MCP has no sign-in, so it answers only on your own computer. A request from a web page on another origin is refused.
