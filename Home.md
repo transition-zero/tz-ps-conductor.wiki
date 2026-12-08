@@ -50,6 +50,7 @@ repository is [transition-zero/tz-ps-conductor](https://github.com/transition-ze
 
 ## How to work on it
 
+- [Work with AI Agents](Work-with-AI-Agents): set up an agent with Conductor's MCP server.
 - [Adding a framework](Adding-a-Framework): what a framework is made of and the steps to add
   one to the backend.
 - [Adding an object store](Adding-an-Object-Store): what an alternate store such as S3 takes,
