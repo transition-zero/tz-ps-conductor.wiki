@@ -126,7 +126,7 @@ The agent names the version its results come from. If the network was edited aft
 
 ### Charts
 
-> Show me a chart of supply over time, coloured by carrier.
+> Show me a chart of supply over time.
 
 The agent calls `show_chart`, which answers the chart's numbers. **In a client that shows views, the chart appears in the chat**, drawn by the same code as the app's Visualisation tab, with the same colours. To compare two versions, the agent draws one chart for each.
 
