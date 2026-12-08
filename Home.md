@@ -22,6 +22,7 @@ New to the terms? See the [Glossary](Glossary).
 - [Glossary](Glossary): the power system and PyPSA terms the walkthroughs use.
 - [The expression language](Expression-Language): how to write a custom constraint and a
   custom statistic.
+- [Work with AI Agents](Work-with-AI-Agents): set up an agent with Conductor's MCP server.
 
 The rest of this wiki explains how Conductor is built and how to work on it. The
 repository is [transition-zero/tz-ps-conductor](https://github.com/transition-zero/tz-ps-conductor).
@@ -50,7 +51,6 @@ repository is [transition-zero/tz-ps-conductor](https://github.com/transition-ze
 
 ## How to work on it
 
-- [Work with AI Agents](Work-with-AI-Agents): set up an agent with Conductor's MCP server.
 - [Adding a framework](Adding-a-Framework): what a framework is made of and the steps to add
   one to the backend.
 - [Adding an object store](Adding-an-Object-Store): what an alternate store such as S3 takes,
