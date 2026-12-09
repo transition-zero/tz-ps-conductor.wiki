@@ -6,8 +6,8 @@ Written against [0eb799838](https://github.com/transition-zero/tz-ps-conductor/c
 
 **In short**
 
-- `tz_ps_http` owns the API routes: 98 operations under `/api`, each a thin route over `Project`, `Network` and `Runner`. `tz_ps_app` adds the frontend and the `tz-ps-conductor` command on top.
-- `contracts/openapi/core-api.yaml` is written by hand. A test compares it with the description the app generates from its routes, and the TypeScript SDK is generated from it by Orval.
+- `tz_ps_http` owns the API routes: 98 operations under `/api`, each a short route that calls `Project`, `Network` or `Runner`. `tz_ps_app` adds the frontend and the `tz-ps-conductor` command on top.
+- `contracts/openapi/core-api.yaml` is written by hand. A test compares it with the description the app generates from its routes. Orval generates the TypeScript SDK from it.
 - Every error is an RFC 9457 problem document with a fixed `type` slug. A write that saves a version of a network takes `If-Match` with the `version_id` the client read. A write to a stored workflow requires it.
 - The UI learns component types, solve options and what the server can do from the API (`/frameworks/...`, `/capabilities`). A few places in the frontend still assume PyPSA.
 - `contracts/grammar` holds one expression grammar, from which a Python parser and a TypeScript parser are generated.
@@ -50,7 +50,7 @@ Inside `tz_ps_http`:
 2. It adds `GZipMiddleware` (level 1), `CrossSiteMiddleware` only when it is given a `cross_site` policy, `CorrelationIdMiddleware`, and `CORSMiddleware` only when `allowed_origins` is not empty.
 3. It includes each router of `_ROUTERS` under the prefix: the `router` of `routes.py` and the one of `workflow_routes.py`. A new routes module joins that tuple.
 4. It registers one exception handler for each entry of `_PROBLEM_BY_ERROR`, then handlers for `BatchRefusedError`, FastAPI's `RequestValidationError`, Starlette's `HTTPException`, and any other `Exception`.
-5. It patches the generated OpenAPI description so that it files the `Error` schema and the schemas of the streamed bodies, drops the 422 that FastAPI adds to operations that cannot answer one, and describes `If-Match` as the contract does.
+5. It patches the generated OpenAPI description so that it adds the `Error` schema and the schemas of the streamed bodies, drops the 422 that FastAPI adds to operations that cannot answer one, and describes `If-Match` as the contract does.
 6. When MCP is served on the API, it adds the MCP routes and `McpEncodingMiddleware`, and wraps the lifespan so that the MCP session manager runs inside it.
 
 The lifespan, `_build_dependencies`, starts telemetry, takes the storage root lock, opens the warehouse and the import store, writes the demo project into an empty root, and builds the runner in a worker thread. When MCP has a port of its own, it then starts that listener. Shutdown stops them in reverse. [The composition root and configuration](Composition-Root-&-Configuration) describes the composition root and start-up in full.
@@ -87,7 +87,7 @@ All paths are under `/api`. The contract defines 98 operations on 82 paths: 54 `
 | Framework description | 11 | `GET /frameworks`, `/frameworks/{framework}`, and below it `component-types`, `component-types/{type}`, `component-types/{type}/standard-types`, `view-presets`, `solve-options`, `methods`, `constraint-vocabulary`, `measures`, `figures` |
 | Server | 2 | `GET /capabilities`, `GET /version` |
 
-The diagram shows how the families hang off the two roots, the project tree and the flat resources.
+The diagram shows how the families sit below the two roots: the project tree and the flat resources.
 
 ```mermaid
 flowchart TD
@@ -120,10 +120,10 @@ flowchart TD
 Conventions to keep when you add a route:
 
 - **A verb is `:verb`** on a collection or an item: `:copy`, `:import`, `:batch`, `:check`, `:restore`, `:query`. `POST /runs/{id}/cancel` is the one published exception.
-- **A component name is the rest of its path** (`{component_name:name_path}`), so it may hold `/` and `:`. Nothing can hang below a component, which is why `components:referrers` is a verb on the network.
+- **A component name is the rest of its path** (`{component_name:name_path}`), so it may hold `/` and `:`. No path can go below a component, so `components:referrers` is a verb on the network.
 - **There is no `GET`, `PUT` or `PATCH` of one component.** A component is read in its type's page and edited through `components:batch`.
 - **Work that takes time answers 202 with a `Location`:** a run, an import, an export, a workflow run. The client polls that resource.
-- **A workflow travels as a JSON document, never as code.** `workflow_replay.py` replays the document as calls to the fluent API, which generates the Python module the version stores, and each stored workflow route calls the `ProjectWorkflows` method of the same name. A workflow run starts with `POST /projects/{project}/workflows/{name}/runs`. See [Architecture-Execution](Execution-‐-Runs-&-Durable-Jobs).
+- **A workflow travels as a JSON document, never as code.** `workflow_replay.py` replays the document as calls to the fluent API. The fluent API generates the Python module that the version stores. Each stored workflow route calls the `ProjectWorkflows` method of the same name. A workflow run starts with `POST /projects/{project}/workflows/{name}/runs`. See [Architecture-Execution](Execution-‐-Runs-&-Durable-Jobs).
 - **A view write saves no version of the network.** A view has a revision of its own.
 - **A route function is named by its `operation_id`,** which the contract publishes and the SDK turns into a hook name.
 
@@ -143,7 +143,7 @@ Every error response is an RFC 9457 problem document, served as `application/pro
 
 A client matches on `type`. `title` and `detail` are prose and may be reworded.
 
-`Problem` in `app.py` builds each one, and `_PROBLEM_BY_ERROR` is where an exception type earns a status and a slug. It holds 95 exception types. The lookup walks the exception's MRO, so register specific types and never `ValueError`: `ConductorError`, `ModelsError` and pydantic's `ValidationError` all descend from it.
+`Problem` in `app.py` builds each one, and `_PROBLEM_BY_ERROR` maps an exception type to a status and a slug. It holds 95 exception types. The lookup walks the exception's MRO, so register specific types. Do not register `ValueError`, because `ConductorError`, `ModelsError` and pydantic's `ValidationError` all descend from it.
 
 | Source | Slug | Status |
 | --- | --- | --- |
@@ -154,10 +154,10 @@ A client matches on `type`. `title` and `detail` are prose and may be reworded.
 | Any other `HTTPException` | `request-failed` | as raised |
 | An error nothing maps | `internal-error`, with fixed wording | 500 |
 
-Three things to know:
+Four things to know:
 
 - **A failure of one field goes in the `errors` extension member,** one `LocatedError` (`location`, `message`) each. An expression error is a `PositionedError`, which adds `position` and `end` in code points.
-- **A detail never carries the server's layout.** Several entries give their own `detail` builder to keep a filesystem path, or a remedy written for a Python caller, off the wire.
+- **A detail never carries the server's layout.** Several entries give their own `detail` builder to keep a filesystem path, or a remedy written for a Python caller, out of the response.
 - **A refusal the body schema cannot make still answers `validation-failed`.** A timestep label judged against the network's axis, a value query and a view order are mapped to 422 `validation-failed` with their own `errors`, as the schema's refusals are.
 - **A batch reports the cause's own problem.** `BatchRefusedError` wraps the error of one operation, and its handler rewrites each location to `operations[i].<field>`.
 
@@ -176,7 +176,7 @@ A network moves from one version to the next (see [Architecture-Storage](Storage
 
 Two resources beside the network follow the same pattern with a validator of their own:
 
-- **A view has a revision.** `PUT` and `DELETE …/views/{view}` take `If-Match` with it and answer 412 when the view has moved on. Without the header the write goes over whatever is held.
+- **A view has a revision.** `PUT` and `DELETE …/views/{view}` take `If-Match` with it and answer 412 when the view has changed since that revision. Without the header the write replaces whatever is stored.
 - **A stored workflow requires `If-Match`.** A save, a restore and a copy of the current version answer 428 `precondition-required` without it, and 412 when it names an earlier version. `_IF_MATCH_IS_REQUIRED` in `app.py` marks the header required in the served description.
 
 Where the guard does not reach:
@@ -215,11 +215,11 @@ sequenceDiagram
 
 ### ETags on reads that seldom change
 
-The framework reads, `/capabilities`, the component page, `components:columns`, the series reads, and the steps and nodes of a workflow run use `ETag` for caching instead: they take `If-None-Match` and answer 304 through `_respond_unless_unchanged`, with `Cache-Control: no-cache`.
+The framework reads, `/capabilities`, the component page, `components:columns`, the series reads, and the steps and nodes of a workflow run use `ETag` for caching instead. They take `If-None-Match`, answer 304 through `_respond_unless_unchanged`, and send `Cache-Control: no-cache`.
 
-- `get_framework` and the standard types answer the framework's `Framework.revision`. `list_frameworks` hashes the revisions of every framework it lists, and `solve-options` and `methods` also digest the revision of their solve options, because the body depends on the machine. `/capabilities` hashes its body.
-- A query parameter that changes the body is digested too (`_build_described_etag`), with a marker for its absent and its present form.
-- A series read, of inputs or of outputs, digests the version, the framework's revision and every narrowing parameter (`_build_series_etag`). A conditional read that is unchanged answers 304 from the network's record alone and reads no series.
+- `get_framework` and the standard types answer the framework's `Framework.revision`. `list_frameworks` hashes the revisions of every framework it lists, and `solve-options` and `methods` also hash the revision of their solve options, because the body depends on the machine. `/capabilities` hashes its body.
+- A query parameter that changes the body is hashed too (`_build_described_etag`), with a marker for its absent and its present form.
+- A series read, of inputs or of outputs, hashes the version, the framework's revision and every narrowing parameter (`_build_series_etag`). A conditional read that is unchanged answers 304 from the network's record alone and reads no series.
 - A series read at a named version, on a warehouse whose version ids are unique, answers `Cache-Control: private, max-age=31536000, immutable`, on its 304 as on its 200.
 
 ## Paging and opt-in body parts
@@ -254,7 +254,7 @@ The series routes never make a Python object of a number:
 
 ### `GET /api/capabilities`
 
-The frontend learns what the server can do here, never from the shape of another response. The types are in `backend/src/tz_ps_conductor/capabilities.py`, and `dependencies.build_capabilities()` reads the warehouse the server opened, not the config, because the server may have fallen back from what the config names. Whether MCP is served comes from the app's own state, which `build_app` sets.
+The frontend learns what the server can do here, never from the shape of another response. The types are in `backend/src/tz_ps_conductor/capabilities.py`. `dependencies.build_capabilities()` reads the warehouse that the server opened, not the config, because the server can fall back from the warehouse the config names. Whether MCP is served comes from the app's own state, which `build_app` sets.
 
 | Capability | Says | Reasons |
 | --- | --- | --- |
@@ -271,7 +271,7 @@ One gate is not a capability: the frontend offers chart filters on the network's
 
 ### The framework description
 
-The UI is built from the framework description, not from a list of component types of its own. Some places still assume PyPSA, which [Adding-a-Framework](Adding-a-Framework#frontend-impact) lists.
+The frontend builds the UI from the framework description, not from a list of component types of its own. Some places still assume PyPSA, which [Adding-a-Framework](Adding-a-Framework#frontend-impact) lists.
 
 | Read | Answers |
 | --- | --- |
@@ -297,7 +297,7 @@ A URL names a component type by its `url_token` (`links`) and a body by its decl
 
 1. FastAPI parses the body into `schemas.ComponentBatch`: a list of `create`, `update` and `delete` operations, and optionally the `constraints` that replace the network's own.
 2. The route reads the network's record for its version and its framework's spellings, turns each operation into a `ComponentEdit`, and calls `Project.update_components_from_edits`. The MCP edit tools call the same method.
-3. `Project` reads the network without its series values. Each series in it is a stand-in that holds its length and no value, so no series is loaded and the save writes only what changed. A batch of updates to one type reads only the components it names, where that refuses everything the whole network would (`_get_network_to_edit`).
+3. `Project` reads the network without its series values. Each series in it is a stand-in that holds its length and no value, so no series is loaded and the save writes only what changed. A batch of updates to one type reads only the components it names. That read still refuses everything that a read of the whole network would refuse (`_get_network_to_edit`).
 4. `run_component_edits` in `tz_ps_conductor/component_edits.py` applies each edit to that network in memory. An update is a merge patch: a null clears an attribute, and a new `name` renames. A refusal is a `ComponentEditRefusedError`, which the route answers as a `BatchRefusedError` at `operations[i]`.
 5. The references are checked once, against the state the batch leaves.
 6. `network.save(..., expected_version_id=…)` builds a `ComponentsChange`, which reaches `NetworkWarehouse.update`. Edits that change nothing save nothing.
@@ -333,7 +333,7 @@ There are 31 tools:
 | Runs | `solve_network`, `get_run`, `list_runs`, `cancel_run` |
 | Results | `get_results_summary`, `read_output_series`, `read_constraint_cells`, `show_chart` |
 
-`show_chart` answers a chart's numbers and, for a client that shows MCP apps, binds the view `ui://conductor/chart.html`. The view is `mcp-chart.html`, which `frontend/vite.mcp-view.config.ts` builds beside the frontend, so only `tz_ps_app` has it to give.
+`show_chart` answers a chart's numbers and, for a client that shows MCP apps, binds the view `ui://conductor/chart.html`. The view is `mcp-chart.html`, which `frontend/vite.mcp-view.config.ts` builds beside the frontend, so only `tz_ps_app` can serve it.
 
 MCP is served in one of two places:
 
@@ -348,7 +348,7 @@ With `mcp.enabled` on a host that is not loopback and no `own_port`, MCP is not 
 
 ## The `tz-ps-conductor` command
 
-`tz_ps_app` adds the frontend to the API, and uses FastAPI and uvicorn directly to do it. When the packaged `static/` folder holds a build, its `build_app` serves `/assets` from it, serves a file at the top of the build (the favicon and icons) as itself, and answers `index.html` to every other `GET` outside `/api`, so the browser's router owns those paths. With no build, `GET /` answers a line that says to run `make bundle`. When MCP is served, it also reads `mcp-chart.html` from that folder and hands it to the API as the view of the `show_chart` tool.
+`tz_ps_app` adds the frontend to the API, and uses FastAPI and uvicorn directly to do it. When the packaged `static/` folder holds a build, its `build_app` serves `/assets` from it and serves each file at the top of the build (the favicon and icons) as itself. It answers `index.html` to every other `GET` outside `/api`, so the browser's router handles those paths. With no build, `GET /` answers a line that says to run `make bundle`. When MCP is served, it also reads `mcp-chart.html` from that folder and hands it to the API as the view of the `show_chart` tool.
 
 The frontend gets into the package through `make bundle` at the root, which builds `frontend/` and copies `frontend/dist` into `backend/libs/tz_ps_app/src/tz_ps_app/static`. That folder is ignored by git, so the package's `pyproject.toml` names it as a hatchling artifact. See [Architecture-Build-CI-and-Release](Architecture-Build-CI-and-Release).
 
@@ -376,7 +376,7 @@ The desktop app starts `serve` as a child process and reads its standard streams
 
 ## The OpenAPI contract
 
-[`contracts/openapi/core-api.yaml`](https://github.com/transition-zero/tz-ps-conductor/blob/main/contracts/openapi/core-api.yaml) is written by hand. Nothing exports it from the app. Two checks hold it in place.
+[`contracts/openapi/core-api.yaml`](https://github.com/transition-zero/tz-ps-conductor/blob/main/contracts/openapi/core-api.yaml) is written by hand. Nothing exports it from the app. Two checks keep the routes and the SDK in agreement with it.
 
 **Conformance.** `backend/tests/features/api_contract_conformance.feature` loads the YAML and the description that `build_app().openapi()` generates, and compares them:
 
@@ -388,7 +388,7 @@ The desktop app starts `serve` as a child process and reads its standard streams
 - the pattern, length, format and values of each request field
 - that every `$ref` resolves inside its own document
 
-It runs with the acceptance scenarios in `.github/workflows/backend-tests.yml`. Some contract tests also validate live response bodies against the YAML with `jsonschema`. See [Testing-Philosophy](Testing-Philosophy).
+It runs with the acceptance scenarios in `.github/workflows/backend-tests.yml`. Some contract tests also check live response bodies against the YAML with `jsonschema`. See [Testing-Philosophy](Testing-Philosophy).
 
 **Drift.** `make -C frontend-sdk drift` generates the SDK again over the committed tree and fails on any difference. `.github/workflows/frontend-sdk.yml` runs it on a change under `contracts/` as well as under `frontend-sdk/`, and so does the root `make check`.
 
@@ -434,7 +434,7 @@ Custom constraints and derived values (custom statistics) are written in one sma
 | Python | `backend/libs/tz_ps_expressions/src/tz_ps_expressions/_generated/` | ANTLR 4.13.2, which needs Java (`make -C backend grammar`) | `make -C backend grammar-check`, the `grammar-drift` job of `backend-drift.yml`, which `backend.yml` calls |
 | TypeScript | `frontend-sdk/src/expressions/generated/` | antlr-ng, which needs no Java (`make -C frontend-sdk grammar`) | `make -C frontend-sdk drift` |
 
-Each generator copies the two tables beside its parser. The checks that a grammar cannot state are written by hand on each side (`tz_ps_expressions/_checks.py` and `frontend-sdk/src/expressions/check.ts`), and `cases.json` is what holds the two to the same answers.
+Each generator copies the two tables beside its parser. The checks that a grammar cannot state are written by hand on each side (`tz_ps_expressions/_checks.py` and `frontend-sdk/src/expressions/check.ts`), and the cases in `cases.json` make sure that the two give the same answers.
 
 `contracts/fixtures/wide-series.json` is shared the same way: the backend's and the frontend's series CSV tests read it.
 
@@ -485,7 +485,7 @@ For a change to the expression language, edit `contracts/grammar/`, add cases to
 
 - **No authentication, and the image binds `0.0.0.0`** (`deploy/config.git.json`, `deploy/config.postgresql.json`), for the API and for MCP's own port. Neither config sets `allowed_hosts`, so the image checks no `Host` or `Origin` on the API. A hosted deployment depends on a proxy the repository does not provide.
 - **`If-Match` is optional on a network write,** and the same lost race answers 409 without it and 412 with it (`_validate_if_match` in `routes.py`). Only a stored workflow requires it.
-- **The contract is maintained by hand beside the routes.** The conformance feature does not compare descriptions, optional response fields or `info`: the YAML's title and version (`0.1.0`) differ from what `build_app` reports.
+- **The contract is maintained by hand beside the routes.** The conformance feature does not compare descriptions, optional response fields or `info`. The YAML's title and version (`0.1.0`) differ from what `build_app` reports.
 - **`routes.py` is one module of about 5,600 lines** with 91 operations, the dependencies and many body builders.
 - **`backend/README.md` calls the contract "the whole API",** but the app also serves the docs routes and, when it is on, `/api/mcp`.
 - **The MCP tools have no contract file.** Their names and shapes are the functions in `tz_ps_http/mcp/`, and `contracts/` holds nothing for them.
@@ -493,5 +493,5 @@ For a change to the expression language, edit `contracts/grammar/`, add cases to
 - **No health route.** The release smoke test reads `/`, `/api/projects` and `/api/version`, and sends `initialize` to `/api/mcp`.
 - **Paging is uneven:** `list_networks`, `list_network_versions`, `list_workflows` and `list_workflow_versions` answer `items` alone.
 - **Streamed series bodies have no size limit** (`update_network_series`, `write_network_series_item`). Memory is bounded for each value, so the disk is the limit.
-- **One grammar, two toolchains.** The semantic checks are written twice, and only `contracts/grammar/cases.json` holds them together.
+- **One grammar, two toolchains.** The semantic checks are written twice, and only `contracts/grammar/cases.json` keeps them in agreement.
 - **`MAX_IMPORT_BYTES` in the frontend repeats the server's default,** so a raised limit reaches only an API client.

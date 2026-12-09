@@ -3,8 +3,8 @@
 **In short**
 
 - The domain model lives in `tz_ps_models` and depends only on numpy and pydantic.
-- A network is a named collection of components on one shared time axis, and each component holds its attributes as constants, series or curves.
-- A framework declares the component types and their attributes, and also holds the registry of installed frameworks.
+- A network is a named collection of components on one shared time axis. Each component holds its attributes as constants, series or curves.
+- A framework declares the component types and their attributes. The `Framework` class also holds the registry of installed frameworks.
 - `Project`, `Network` and `ComponentHandle` in `tz_ps_conductor` are the Python API over the model. [The Python API](The-Python-API) describes them.
 
 ## The types
@@ -86,7 +86,7 @@ classDiagram
   - a series: one value per timestep;
   - a curve: values at breakpoints in `x_values`.
 - Values are numpy float arrays (`FloatArray`), so a large series never becomes a list of Python floats.
-- A component does not know the timesteps. The check that a series has one value per timestep runs at the network boundary, in `NetworkModel.validate_values()`, which a save and a solve call.
+- A component does not know the timesteps. `NetworkModel.validate_values()` checks that each series has one value per timestep. A save and a solve call it.
 
 ## Frameworks and the component registry
 
@@ -120,9 +120,9 @@ classDiagram
 - A network carries `constraints`. A `CustomConstraint` is a name, an expression and a description.
 - A network carries `derived_values`. A `DerivedValue` is a name, an expression, a unit label and a description.
 - The glossary calls a derived value a custom statistic, and a measure a built-in statistic.
-- Each framework declares its own measures in `Framework.measures`, and its solver must compute each one. `Measure` is in `tz_ps_models/measures.py`. Two frameworks that declare one name declare one measure.
+- Each framework declares its own measures in `Framework.measures`, and its solver must compute each one. `Measure` is in `tz_ps_models/measures.py`. When two frameworks declare a measure with the same name, it is the same measure.
 - `Framework.built_ins` declares the framework's own formulas a derived value may call. A `BuiltIn` is worked out on request from its formula and is not stored.
-- `Framework.figures` declares the headline numbers. A `Figure` is a name, an expression and a unit, worked out when a version is written and stored in that version's metadata.
+- `Framework.figures` declares the headline numbers. A `Figure` is a name, an expression and a unit. Conductor works it out when it writes a version, and stores it in that version's metadata.
 - `Framework.measure_keys` declares the fields a run's measures may be grouped and filtered by.
 - A solve stores measures in the run values table described by `tz_ps_models/run_values.py`.
 - Snapshot weightings are a mapping from a weighting name to one number per timestep.

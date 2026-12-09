@@ -3,31 +3,31 @@
 **In short**
 
 - A network file import and a network file export are each a durable job of their own, not a run.
-- A file package announces its formats by entry point, and the core names none of them.
+- A file package registers its formats under an entry point, and the core names none of them.
 - An import runs in the API process. An export's writer runs in a child process, as a solve does.
-- Both are recorded before they are queued, and their files are cleaned up by an action, never by a clock.
+- Both are recorded before they are queued. Their files are deleted only by an action, such as an outcome or a cancel, never after a set time.
 
 ## File formats
 
-- A file package advertises one class per format under the `tz_ps_conductor.network_file_formats` entry point.
+- A file package registers one class per format under the `tz_ps_conductor.network_file_formats` entry point.
 - The class subclasses `NetworkFileReader`, `NetworkFileWriter` or both (`tz_ps_ports/network_file_format.py`).
 - `src/tz_ps_conductor/network_file_formats.py` discovers them and skips a broken one.
-- Only a self-contained reader can be imported over HTTP. That keeps a Calliope `model.yaml`, which names other files, off the upload path. In Python, `Network.load_network_file(framework, path)` reads any installed format by the path's file extension and saves nothing.
+- Only a self-contained reader can be imported over HTTP. A Calliope `model.yaml` names other files, so it cannot be imported over HTTP. In Python, `Network.load_network_file(framework, path)` reads any installed format by the path's file extension and saves nothing.
 - The `network_files` capability lists the installed formats, each with whether it imports and exports.
 - `tz_ps_reader_support` opens a NetCDF file for any framework's reader and names why an open failed.
 
-The file packages in the repository advertise three formats:
+The file packages in the repository register three formats:
 
 | Format | Class | Framework | Extension | Reads | Writes | Self-contained |
 | --- | --- | --- | --- | --- | --- | --- |
 | `pypsa-netcdf` | `tz_ps_files_pypsa:PyPSANetCDF` | PyPSA | `.nc` | yes | yes | yes |
 | `calliope-netcdf` | `tz_ps_files_calliope:CalliopeNetCDF` | Calliope | `.nc` | yes | yes | yes |
 | `calliope-yaml` | `tz_ps_files_calliope:CalliopeYaml` | Calliope | `.yaml` | yes | no | no |
-- Writing a format is covered in [Adding a framework](Adding-a-Framework).
+- [Adding a framework](Adding-a-Framework) describes how to write a format.
 
 ## Import
 
-An import is a durable job of its own, not a run. `NetworkImports.submit`:
+An import is a durable job of its own, not a run. `NetworkImports.submit` does four things:
 
 1. refuses what it can before a byte is stored;
 2. streams the upload to `<root>/imports/<uuid><extension>`, because a reader needs a path, which the object store never gives;
@@ -37,9 +37,9 @@ An import is a durable job of its own, not a run. `NetworkImports.submit`:
 The workflow:
 
 - It reads the file and saves the network in separate steps, marking each phase.
-- It reads a cancel from the record at each mark.
+- At each mark it reads the record to see whether the import was cancelled.
 - The read step keeps the parsed network in memory for the save step. After a restart, the save step reads the file again.
-- A failure is returned as an `ImportOutcome` with an `ImportFailureReason`, not raised. Its `problems` hold one `LocatedMessage` for each place in the file that failed it, and the server writes every word a client shows.
+- A failure is returned as an `ImportOutcome` with an `ImportFailureReason`, not raised. Its `problems` hold one `LocatedMessage` for each place in the file that failed it. The server writes all the message text a client shows.
 - What the reader could not carry over comes back as `NetworkFileWarning`s. The outcome keeps the first 500 and counts the rest in `dropped_warnings`.
 - A cancelled import deletes the network it saved, unless another write has added a version since.
 
@@ -81,7 +81,7 @@ A failure is returned as an `ExportOutcome` with an `ExportFailureReason`. A wri
 **The write step**
 
 1. It puts the version into an input handover at `exports/<id>/input/`.
-2. It runs the format's writer in a child through `LocalProcessExporter`. That is the same machinery as a solve: the pipe, the parent watch, the memory limit and the kill on cancel.
+2. It runs the format's writer in a child through `LocalProcessExporter`. It uses the same mechanism as a solve: the pipe, the parent watch, the memory limit and the kill on cancel.
 3. In the child, `build_prepared_export` in `src/tz_ps_conductor/export_process.py` reads the handover into a model, calls `writer.write`, and copies the file to the object `exports/<id>/file`.
 
 **Fetching the file**
@@ -92,9 +92,9 @@ A failure is returned as an `ExportOutcome` with an `ExportFailureReason`. A wri
 | The export has no file | 409 `export-not-succeeded` |
 | The file is already gone | 410 `export-file-gone` |
 
-The export resource carries `has_file`, so a client reads whether its download link still works.
+The export resource carries `has_file`, so a client can tell whether its download link still works.
 
-**Clean-up.** An export's objects are deleted by an action: the input at the outcome, everything on a failure or cancel, and whatever an ended export left at the next start.
+**Clean-up.** An export's objects are deleted only by an action, never after a set time: the input at the outcome, everything on a failure or cancel, and anything an ended export left behind at the next start.
 
 ## Statuses
 

@@ -7,9 +7,9 @@ Written against [d5aad1f44](https://github.com/transition-zero/tz-ps-conductor/c
 **In short**
 
 - A green test proves nothing until you have watched it fail for the reason its name gives.
-- Behaviour a modeller can see is a Gherkin scenario; everything else is plain pytest or Vitest.
-- An adapter is tested by a contract suite that runs against every backend, with real engines (git, SQLite, an embedded PostgreSQL), not mocks.
-- The suite tests its own rules: layering, naming, generated artefacts and the CI shards are all checked by tests or lint hooks.
+- Test behaviour a modeller can see with a Gherkin scenario. Test everything else with plain pytest or Vitest.
+- A contract suite tests each adapter. It runs against every backend with real engines (git, SQLite, an embedded PostgreSQL) instead of mocks.
+- The suite tests its own rules. Tests or lint hooks check the layering, naming, generated artefacts and the CI shards.
 - Slow suites (memory, mutation) run on a schedule. Windows and macOS run nightly, or on a pull request that carries the `windows` or `macos` label.
 
 [Testing review](Testing-Review) holds the numbers and an assessment of how well this works. This page is the guide.
@@ -64,21 +64,21 @@ Written in `backend/CLAUDE.md` ("Tests") and [`backend/prove-the-test.md`](https
 
 Name the one change to production code that should break the test. Make it, watch that test fail, then restore the code with the inverse edit. If the test stays green, fix the test, not the code.
 
-The usual cause of a test that cannot fail is a fixture too thin to tell two things apart:
+The usual cause of a test that cannot fail is a fixture with too little data to tell two cases apart:
 
 - a filter test whose fixture has one matching row;
 - a fixture where every record with A also has B;
-- an assertion on a count, which the right number of wrong answers passes.
+- an assertion on a count, which passes when the result holds the right number of wrong answers.
 
 Never undo the sabotage with `git checkout -- <file>`. It discards the uncommitted fix in the same file (root `CLAUDE.md`, "Git workflow").
 
-The same idea is applied to the suite's own lists. `backend/tests/support/expected_failures.py` marks each listed test `xfail(strict=True)`, so a test that starts to pass fails the run until its line is removed.
+The suite applies the same idea to its own lists. `backend/tests/support/expected_failures.py` marks each listed test `xfail(strict=True)`, so a test that starts to pass fails the run until its line is removed.
 
 ### Acceptance behaviour is a Gherkin scenario
 
 Written in `backend/CLAUDE.md` ("Tests") and `docs/specs/2026-10-29-four-layer-acceptance-tests-design.md`.
 
-Behaviour that crosses components, or is a workflow a modeller sees, is a scenario, written before the behaviour is built. Unit tests stay plain pytest. Two generations of the suite exist side by side.
+Write a scenario for behaviour that crosses components, or for a workflow that a modeller sees. Write it before you build the behaviour. Unit tests stay plain pytest. Two acceptance suites exist side by side: an old one and a four-layer one.
 
 | | Old suite | Four-layer suite |
 |---|---|---|
@@ -87,7 +87,7 @@ Behaviour that crosses components, or is a workflow a modeller sees, is a scenar
 | Scenario language | Names status codes, media types, problem slugs | Names no route, status code, JSON body or adapter |
 | Isolation | A new warehouse for each scenario | Aliased project names on a shared warehouse (`support/alias.py`) |
 
-New modeller behaviour goes in the four-layer suite, with both drivers. Extend the old suite only where the feature already lives there. Its layers are:
+New modeller behaviour goes in the four-layer suite, with both drivers. Extend the old suite only where the feature already lives there. The four-layer suite has these layers:
 
 1. **Executable specification**: `acceptance/features/*.feature`. The actor is "the modeller". See `snapshot_weightings.feature`.
 2. **DSL**: `acceptance/dsl/`. One module for each domain part. It holds no `assert`.
@@ -109,7 +109,7 @@ Written in `backend/CLAUDE.md` ("Storage: shape of the contracts"). [Architectur
 
 PostgreSQL is a real embedded server, started by `tz_ps_testing.postgresql`. A test written once therefore runs about three times.
 
-A second form uses inheritance. `tz_ps_testing.object_store_contract.ObjectStoreContract` is a class pytest does not collect. The local object store's suite subclasses it, and so does the suite of `InMemoryObjectStore`, so the fake used in other tests is held to the same contract as the real adapter.
+A second kind of contract suite uses inheritance. `tz_ps_testing.object_store_contract.ObjectStoreContract` is a class that pytest does not collect. The suites of the local object store and of `InMemoryObjectStore` both subclass it. So the fake that other tests use must meet the same contract as the real adapter.
 
 In a scenario, name the warehouse by what it keeps, `versioned` or `unversioned`, through the `storage_by_backend` fixture. Never name the adapter.
 
@@ -125,11 +125,11 @@ assert info.authoring_run_id == (RUN if keeps_every_version else None)
 
 ### Memory is bounded for each value, in a child process
 
-`tz_ps_testing.rss_growth` measures the resident memory of a child process, because `tracemalloc` does not see what numpy and DuckDB hold. `calculate_growth_for_each_added_value` runs two sizes so the fixed cost of the process cancels, and `build_median_growth` takes the median of several runs. `backend/tests/test_series_write_memory.py` and `test_import_memory.py` are examples. Such a test takes the `memory` marker.
+`tz_ps_testing.rss_growth` measures the resident memory of a child process, because `tracemalloc` does not see what numpy and DuckDB hold. `calculate_growth_for_each_added_value` measures at two sizes, so the fixed memory cost of the process cancels out. `build_median_growth` takes the median of several runs. `backend/tests/test_series_write_memory.py` and `test_import_memory.py` are examples. Give such a test the `memory` marker.
 
 ### Recovery is tested by killing a real process
 
-`backend/tests/test_durable_recovery.py` starts a child from `backend/tests/support/durable_child.py`, kills it while the solver is mid-solve, and starts a second runtime on the same SQLite files, which must continue the solve. The import, export and workflow recovery tests follow the same pattern. [Architecture-Execution](Execution-‐-Runs-&-Durable-Jobs) describes the runtime they test.
+`backend/tests/test_durable_recovery.py` starts a child process from `backend/tests/support/durable_child.py` and kills it during a solve. It then starts a second runtime on the same SQLite files, and that runtime must continue the solve. The import, export and workflow recovery tests follow the same pattern. [Architecture-Execution](Execution-‐-Runs-&-Durable-Jobs) describes the runtime they test.
 
 ### The architecture is tested
 
@@ -140,7 +140,7 @@ assert info.authoring_run_id == (RUN if keeps_every_version else None)
 | API conformance | `backend/tests/features/api_contract_conformance.feature` | The served OpenAPI against `contracts/openapi/core-api.yaml`, both ways |
 | Generated artefacts | `make registry-check`, `calliope-registry-check`, `models-check`, `grammar-check`, `release-manifest-check`; `make -C frontend-sdk drift` | That committed generated code matches its source |
 | Narrowing | `make registry-narrowing-check`, `calliope-registry-narrowing-check` | That a bump does not make an attribute accept less, which would leave stored networks unreadable |
-| Shards | `backend/tests/test_shards.py` | That the primary CI selectors, plus the mutation-kit selector, collect each test id once. Other jobs repeat scenarios on purpose |
+| Shards | `backend/tests/test_shards.py` | That the primary CI selectors, plus the mutation-kit selector, collect each test id once. Other jobs run some scenarios again on purpose |
 | Frontend layers | `frontend/biome.json`; `frontend/lint/*.grit` with `frontend/scripts/biome-lint.test.ts` | Which layer may import which |
 | Maintainability | `backend/ci_scripts/maintainability_report.py` | Each in-scope source file at radon grade A. The generated parser is left out |
 
@@ -148,7 +148,7 @@ assert info.authoring_run_id == (RUN if keeps_every_version else None)
 
 ### Examples are tests
 
-`backend/tests/test_examples_notebooks.py` executes every notebook under `docs/examples/`. The PyPSA ports each build an upstream PyPSA example through Conductor, solve it, build it again in PyPSA and compare the answers. Each known gap is asserted, so a gap that closes fails the notebook. `docs/examples/pypsa/COVERAGE.md` is the report they back.
+`backend/tests/test_examples_notebooks.py` executes every notebook under `docs/examples/`. The PyPSA example notebooks each build an upstream PyPSA example through Conductor, solve it, build it again in PyPSA and compare the answers. Each known gap is asserted, so a gap that closes fails the notebook. These notebooks are the evidence for the report in `docs/examples/pypsa/COVERAGE.md`.
 
 ### The frontends are tested through what the user sees
 
@@ -159,7 +159,7 @@ Written in `frontend/CLAUDE.md` ("Testing" and "Pull requests") and the lint plu
 - **Visual changes** have no Playwright baselines. A pull request that changes what the app looks like shows the design and the build side by side, light and dark, at 1440x900.
 - **Accessibility** is audited daily by Lighthouse (`frontend/scripts/a11y-audit.ts`).
 
-The desktop shell keeps its logic in modules that import nothing from Electron, so `desktop/tests` can run them in plain Node. `app.spec.ts` drives the packaged shape. See [Architecture-Frontends-and-Desktop](Architecture-Frontends-and-Desktop).
+The desktop shell keeps its logic in modules that import nothing from Electron, so `desktop/tests` can run them in plain Node. `app.spec.ts` drives the packaged app. See [Architecture-Frontends-and-Desktop](Architecture-Frontends-and-Desktop).
 
 ### Walkthroughs are exploratory acceptance
 
@@ -229,7 +229,7 @@ There is no PostgreSQL marker. PostgreSQL is a fixture parameter in the library 
 
 ### Waits
 
-A test in `backend/tests/` that waits on a solve, an import or a child process uses `wait_until` from `backend/tests/support/waits.py`, never a deadline of its own. Its 180-second limit only catches a hang, so do not lower it. Never prove that something did not happen by waiting it out.
+A test in `backend/tests/` that waits on a solve, an import or a child process uses `wait_until` from `backend/tests/support/waits.py`, never a deadline of its own. Its 180-second limit only catches a hang, so do not lower it. Never prove that something did not happen by waiting for a fixed time.
 
 In a journey, wait on what the user sees, never on a timeout.
 
@@ -239,7 +239,7 @@ Every module in `backend/tests/steps/` is star-imported into `backend/tests/test
 
 ### Expected failures
 
-A scenario that fails on PostgreSQL until a later part of that warehouse is built is a line in `backend/tests/postgresql_expected_failures.txt`, under its reason. The list is strict: remove the line when the scenario passes. A line that names no collected test fails the run.
+When a scenario fails on PostgreSQL because a later part of that warehouse is not built yet, add it as a line in `backend/tests/postgresql_expected_failures.txt`, under its reason. The list is strict: remove the line when the scenario passes. A line that names no collected test fails the run.
 
 ### Other rules
 
@@ -254,7 +254,7 @@ A scenario that fails on PostgreSQL until a later part of that warehouse is buil
 ## Known gaps and debt
 
 - **Two acceptance styles.** Most scenarios are still in the old suite (`backend/tests/features/`), which runs in-process and names HTTP detail. `backend/tests/component/`, which the design names, does not exist yet.
-- **Skips in contract suites.** `backend/libs/tz_ps_datawarehouse/tests/` holds 14 `pytest.skip("this backend ...")` calls. Eight skip a guarantee PostgreSQL does not keep (run values, rename), which the rule says to assert. The rest have a premise that needs a particular backend.
+- **Skips in contract suites.** `backend/libs/tz_ps_datawarehouse/tests/` holds 14 `pytest.skip("this backend ...")` calls. Eight skip a guarantee PostgreSQL does not keep (run values, rename), which the rule says to assert. The other six test a case that applies only to a particular backend.
 - **Fixed sleeps.** `backend/tests/steps/run_cancellations.py` and `steps/api_lifecycle.py` still sleep a fixed time, against the waits rule. The rule itself covers `backend/tests/` only, not `libs/*/tests`.
-- **Mutation testing gates nothing and no run has finished whole.** It publishes partial results. See [Testing review](Testing-Review).
+- **Mutation testing blocks nothing, and no run has finished in full.** It publishes partial results. See [Testing review](Testing-Review).
 - **Frontend journeys.** They share one backend and warehouse and have no visual baselines (`frontend/playwright.config.ts`).

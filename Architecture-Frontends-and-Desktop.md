@@ -4,7 +4,7 @@
 
 Written against [d5aad1f44](https://github.com/transition-zero/tz-ps-conductor/commit/d5aad1f44) on 19 Nov 2026. The sections on the frontend, the desktop app, CI and releases were checked again against [4334c18e5](https://github.com/transition-zero/tz-ps-conductor/commit/4334c18e5) on 8 Dec 2026.
 
-**In short.** Conductor has one React single-page app and one Electron shell. `frontend/` is the app: the wheel, the Docker image and the desktop app all serve its build from the same origin as the API. It calls the API only through `frontend-sdk/`, a client generated from the OpenAPI contract. `desktop/` is an Electron shell that carries its own Python, starts the same `tz-ps-conductor serve` as a child process, shows the web app in a window, and updates itself from GitHub releases on one of four channels.
+**In short.** Conductor has one React single-page app and one Electron shell. `frontend/` is the app: the wheel, the Docker image and the desktop app all serve its build from the same origin as the API. It calls the API only through `frontend-sdk/`, a client generated from the OpenAPI contract. `desktop/` is an Electron shell that carries its own Python. It starts the same `tz-ps-conductor serve` as a child process and shows the web app in a window. It updates itself from GitHub releases on one of four channels.
 
 ## The three packages and how they relate
 
@@ -30,21 +30,21 @@ Each directory has its own `CLAUDE.md` with its rules, its own `Makefile`, and i
 
 ## The SDK
 
-`frontend-sdk/` is the package `@tz-ps-conductor/sdk`. Orval generates `src/generated/` from `contracts/openapi/core-api.yaml`: a typed client, TanStack Query hooks and query-option builders, MSW handlers and faker factories, in one folder per API tag. antlr-ng generates the expression parser in `src/expressions/generated/` from `contracts/grammar/`. How the contract is produced and checked is on [HTTP API and contracts](Architecture-HTTP-API-and-Contracts); this page covers only how the app consumes it.
+`frontend-sdk/` is the package `@tz-ps-conductor/sdk`. Orval generates `src/generated/` from `contracts/openapi/core-api.yaml`: a typed client, TanStack Query hooks and query-option builders, MSW handlers and faker factories, in one folder per API tag. antlr-ng generates the expression parser in `src/expressions/generated/` from `contracts/grammar/`. [HTTP API and contracts](Architecture-HTTP-API-and-Contracts) describes how the contract is produced and checked. This page covers only how the app uses it.
 
 What an app developer needs to know:
 
 - **Never hand-write a request or restate a contract type.** Change the contract, run `make -C frontend-sdk api`, and use the generated hook. `make -C frontend-sdk grammar` does the same for the expression grammar. Both end with `make refresh`, which updates the app's copy and clears Vite's pre-bundle. A running dev server needs a restart.
 - **The package ships TypeScript source.** The app's Vite and `tsc` compile it, so it must type-check under the app's `tsconfig`. Its one environment read is `import.meta.env.VITE_API_BASE_URL`, default `/api`.
-- **It is installed as `file:../frontend-sdk`, never `link:`.** A symlink resolves `@tanstack/react-query` from the SDK's own `node_modules`, the app then holds two copies, and every hook fails with "No QueryClient set". `src/sdk.test.ts` checks for one copy.
+- **It is installed as `file:../frontend-sdk`, never `link:`.** With a symlink, `@tanstack/react-query` resolves from the SDK's own `node_modules`. The app then holds two copies, and every hook fails with "No QueryClient set". `src/sdk.test.ts` checks for one copy.
 - **The hand-written code is small:** `src/client.ts` and `src/expressions/` (checking, completion, highlighting and the function reference for expressions, with no React).
 - **Mocks stay out of the build.** The `*.msw.ts` and `*.faker.ts` files are imported only by tests. `make -C frontend mocks-check` greps the production build for them.
 
-`customFetch` in [`frontend-sdk/src/client.ts`](https://github.com/transition-zero/tz-ps-conductor/blob/main/frontend-sdk/src/client.ts) carries every request the generated code makes. The one other path to the API is a file download: the browser follows a link built with the SDK's `apiUrl`, as the export tray in `frontend/src/features/networks/export-tray-row.tsx` does through `downloadFile` (`frontend/src/lib/save-file.ts`), so a large file is written to disk as it arrives. `customFetch` prefixes the base URL, returns a `Blob` for a successful non-JSON answer such as a CSV, and throws `ApiError(status, body)` for any non-2xx answer. The body is the server's problem document, and Orval types a hook's error as `ApiError` of the operation's error schema. For most operations that is the problem document, `Error` in the generated model, which `src/lib/errors.ts` imports as `Problem`.
+`customFetch` in [`frontend-sdk/src/client.ts`](https://github.com/transition-zero/tz-ps-conductor/blob/main/frontend-sdk/src/client.ts) carries every request the generated code makes. The one other path to the API is a file download. The browser follows a link built with the SDK's `apiUrl`, so it writes a large file to disk as the file arrives. The export tray in `frontend/src/features/networks/export-tray-row.tsx` does this through `downloadFile` (`frontend/src/lib/save-file.ts`). `customFetch` prefixes the base URL, returns a `Blob` for a successful non-JSON answer such as a CSV, and throws `ApiError(status, body)` for any non-2xx answer. The body is the server's problem document, and Orval types a hook's error as `ApiError` of the operation's error schema. For most operations that is the problem document, `Error` in the generated model, which `src/lib/errors.ts` imports as `Problem`.
 
 ## `frontend/`: the app
 
-The design team's design decides what the modeller sees and does, exactly as it renders. A state the design does not draw is decided on the epic, never in the build (`frontend/CLAUDE.md`, "The design").
+The design team's design decides what the modeller sees and does, exactly as it renders. If the design does not draw a state, decide it on the epic, never in the build (`frontend/CLAUDE.md`, "The design").
 
 ### Layers
 
@@ -75,7 +75,7 @@ The grid keeps its own cell range, clipboard and paste (`cell-range.ts`, `clipbo
 
 ### Routes
 
-Routing is file-based under `src/routes`, and `src/routeTree.gen.ts` is generated by `vite dev` and `vite build`. Every page sits under the pathless `_shell.tsx`, in `src/routes/_shell/`.
+Routing is file-based under `src/routes`, and `vite dev` and `vite build` generate `src/routeTree.gen.ts`. Every page sits under the pathless `_shell.tsx`, in `src/routes/_shell/`.
 
 | URL | Page |
 | --- | --- |
@@ -112,17 +112,17 @@ flowchart LR
 - **A route and its component read through one query-options call,** so both use the same query key. A route hook reads through `queryAgainIfCancelled(queryClient, { ...options, staleTime: "static" })` from `@/lib/query-client`. `beforeLoad` reads what the page cannot render without, and the rest loads in `loader`, with a `pendingComponent` drawn while it does.
 - **A write invalidates what it changed where it lands,** with the SDK's `get…QueryKey`.
 - **A desktop-bridge call goes through TanStack Query,** under a `["desktop", <group>]` key, with `skipToken` when `window.desktop` is absent.
-- **Edits are a draft.** A network's unsaved edits are kept in IndexedDB (`src/features/drafts/store.ts`). A write on a network runs through `holdHandover`, `holdNetwork` or `holdProject` from `src/features/drafts/draft-lock.ts`, which uses the browser's Web Locks, and a surface that edits a network reads `useDraftAccess` and offers no edit in a reader.
+- **Edits are a draft.** A network's unsaved edits are kept in IndexedDB (`src/features/drafts/store.ts`). A write on a network runs through `holdHandover`, `holdNetwork` or `holdProject` from `src/features/drafts/draft-lock.ts`, which uses the browser's Web Locks. A surface that edits a network reads `useDraftAccess` and offers no edit in a reader.
 - **Shared overlays are mounted once.** An overlay opened from more than one place is mounted in `_shell.tsx` and opened through a Zustand store in its feature, as `use-make-copy.ts` does. Server data stays in TanStack Query.
 - **Calls are same-origin.** In development Vite proxies `/api` to `VITE_API_PROXY_TARGET` (default `http://localhost:8080`); otherwise `tz_ps_app` serves the build and the API from one process.
 
 ### Problem documents
 
-The server refuses a request with a problem document: a `type` that is the relative reference `/problems/<slug>`, a `detail` sentence, and on some problems, such as `validation-failed`, an `errors` list whose items have a `location` and a `message`. `src/lib/errors.ts` reads the `ApiError`: `isApiNotFound` for a 404, `isClientError` for any 4xx, and `problemOf` for the body. A route hook turns a 404 into the page's not-found with `if (isApiNotFound(error)) throw notFound(); throw error;`, and `_shell`'s one `notFoundComponent` draws it. Text the backend writes, such as a problem's `detail`, is shown as received.
+The server refuses a request with a problem document: a `type` that is the relative reference `/problems/<slug>`, a `detail` sentence, and on some problems, such as `validation-failed`, an `errors` list whose items have a `location` and a `message`. `src/lib/errors.ts` reads the `ApiError`: `isApiNotFound` for a 404, `isClientError` for any 4xx, and `problemOf` for the body. A route hook turns a 404 into the page's not-found with `if (isApiNotFound(error)) throw notFound(); throw error;`, and `_shell`'s one `notFoundComponent` draws it.
 
 ### Capabilities
 
-The app learns what the server can do from `GET /api/capabilities`, never from the shape of another response; the capability model is on [HTTP API and contracts](Architecture-HTTP-API-and-Contracts). The features read it through the SDK's generated query options. A reader such as `keepsNetworkHistory` in `src/features/shell/keeps-history.ts` counts a pending or failed read as available.
+The app learns what the server can do from `GET /api/capabilities`, never from the shape of another response. [HTTP API and contracts](Architecture-HTTP-API-and-Contracts) describes the capability model. The features read it through the SDK's generated query options. A reader such as `keepsNetworkHistory` in `src/features/shell/keeps-history.ts` counts a pending or failed read as available.
 
 ### Where each feature lives
 
@@ -151,15 +151,15 @@ All paths are under `frontend/src/features`.
 
 ### Design system and copy
 
-Components are added with `pnpm dlx shadcn@latest add <component>` and land flat in `src/ui/`. The first epic to need a shadcn primitive adds it, restyled to the tokens. The primitives are Base UI, the icons Lucide and the typeface Figtree. The app has light and dark themes. `src/styles.css` holds shadcn's variables plus a token only for a themed value or one used across features; an arbitrary Tailwind value is allowed only inside `src/ui`. A button takes the nearest of four sizes (`xs`, `sm`, `default`, `lg`), not the design's pixel height.
+Components are added with `pnpm dlx shadcn@latest add <component>` and land flat in `src/ui/`. The first epic to need a shadcn primitive adds it, restyled to the tokens. The primitives are Base UI, the icons Lucide and the typeface Figtree. The app has light and dark themes. `src/styles.css` holds shadcn's variables plus a token only for a themed value or one used across features. An arbitrary Tailwind value is allowed only inside `src/ui`. A button takes the nearest of four sizes (`xs`, `sm`, `default`, `lg`), not the design's pixel height.
 
 **Text goes through Lingui.** The spec is `docs/specs/2026-11-06-frontend-next-i18n-design.md`.
 
-- Write `` t`Run solve` `` from `useLingui()` in `@lingui/react/macro`. The English text is the message's id, so there are no keys, and editing the English orphans its translations.
+- Write `` t`Run solve` `` from `useLingui()` in `@lingui/react/macro`. The English text is the message's id, so there are no keys. If you edit the English text, its translations no longer match it.
 - Numbers and dates go through `i18n.number()` and `i18n.date()`.
 - The only locale is `en-GB`, in `src/locales/en-GB/messages.po`, loaded by `src/i18n.ts`.
 - Run `make -C frontend extract` after changing a string. `make lint` runs `lingui check sync`, so a stale catalogue fails.
-- Text the backend writes, such as a problem's `detail`, is shown as received.
+- The app shows text the backend writes, such as a problem's `detail`, as received, with no translation.
 
 **Rules are lint.** A rule that Biome, `tsc` or a test can enforce lives in `biome.json` or as a GritQL plugin in `lint/`, with a case in `scripts/biome-lint.test.ts`. An exception needs a person's approval.
 
@@ -181,9 +181,9 @@ Components are added with `pnpm dlx shadcn@latest add <component>` and land flat
 
 Built-in Biome rules add `noJsxLiterals`, kebab-case file names, no arbitrary Tailwind values or raw colours, and a ban on the `fetch` and `XMLHttpRequest` globals.
 
-**The devtools are opt-in.** Set `VITE_TANSTACK_DEVTOOLS=true` in `.env.local`; `src/devtools.tsx` renders them only in development. `@tanstack/devtools-vite` is not used, because its dev server takes unauthenticated install commands.
+**The devtools are opt-in.** Set `VITE_TANSTACK_DEVTOOLS=true` in `.env.local`; `src/devtools.tsx` renders them only in development. The app does not use `@tanstack/devtools-vite`, because its dev server takes unauthenticated install commands.
 
-**A visual change is shown against the design.** A pull request that changes what the app looks like shows the design and the build side by side, light and dark, at 1440x900, before it leaves draft. These screenshots stand in for Playwright visual baselines.
+**A visual change is shown against the design.** A pull request that changes what the app looks like shows the design and the build side by side, light and dark, at 1440x900, before it leaves draft. These screenshots replace Playwright visual baselines.
 
 The designs are `docs/specs/2026-11-06-frontend-next-foundation-design.md` and the later app shell, `home`, `projects-overview`, `network-overview` and chart system specs, and the rules are in `frontend/CLAUDE.md`.
 
@@ -191,7 +191,7 @@ The test suites are described on [Testing philosophy](Testing-Philosophy) and [T
 
 ## `desktop/`: the Electron shell
 
-The desktop app is the same backend and the same web app in a window, with its own Python, so the modeller installs neither `uv` nor Python. The designs are `docs/specs/2026-10-19-desktop-app-design.md` and `2026-10-28-desktop-settings-design.md`; [`desktop/README.md`](https://github.com/transition-zero/tz-ps-conductor/blob/main/desktop/README.md) is the user-facing reference.
+The desktop app is the same backend and the same web app in a window, with its own Python, so the modeller installs neither `uv` nor Python. The designs are `docs/specs/2026-10-19-desktop-app-design.md` and `2026-10-28-desktop-settings-design.md`. [`desktop/README.md`](https://github.com/transition-zero/tz-ps-conductor/blob/main/desktop/README.md) is the user-facing reference.
 
 ### Modules
 
@@ -211,20 +211,20 @@ The desktop app is the same backend and the same web app in a window, with its o
 | `preferences.ts`, `port-memory.ts`, `path-cache.ts` | Small files in the `userData` folder |
 | `preload.cts` | Exposes `window.desktop` to the web app |
 
-`supervisor.ts`, `settings.ts`, `updates.ts`, `gurobi.ts` and `desktop-log.ts` import nothing from Electron, so their tests run in plain Node; `main.ts` passes in what they need. Keep it that way.
+`supervisor.ts`, `settings.ts`, `updates.ts`, `gurobi.ts` and `desktop-log.ts` import nothing from Electron, so their tests run in plain Node. `main.ts` passes in what they need. Keep it that way.
 
 ### The supervisor and the backend's contract
 
 `findBackendProgram` chooses what to run: the program `TZ_PS_CONDUCTOR_DESKTOP_BACKEND` names, else the bundled Python as `python -I -B -m tz_ps_app`, else `tz-ps-conductor` on the PATH. The arguments are always `serve --no-open --stop-on-stdin-close`.
 
-The backend reads one config document and refuses `--port` or `--root` beside one. So when a config exists, the app reads it at each launch, lays the port over it, and passes the whole document as JSON in `TZ_PS_CONDUCTOR_CONFIG`. With no config it passes `--port`. The port is remembered in `userData/backend.json`, because the web app's browser storage belongs to its origin, port included.
+The backend reads one config document and refuses `--port` or `--root` beside one. So when a config exists, the app reads it at each launch, sets the port in it, and passes the whole document as JSON in `TZ_PS_CONDUCTOR_CONFIG`. With no config it passes `--port`. The port is remembered in `userData/backend.json`, because the web app's browser storage belongs to its origin, port included.
 
 The supervisor depends on a contract that `backend/libs/tz_ps_app/src/tz_ps_app/__main__.py` keeps, set out in full on [HTTP API and contracts](Architecture-HTTP-API-and-Contracts). In summary:
 
 - One stdout line `{"event": "listening", "url": …}` says the backend is serving. The supervisor remembers the port and loads the URL in the window. A `startup-failed` event carries the reason shown when start-up fails.
 - Exit 2 (config or flags refused) and exit 4 (another Conductor holds the storage root) are refusals: the app reports them and does not restart, since the same start would fail again.
 - Exit 3 after a bind error on stderr means the remembered port is taken, and the supervisor starts once more on any free port.
-- Any other exit is a crash, whether or not the backend was listening. During a trial start from Settings, any exit before listening is a refusal instead, and the supervisor does not restart it. The supervisor restarts after 1, 2, 4, 8 then 16 seconds and then gives up; 60 seconds of uptime resets the count.
+- Any other exit is a crash, whether or not the backend was listening. During a trial start from Settings, any exit before listening is a refusal instead, and the supervisor does not restart it. The supervisor restarts after 1, 2, 4, 8 then 16 seconds and then gives up. After 60 seconds of uptime, the count resets.
 
 To stop the backend the supervisor closes its standard input and waits up to 15 seconds before killing it. A backend that does not report listening within 180 seconds is killed.
 
@@ -259,17 +259,17 @@ The main process prints `Backend <pid> listening at <url>` when the backend is r
 
 ### Settings
 
-**File → Settings** (the app menu on macOS) opens a window that edits a fixed set of keys in the backend's config document, among them the storage folder, the memory limits for solves, and the log level. `SettingsController` validates the change, restarts the backend with a trial start (`startTrial`), and reports a refusal without leaving the app with no backend. The update channel and the product tips choice are the app's own preferences, in `userData/preferences.json`, not in the Conductor config.
+**File → Settings** (the app menu on macOS) opens a window that edits a fixed set of keys in the backend's config document, among them the storage folder, the memory limits for solves, and the log level. `SettingsController` checks the change and restarts the backend with a trial start (`startTrial`). If the backend refuses the change, the controller reports the refusal and keeps a backend running. The update channel and the product tips choice are the app's own preferences, in `userData/preferences.json`, not in the Conductor config.
 
 ### Packaging
 
-`make -C desktop package` builds the installer for the current OS; electron-builder cannot cross-build, so each OS builds its own.
+`make -C desktop package` builds the installer for the current OS. electron-builder cannot cross-build, so each OS builds its own.
 
-- **The payload.** `scripts/payload.ts` downloads a pinned python-build-standalone CPython 3.13 (URL and SHA-256 per platform), builds the release wheel with it, installs the locked third-party packages with `--require-hashes`, installs the wheel, replaces HiGHS with pinned TZ-HiGHS wheels, installs DuckDB's postgres extension, writes `THIRD_PARTY_NOTICES.txt`, and compiles bytecode. It needs the frontend bundled into the backend first (the root `make bundle`). The result goes beside the app as `extraResources`.
+- **The payload.** `scripts/payload.ts` downloads a pinned python-build-standalone CPython 3.13 (URL and SHA-256 per platform) and builds the release wheel with it. It installs the locked third-party packages with `--require-hashes`, then the wheel. It then replaces HiGHS with pinned TZ-HiGHS wheels, installs DuckDB's postgres extension, writes `THIRD_PARTY_NOTICES.txt` and compiles bytecode. It needs the frontend bundled into the backend first (the root `make bundle`). The result goes beside the app as `extraResources`.
 - **Left out.** Calliope, as in the wheel, and git: the app uses the git the modeller has installed, and without one each network keeps a single version.
-- **Targets** (`electron-builder.yml`). A one-click per-user NSIS installer for Windows x64, an AppImage for Linux x64, and a DMG and a zip for Apple silicon on macOS 14 or later. A person installs the DMG; the updater downloads the zip.
+- **Targets** (`electron-builder.yml`). A one-click per-user NSIS installer for Windows x64, an AppImage for Linux x64, and a DMG and a zip for Apple silicon on macOS 14 or later. A person installs the DMG. The updater downloads the zip.
 - **Signing** (`.github/actions/desktop-build/action.yml`). When the release workflows run from `main`, `desktop.yml` signs the Windows app and installer with Azure Artifact Signing, with the publisher `TransitionZero`. On the self-hosted Mac it signs the macOS app with a Developer ID certificate, with the hardened runtime, and has Apple notarise it. Both jobs run in the `release` environment, which holds the signing secrets and admits only `main`. A signed build stamps `signed: true` into the packaged `package.json`. The AppImage is never signed. Any other build signs the Mac bundle ad hoc.
-- **Version.** `desktop/package.json` stays at `0.0.0`. The release workflows stamp the real version at packaging; never commit one.
+- **Version.** `desktop/package.json` stays at `0.0.0`. The release workflows stamp the real version at packaging. Never commit a version.
 
 ### Updates and channels
 
@@ -286,10 +286,10 @@ The update feed is the repository's GitHub releases. The release workflows that 
 - The app checks at start and every 4 hours. A pre-release build starts on its own channel.
 - The feed is public, and the app reads it with no token. `PublicChannelProvider` (`update-providers.ts`) lists the repository's releases, picks the newest on the app's channel, and points electron-updater at that label's metadata file.
 - `createUpdater` in `main.ts` chooses electron-updater's updater: `NsisUpdater` for a packaged Windows app, `AppImageUpdater` for an AppImage, and `MacUpdater` for a Mac build that `isSignedBuild` finds signed. Each downloads the update in the background. `autoInstallOnAppQuit` is off: on quit the app installs only if the backend has no run queued or running.
-- A signed Mac build updates in place. A copy outside Applications that it cannot write to, such as one run from the disk image, cannot replace itself, so the app offers to move it to Applications first (`cannotInstallInPlace` in `updates.ts`). A version macOS refuses to install is remembered and not offered again.
+- A signed Mac build updates in place. A copy outside Applications that it cannot write to, such as one run from the disk image, cannot replace itself, so the app offers to move it to Applications first (`cannotInstallInPlace` in `updates.ts`). The app remembers a version that macOS refuses to install, and does not offer it again.
 - A Mac build that a release did not sign cannot install an update. It reads the release list from GitHub's API, and links to the page of the newest release on its channel that carries a `.dmg`. A Linux build that is not an AppImage, or a Windows app run from source, cannot update itself and says so.
 - **Help → Releases Page** opens the releases.
-- The preload exposes the update controller as `window.desktop.updates`, with the `DesktopUpdates` interface of `desktop/src/updates.ts`. The web app does not read it. It reads `window.desktop.productTips`, `.welcome` and `.notifications`, each typed in a `desktop-bridge.ts` in its feature (`product-tips/`, `welcome/`, `runs/`); change the desktop module and its bridge together.
+- The preload exposes the update controller as `window.desktop.updates`, with the `DesktopUpdates` interface of `desktop/src/updates.ts`. The web app does not read it. It reads `window.desktop.productTips`, `.welcome` and `.notifications`, each typed in a `desktop-bridge.ts` in its feature (`product-tips/`, `welcome/`, `runs/`). Change the desktop module and its bridge together.
 
 ### Traps
 

@@ -4,7 +4,7 @@
 
 Written against [d5aad1f44](https://github.com/transition-zero/tz-ps-conductor/commit/d5aad1f44) on 19 Nov 2026. The sections on the frontend, the desktop app, CI and releases were checked again against [4334c18e5](https://github.com/transition-zero/tz-ps-conductor/commit/4334c18e5) on 8 Dec 2026.
 
-**In short.** Every task is a `make` target: the root `Makefile` spans the subprojects and each subproject has its own. A change must pass `make check` at the root. One pre-commit configuration covers the whole repository, and its git hooks run from the main checkout's `backend/.venv`, which is the source of the set-up traps below. A pull request's test suites run through `ci.yml`, which chooses them from the changed paths and ends in one required check, `tests`. Everything that ships is built from one wheel, `tz-ps-conductor`: it is installed on a laptop, into the Docker image, and into the desktop app's bundled Python. Releases are GitHub releases, made by a nightly workflow and by a manual one for release candidates, betas and stable releases.
+**In short.** Every task is a `make` target. The root `Makefile` holds the targets that span the subprojects, and each subproject has its own `Makefile`. A change must pass `make check` at the root. One pre-commit configuration covers the whole repository. Its git hooks run from the main checkout's `backend/.venv`, and that causes the traps in [The pre-commit and worktree traps](#the-pre-commit-and-worktree-traps). A pull request's test suites run through `ci.yml`, which chooses them from the changed paths and ends in one required check, `tests`. Everything that ships is built from one wheel, `tz-ps-conductor`. It is installed on a laptop, into the Docker image and into the desktop app's bundled Python. Releases are GitHub releases, made by a nightly workflow and by a manual one for release candidates, betas and stable releases.
 
 ## Set-up from a clean clone
 
@@ -12,7 +12,7 @@ Written against [d5aad1f44](https://github.com/transition-zero/tz-ps-conductor/c
 
 | Tool | Why |
 | --- | --- |
-| Git, GNU Make, bash, curl | Every task is a `make` target over bash scripts; the secret-scan hook fetches its binary with curl. On Windows use Git Bash with a separately installed `make`, or WSL |
+| Git, GNU Make, bash, curl | Every task is a `make` target over bash scripts. The secret-scan hook fetches its binary with curl. On Windows use Git Bash with a separately installed `make`, or WSL |
 | [uv](https://docs.astral.sh/uv/) | Manages the backend's Python (3.13, from `backend/.python-version`), virtual environment and dependencies |
 | Node 24 or later, pnpm 12 | `frontend/` and `frontend-sdk/` declare `engines.node >=24`; `desktop/` accepts `>=22.18 <23` or `>=23.6` |
 | Docker | Optional: the image, and `make docker-postgresql` |
@@ -28,12 +28,12 @@ make dev        # backend :8080, frontend :5173; stays in the foreground
 make check      # the gate a change must pass
 ```
 
-- `make install` runs `uv sync --all-packages --all-extras` in `backend/`, installs the pre-commit hooks, then runs `pnpm install` in `frontend-sdk/`, `frontend/` and `desktop/`. Run the whole thing even to work on one side: the backend half is what installs the hooks.
-- `make dev` starts two servers. Open http://localhost:5173. The frontend proxies `/api` to the backend; port 8080 serves no app. `make servers-stop` stops the servers of `make dev` and `make docker-postgresql`.
-- The dev backend runs from its own environment, `backend/.venv-serve`, and stores its data under `.context/tz_ps_conductor` in the checkout, not in `~/tz-ps-conductor`, so two checkouts or worktrees never share a warehouse (`backend/scripts/serve.sh`).
+- `make install` runs `uv sync --all-packages --all-extras` in `backend/`, installs the pre-commit hooks, then runs `pnpm install` in `frontend-sdk/`, `frontend/` and `desktop/`. Run all of it even if you work on only one subproject, because the backend step installs the hooks.
+- `make dev` starts two servers. Open http://localhost:5173. The frontend proxies `/api` to the backend. Port 8080 serves the API only, not the app. `make servers-stop` stops the servers of `make dev` and `make docker-postgresql`.
+- The dev backend runs from its own environment, `backend/.venv-serve`. It stores its data under `.context/tz_ps_conductor` in the checkout instead of `~/tz-ps-conductor`, so two checkouts or worktrees never share a warehouse (`backend/scripts/serve.sh`).
 - `make dev CALLIOPE=1` adds the Calliope framework.
-- After a change to `contracts/openapi` run `make -C frontend-sdk api`; after one to `contracts/grammar` run `make -C frontend-sdk grammar`. See [HTTP API and contracts](Architecture-HTTP-API-and-Contracts).
-- To run the shipped shape, `make bundle` copies the built frontend into `backend/libs/tz_ps_app/src/tz_ps_app/static`, and `tz-ps-conductor serve` then serves the app and the API from one process.
+- After a change to `contracts/openapi`, run `make -C frontend-sdk api`. After a change to `contracts/grammar`, run `make -C frontend-sdk grammar`. See [HTTP API and contracts](Architecture-HTTP-API-and-Contracts).
+- To run the app as it ships, run `make bundle`. It copies the built frontend into `backend/libs/tz_ps_app/src/tz_ps_app/static`. `tz-ps-conductor serve` then serves the app and the API from one process.
 
 ### The pre-commit and worktree traps
 
@@ -41,7 +41,7 @@ There is one set of git hooks for the repository: `pre-commit`, and `prepare-com
 
 1. **A partial sync of `backend/.venv` breaks commits.** uv's sync is exact, so a sync there with `--no-dev`, `--only-group` or `--package <member>` removes the `dev` group, and `pre-commit` with it. Every commit in every worktree then fails with "No module named pre_commit". To put it back, run `make -C backend install` in the main checkout. `make dev` and `make -C backend serve` run such a sync, but in `backend/.venv-serve`, so they leave `backend/.venv` alone (`backend/scripts/serve.sh`).
 2. **Do not run `make install` in a worktree.** It repoints the hooks at that worktree's venv, and removing the worktree can then block commits in every checkout. In a worktree, run `uv sync --all-packages --all-extras` in `backend/`, then `make -C <dir> install` for `frontend-sdk`, `frontend` and `desktop`. A Claude Code session runs `scripts/install_git_hooks.sh` at start, which installs missing hooks from the main checkout only.
-3. **Check that a commit landed.** A hook that reformats writes its fix to the working tree and aborts the commit, and a later `git push` then reports success for the previous head. After committing, `git status --short` must be empty and `git log --oneline -1` must be your commit.
+3. **Check that a commit landed.** A hook that reformats a file writes its fix to the working tree and aborts the commit. A later `git push` then reports success for the previous head. After committing, `git status --short` must be empty and `git log --oneline -1` must be your commit.
 
 The Biome hooks run through `pnpm exec`, so they need `pnpm install` in their package first.
 
@@ -85,26 +85,26 @@ All hooks are in the root [`.pre-commit-config.yaml`](https://github.com/transit
 | `backend-acceptance-layers` | Acceptance features and DSL | `tests/acceptance/check_layers.py` |
 | `frontend-biome`, `frontend-sdk-biome`, `desktop-biome` | Each pnpm package | `biome check --write` |
 
-A real credential that a scan flags is compromised: rotate or revoke it, then remove it. A false positive is suppressed in `.trufflehogignore`, whose header says how.
+Treat a real credential that a scan flags as compromised. Rotate or revoke it, then remove it. To suppress a false positive, add it to `.trufflehogignore`. The header of that file says how.
 
 ## Continuous integration
 
 ### Rules every workflow follows
 
-These are in [`.github/CLAUDE.md`](https://github.com/transition-zero/tz-ps-conductor/blob/main/.github/CLAUDE.md) and hold in the YAML.
+These rules are written in [`.github/CLAUDE.md`](https://github.com/transition-zero/tz-ps-conductor/blob/main/.github/CLAUDE.md), and the workflow files follow them.
 
 - **The workflow that runs a subproject's suite on `main` has a `push: paths:` filter,** with that subproject's Markdown negated, so a docs-only change runs none of them. `backend/ci_scripts/ci_changes.py` reads the same lists to choose a pull request's suites.
 - **A test suite reaches a pull request only through `ci.yml`.** A suite workflow has `workflow_call`, never `pull_request`. `ci.yml`'s `tests` job is the one required test check. Beside it, only the unfiltered `lint.yml`, `secret-scan.yml` and `dco.yml` can be required.
-- **A suite, and every workflow it calls, asks for at most `contents: read`.** A job that needs more on `main` goes in a push-only caller, as `backend-main.yml` holds `backend.yml`'s push. A pull-request job that needs more, such as the maintainability report, gets its own `pull_request` workflow outside `tests`.
+- **A suite, and every workflow it calls, asks for at most `contents: read`.** A job that needs more permissions on `main` goes in a separate workflow that runs only on a push and calls the suite. For example, `backend-main.yml` calls `backend.yml` on a push to `main`. A pull-request job that needs more, such as the maintainability report, gets its own `pull_request` workflow outside `tests`.
 - **`pull_request` has no `branches:` filter.** A stack merges rung by rung into the branch below, so a filter on `main` would test the bottom rung alone. `push` runs on `main` only.
-- **The draft guard.** A draft pull request onto a feature branch skips the guarded jobs, which are the test matrices and most checks; a draft onto `main`, and any ready pull request, runs them. `ready_for_review` is in `types:` so that marking a draft ready starts CI.
+- **The draft guard.** A draft pull request onto a feature branch skips the guarded jobs, which are the test matrices and most checks. A draft onto `main` runs them, and so does any pull request that is ready for review. `ready_for_review` is in `types:` so that marking a draft ready starts CI.
 - **A pull request runs the PostgreSQL scenarios, the Calliope tests and each drift check only when it changes what they test.** `backend/ci_scripts/ci_areas.py` holds the paths, and a `postgresql` or `calliope` label opts a pull request in. A push to `main` runs everything, and a failure there opens the `main-tests` issue.
 - **No workflow names a Python version.** `backend/ci_scripts/python_versions.py` reads it from `requires-python`.
 - **Every action is pinned to a commit SHA**, checked by `lint-actions.yml` and the pre-commit hook.
 
 ### What a pull request runs
 
-This diagram shows which workflows a pull request starts, and through `ci.yml` which suites, by the paths it touches. A push to `main` starts the same suites through their own `push` triggers.
+This diagram shows the workflows that a pull request starts. It also shows the suites that `ci.yml` calls for each set of changed paths. A push to `main` starts the same suites through their own `push` triggers.
 
 ```mermaid
 flowchart TB
@@ -135,7 +135,7 @@ flowchart TB
 | `secret-scan.yml` | Every pull request and push to `main` | TruffleHog over the change |
 | `dco.yml` | Every pull request | Checks that every commit carries a `Signed-off-by` trailer |
 | `lint-actions.yml` | Workflow files | The SHA-pin check |
-| `ci.yml` | Every pull request | `changes` lists the files the pull request changes and `ci_changes.py` matches them against each suite's `push: paths:`; each needed suite is called; `tests` passes only if every needed suite passed |
+| `ci.yml` | Every pull request | The `changes` job lists the files that the pull request changes, and `ci_changes.py` matches them against each suite's `push: paths:`. `ci.yml` calls each suite that is needed. `tests` passes only if every needed suite passed |
 | `backend-main.yml` | Push to `main` on the backend's paths | `backend.yml`, then opens, updates or closes the `main-tests` issue and posts a failure, or the first pass after one, to Slack |
 | `backend.yml` | Called by `ci.yml` and `backend-main.yml` | The backend tests on Linux with the oldest supported Python, through `backend-tests.yml`; the drift checks through `backend-drift.yml`; on a push, the maintainability report |
 | `backend-tests.yml` | Called by `backend.yml` and `nightly-release.yml` | The unit suites (`libs` and `tests`, two shards each); the acceptance scenarios on git and SQLite (four shards), on PostgreSQL (four shards, Linux) and through the Python API (Linux); the Calliope tests in a job of their own, on one leg only; the `pypsa_weightings` notebooks (Linux); the `memory` tests only when the caller asks |
@@ -145,7 +145,7 @@ flowchart TB
 | `frontend.yml` | Called by `ci.yml`; push to `main` on `frontend/`, `frontend-sdk/`, `contracts/` | Typecheck, build, `mocks-check`, a diff of the committed route tree, and Vitest in three shards |
 | `frontend-sdk.yml` | Called by `ci.yml`; push to `main` on `frontend-sdk/`, `contracts/`, `frontend/pnpm-lock.yaml` | `make drift` (regenerate the client and parser and compare), `lock-check`, typecheck, lint, test |
 | `e2e.yml` | Called by `ci.yml`; push to `main` on `backend/`, `frontend/`, `frontend-sdk/`, `contracts/` | `make e2e` in `frontend/`: Playwright against `vite preview` and a real backend |
-| `desktop.yml` | Called by `ci.yml` and the release workflows; push to `main` on `desktop/` | Through `.github/actions/desktop-build`: the Node tests, the payload, the installer and a check that the update metadata is for the version's channel. Then, on Windows and Linux, a smoke test of the packaged app, and on a push or pull-request build only, an in-place update to a next version from a local feed. A release call from `main` signs the Windows app and signs and notarises the macOS app |
+| `desktop.yml` | Called by `ci.yml` and the release workflows; push to `main` on `desktop/` | Through `.github/actions/desktop-build`: the Node tests, the payload, the installer and a check that the update metadata is for the version's channel. Then, on Windows and Linux, a smoke test of the packaged app. On a push or pull-request build only, a test that updates the app in place to a next version from a local feed. A release call from `main` signs the Windows app and signs and notarises the macOS app |
 | `build-wheel.yml` | Called by the release workflows | Bundles the frontend, checks the release manifest, builds the wheel and sdist, smoke-tests the wheel in a fresh virtualenv |
 | `release.yml`, `nightly-release.yml`, `deploy-pages.yml` | See [Releases](#releases) | |
 | `a11y-audit.yml` | Daily | Lighthouse's accessibility audit of the served app, light and dark; opens, updates or closes the issue labelled `a11y-audit` |
@@ -154,11 +154,16 @@ flowchart TB
 
 The suites themselves are described on [Testing philosophy](Testing-Philosophy) and [Testing review](Testing-Review).
 
-**Platforms.** A pull request tests the backend on Linux with the oldest supported Python only. Windows, macOS and the newer Python run in the nightly, where they gate the nightly release. A pull request from this repository labelled `windows` or `macos` adds that leg, on GitHub's `macos-15` for macOS. `desktop.yml` builds a pull request from this repository on Windows, Ubuntu 22.04 and `macos-15`, and one from a fork on Windows and Ubuntu only. The self-hosted Mac builds the desktop app on a push to `main`, and signs and notarises a release; its runner group admits only named workflows running from `main`, and two from a `nightly` branch.
+**Platforms.** A pull request tests the backend on Linux with the oldest supported Python only. Windows, macOS and the newer Python run in the nightly, where they gate the nightly release. A pull request from this repository labelled `windows` or `macos` adds that leg, on GitHub's `macos-15` for macOS. `desktop.yml` builds a pull request from this repository on Windows, Ubuntu 22.04 and `macos-15`, and one from a fork on Windows and Ubuntu only. The self-hosted Mac builds the desktop app on a push to `main`, and signs and notarises a release. Its runner group admits only named workflows that run from `main`, and two named workflows that run from a `nightly` branch.
 
 ### What gates a merge
 
-The `code owners` ruleset requires the checks `lint`, `trufflehog`, `dco` and `tests`, one approving review and a code-owner review on a pull request into `main`. An organisation ruleset also requires every review thread to be resolved, and blocks force-pushes to `main`. The rest is convention in the root `CLAUDE.md`: a rung also needs at least one CodeRabbit review before it merges. A stack merges bottom-up, `main` comes into a pull request under review by merge rather than rebase, and a pull request is pushed once all its open comments are answered, not fix by fix.
+The `code owners` ruleset requires the checks `lint`, `trufflehog`, `dco` and `tests`, one approving review and a code-owner review on a pull request into `main`. An organisation ruleset also requires every review thread to be resolved, and blocks force-pushes to `main`. The root `CLAUDE.md` adds these conventions, which no ruleset enforces:
+
+- A rung of a stack needs at least one CodeRabbit review before it merges.
+- A stack merges bottom-up.
+- To bring `main` into a pull request under review, merge it. Do not rebase.
+- Push a pull request once all its open comments are answered, not after each fix.
 
 Dependabot (`.github/dependabot.yml`) watches GitHub Actions, the root `Dockerfile`, `backend/`, `frontend/`, `frontend-sdk/` and `desktop/`.
 
@@ -166,11 +171,11 @@ Dependabot (`.github/dependabot.yml`) watches GitHub Actions, the root `Dockerfi
 
 ### One wheel
 
-The backend is a uv workspace of many packages, but one distribution is published: `tz-ps-conductor`. `backend/ci_scripts/generate_release_manifest.py` folds every shipped member's `pyproject.toml` into the generated, committed `backend/release/pyproject.toml`: their third-party dependencies, entry points, scripts and packages. The test helpers and the three Calliope packages are left out, and `postgresql` is the one extra the wheel offers. `make -C backend release-manifest-check` fails when the committed manifest is stale.
+The backend is a uv workspace of many packages, but one distribution is published: `tz-ps-conductor`. `backend/ci_scripts/generate_release_manifest.py` combines the third-party dependencies, entry points, scripts and packages from every shipped member's `pyproject.toml` into one generated file, `backend/release/pyproject.toml`, which is committed. The test helpers and the three Calliope packages are left out, and `postgresql` is the one extra the wheel offers. `make -C backend release-manifest-check` fails when the committed manifest is stale.
 
 `make -C backend release VERSION=X.Y.Z` stages a copy with the version stamped in and runs `uv build`. The frontend is inside the wheel only if the root `make bundle` ran first.
 
-This diagram shows how the one wheel reaches each deployment shape.
+This diagram shows how the one wheel reaches each way of deploying Conductor.
 
 ```mermaid
 flowchart TB
@@ -191,16 +196,21 @@ The root [`Dockerfile`](https://github.com/transition-zero/tz-ps-conductor/blob/
 2. **`wheel`**: uv with Python 3.13; `uv sync --locked`, the manifest check, then `make -C backend release` with the build argument `VERSION` (default `0.0.0+local`).
 3. **Runtime**: a slim Python 3.13 image that installs the wheel alone and runs as the unprivileged user `10001:10001`, with `/data` as its volume, port 8080 for the app and API, and port 8081 for the MCP server.
 
-The build argument `DATABASE` chooses the warehouse's database, and is the only one the image installs.
+The build argument `DATABASE` chooses the warehouse's database. The image installs support for that database only.
 
 | `DATABASE` | Image holds | Config | Starts with |
 | --- | --- | --- | --- |
 | `git` (default) | git, with `/data` marked a safe directory | `deploy/config.git.json`: `warehouse_kind` `GIT` | Nothing more; mount storage at `/data` |
 | `postgresql` | The wheel's `postgresql` extra and DuckDB's `postgres` extension; no git | `deploy/config.postgresql.json`: `warehouse_kind` `POSTGRESQL`, no database named | A replacement config naming `storage.warehouse_settings.url`, and `PGPASSWORD` |
 
-Any other value stops the build. Both configs keep storage under `/data`, listen on `0.0.0.0:8080`, and log to the console and to `/data/logs`. `TZ_PS_CONDUCTOR_CONFIG` points at the config; mount another file, or pass JSON in that variable, to replace it.
+Any other value stops the build. Both configs keep storage under `/data`, listen on `0.0.0.0:8080`, and log to the console and to `/data/logs`. `TZ_PS_CONDUCTOR_CONFIG` points at the config. To replace it, mount another file or pass JSON in that variable.
 
-`deploy/entrypoint.sh` checks two things before it starts the server: that `TZ_PS_CONDUCTOR_MODE` is `app` (the default, `tz-ps-conductor serve --no-open`) or `api` (`tz-ps-http`, the API alone), and that `/data` is writable. If `/data/config.json` exists, it copies that file's `mcp.enabled` into the image's config. It then `exec`s the server so it is PID 1 and receives the container's SIGTERM. The storage back ends are on [Storage](Storage-‐-Warehouses-&-Stores).
+`deploy/entrypoint.sh` checks two things before it starts the server:
+
+- `TZ_PS_CONDUCTOR_MODE` is `app` (the default, `tz-ps-conductor serve --no-open`) or `api` (`tz-ps-http`, the API alone).
+- `/data` is writable.
+
+If `/data/config.json` exists, it copies that file's `mcp.enabled` into the image's config. It then `exec`s the server so it is PID 1 and receives the container's SIGTERM. The storage back ends are on [Storage](Storage-‐-Warehouses-&-Stores).
 
 `make docker-postgresql` tries the PostgreSQL image locally: `scripts/docker-postgresql.sh` starts a `postgres:18` container, builds the image and serves it on port 8080.
 
@@ -247,12 +257,12 @@ flowchart TB
 
 How the versions are planned:
 
-- `release.yml` takes `bump` (`major`, `minor` or `patch`). `backend/ci_scripts/release_plan.py` bumps the newest release tag, and numbers a pre-release on from the last of its label on that version: after `v1.2.3`, `bump=minor prerelease=rc` gives `v1.3.0-rc.1`, then `v1.3.0-rc.2`, and a later `bump=minor` with no pre-release gives `v1.3.0`.
+- `release.yml` takes `bump` (`major`, `minor` or `patch`). `backend/ci_scripts/release_plan.py` bumps the newest release tag. It numbers a pre-release on from the last pre-release with the same label on that version. For example, after `v1.2.3`, `bump=minor prerelease=rc` gives `v1.3.0-rc.1`, then `v1.3.0-rc.2`, and a later `bump=minor` with no pre-release gives `v1.3.0`.
 - A nightly follows the newest release by one patch. Its tag and its wheel version sort after `X.Y.Z` and before `X.Y.(Z+1)`.
 
 What both workflows guarantee:
 
-- **No tag without the builds.** The job that creates the tag and the release depends on the wheel and on the desktop builds chosen for that run, so a failed build leaves no tag. Pruning, the Pages deploy and the Slack post follow publishing.
+- **No tag without the builds.** The job that creates the tag and the release depends on the wheel and on the desktop builds chosen for that run, so a failed build leaves no tag. Pruning, the Pages deploy and the Slack post run after publishing.
 - **Signed builds.** Both workflows call `desktop.yml` with `sign` set when they run from `main`, so every published release has a signed Windows app and a signed and notarised macOS app. The signing jobs run in the `release` environment, which admits only `main`.
 - **The Mac is checked first.** A signing call checks the self-hosted Mac first: `desktop.yml`'s `mac-runner` job waits up to a minute for it and fails when it is offline, so nothing is released. The nightly checks the Mac at the start, in parallel with planning, and runs its macOS tests only if the Mac is online.
 - **Only the nightly runs the backend test suite.** `release.yml` builds and smoke-tests the wheel and the desktop apps, and does not run the cross-platform backend tests first.
@@ -260,7 +270,7 @@ What both workflows guarantee:
 - **A dry run.** `dry_run=true` builds and smoke-tests everything from any branch and publishes nothing. The desktop artefacts are kept for 14 days, and the wheel and sdist for the repository default of 90 days. A dry run from `main` also signs and notarises, so signing can be tested before a release.
 - **Pruning.** A stable release deletes its own release candidates and betas with their tags, and the nightly keeps the newest seven nightlies.
 
-The nightly is also the cross-platform test gate. It runs every drift check, and the backend tests on Linux with every supported Python, including the Calliope tests, and on Windows and GitHub's `macos-15` with the oldest. Every leg runs the `memory` tests. A failure, or the self-hosted Mac being offline, releases nothing that night and opens or updates the issue labelled `nightly-tests`, which the next passing night closes. One more leg reads a storage root that the last published release filled; it reports to the issue and to Slack, but the release does not wait on it.
+The nightly is also the cross-platform test gate. It runs every drift check. It runs the backend tests on Linux with every supported Python, including the Calliope tests. It also runs them on Windows and GitHub's `macos-15` with the oldest supported Python. Every leg runs the `memory` tests. A failure, or the self-hosted Mac being offline, releases nothing that night and opens or updates the issue labelled `nightly-tests`, which the next passing night closes. One more leg reads a storage root that the last published release filled. It reports to the issue and to Slack, but the release does not wait for it.
 
 `deploy-pages.yml` builds `frontend/` for GitHub Pages after a stable release. It deploys only when the repository variable `PAGES_API_BASE_URL` is set.
 
@@ -282,7 +292,12 @@ gh workflow run nightly-release.yml --ref <branch> -f dry_run=true
 
 ### CodeRabbit
 
-`.coderabbit.yaml` leaves generated files out of review and turns off the docstring checks, which ask for the opposite of the repository's comment rules, and CodeRabbit's own Biome, which cannot load the nested config. The plan allows one review an hour and reviews every push, so the rule is one cycle per pull request: once its findings are answered, post `@coderabbitai pause`.
+`.coderabbit.yaml` leaves generated files out of review. It also turns off two things:
+
+- the docstring checks, which ask for the opposite of the repository's comment rules;
+- CodeRabbit's own Biome, which cannot load the nested config.
+
+The plan allows one review an hour, and CodeRabbit reviews every push. So each pull request gets one review cycle. Once its findings are answered, post `@coderabbitai pause` on it.
 
 ### Designs and examples
 
@@ -291,8 +306,8 @@ gh workflow run nightly-release.yml --ref <branch> -f dry_run=true
 
 ## Known gaps and debt
 
-- **`README.md` gives the wrong Node version.** It says Node 22.18 and "CI uses 22"; `frontend/` and `frontend-sdk/` need 24, and their workflows use 24.
-- **`README.md` understates what `make check` runs.** It says lint, tests, typecheck and build; `make check` also runs the SDK's `drift` and `lock-check` and the frontend's `mocks-check`.
+- **`README.md` gives the wrong Node version.** It says Node 22.18 and "CI uses 22". `frontend/` and `frontend-sdk/` need 24, and their workflows use 24.
+- **`README.md` understates what `make check` runs.** It says lint, tests, typecheck and build. `make check` also runs the SDK's `drift` and `lock-check` and the frontend's `mocks-check`.
 - **A manual release does not run the backend tests** (`release.yml`).
 - **Releases depend on one self-hosted Mac.** If it is offline the nightly releases nothing, and `desktop.yml` needs the `RUNNER_STATUS_TOKEN` secret to check it.
 - **The Linux executable keeps the product's former name,** `tz-ps-composer-desktop` in `desktop/electron-builder.yml`.

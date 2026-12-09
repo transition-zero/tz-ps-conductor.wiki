@@ -7,7 +7,7 @@
 - A job's record is written to its store before anything is queued, and a cancel is recorded before the workflow is touched.
   - Start-up sweeps repair whatever a crash leaves between the two.
 - Each solve attempt runs in a child process of its own, under a memory limit.
-  - The API process never turns a solved number into a Python object: a network crosses processes as a *handover* in the object store.
+  - The API process never turns a solved number into a Python object. A network passes between processes as a *handover* in the object store.
 - Imports and exports, and the workflow engine, each have their own page.
   - [Network file imports and exports](Network-File-Imports-&-Exports).
   - [The workflow engine](The-Workflow-Engine).
@@ -17,7 +17,7 @@ All paths below are relative to `backend/`.
 
 ## Overview
 
-Every job follows the same four moves. A solve or an export also starts a child process, which reads and writes a handover in the object store.
+Every job goes through the same four stages. A solve or an export also starts a child process, which reads and writes a handover in the object store.
 
 ```mermaid
 flowchart LR
@@ -77,7 +77,7 @@ flowchart TB
     child --> data
 ```
 
-Two calls the picture leaves out: the workflow engine's `solve` step calls the `Runner`, as any caller does, and the sweeps read the stores.
+Two calls the diagram leaves out: the workflow engine's `solve` step calls the `Runner`, as any caller does, and the sweeps read the stores.
 
 ## The durable jobs at a glance
 
@@ -120,7 +120,7 @@ What runs where:
 ### Sizing
 
 - `durable.worker_concurrency` solves run at once.
-- One more solve-sized process runs for the measures backfill or an export. Those two share a queue, so they are never two.
+- One more solve-sized process runs for the measures backfill or an export. Those two share a queue, so only one of them runs at a time.
 - With no explicit limit, `ComputeConfig.calculate_memory_limits` in `src/tz_ps_conductor/compute_config.py` works the limits out:
   - it takes `solve_memory_fraction` (0.8) of the visible memory and divides it by `worker_concurrency + 1`;
   - the floor is 4 GiB or 80% of the visible memory;
@@ -159,7 +159,7 @@ A request pairs an input with a target, and only two pairings exist:
 2. claims the job with `RunStore.record_dispatch`;
 3. enqueues `solve_durably`.
 
-The claim comes first, so that a crash between the two leaves a job whose workflow id names nothing, which the start-up sweep can see. The two `RetryPolicy` values travel in the workflow's input, so a job keeps the policy it was submitted with.
+The claim comes first. A crash between the two then leaves a job whose workflow id names no workflow, and the start-up sweep can find that job. The two `RetryPolicy` values travel in the workflow's input, so a job keeps the policy it was submitted with.
 
 Three words to keep apart:
 
@@ -177,14 +177,14 @@ Three words to keep apart:
 2. **Publish** (`_publish_attempt`). Retried only for a `storage_error`, under the storage policy.
 3. **Record the outcome** (`_record_outcome`).
 
-A step never raises a failure it can report. `LocalSolveWorker.solve` returns a `SolveAttempt(outcome, handover keys)` for every failure but a transient one, because an escape would leave the job `running` for good.
+A step never raises a failure it can report. `LocalSolveWorker.solve` returns a `SolveAttempt(outcome, handover keys)` for every failure but a transient one, because an exception that escaped the step would leave the job `running` for ever.
 
 ### The solve step
 
 For a version run, `LocalSolveWorker` in [`libs/tz_ps_runner/src/tz_ps_runner/worker.py`](https://github.com/transition-zero/tz-ps-conductor/blob/main/backend/libs/tz_ps_runner/src/tz_ps_runner/worker.py):
 
 1. Finds the network's current name with `read_current_key`, since the project or network may have been renamed since submission.
-2. Reads the version's record, not its model, to learn the framework, and takes the solver from the `SolverRegistry`. No solver is `no_solver_found`; one whose runtime is missing is `solver_not_provisioned`.
+2. Reads the version's record, not its model, to learn the framework, and takes the solver from the `SolverRegistry`. If there is no solver, the run fails as `no_solver_found`. If the solver's runtime is missing, it fails as `solver_not_provisioned`.
 3. Calls `mark_running`. A job already cancelled stops here.
 4. Asks the warehouse to write the version into the input handover.
 5. Builds a `SolveRequest`: the run id as `solve_id`, the method and params, both handovers, a log, and a cancellation that reads the job's status from the store.
@@ -226,17 +226,17 @@ The composition root wraps each discovered solver in `LocalProcessSolver` (`buil
 2. creates only the request's framework's solver;
 3. loads that framework's `tz_ps_conductor.solve_runtimes` entry point, a module whose import pulls in every heavy library.
 
-This happens before the memory limit, since a library loaded under the limit can fail to reserve memory.
+Preparation happens before the memory limit applies, because a library loaded under the limit can fail to reserve memory.
 
 **Config**
 
 - The child is handed the request record, the process settings and the parent's `StorageConfig`.
-- Every other setting it reads through the inherited `TZ_PS_CONDUCTOR_CONFIG`.
+- It reads every other setting through the inherited `TZ_PS_CONDUCTOR_CONFIG`.
 
 **The memory limit** (`memory_limit.py`)
 
 - It counts what the solve adds after preparation.
-- On Linux and macOS, the parent samples the child's footprint every 0.1 seconds and kills it when over. A hard `RLIMIT_DATA` at twice the limit stands behind that.
+- On Linux and macOS, the parent samples the child's footprint every 0.1 seconds and kills it when over. A hard `RLIMIT_DATA` at twice the limit is a second check.
 - On Windows, a Job Object enforces the limit.
 - A solve over its limit fails as `out_of_memory`.
 - A child that exits with no response fails as `solver_error`, naming the exit code.
@@ -302,7 +302,7 @@ sequenceDiagram
 Two rules to remember:
 
 - Results are not a store of their own: they are the version the run wrote.
-- A handover is deleted by an action, never by a clock: at the outcome, at a cancel, and at start-up for every ended job.
+- A handover is deleted only by an action, never after a set time: at the outcome, at a cancel, and at start-up for every ended job.
 
 ## Status state machines
 
@@ -375,7 +375,7 @@ Why this order, and how a running solve stops:
 
 - DBOS recovers a workflow only when its application version matches.
 - It replays the workflow by step position, and reads back the recorded arguments and results.
-- Left alone, that version is a hash of the workflow source, so any edit would strand in-flight work.
+- By default, that version is a hash of the workflow source, so any edit to the source would stop DBOS recovering the work that was running.
 - `runtime.py` pins it to the constant `APPLICATION_VERSION` (`"27"` at this commit). The comment above it is its change log.
 
 **Bump it** when a step, a parameter, or a type a step returns changes in `solve_durably`, `import_durably`, `export_durably`, `write_missing_measures_durably` or `write_missing_figures_durably`. That includes a type another package owns, such as `ImportOutcome`.
@@ -418,7 +418,7 @@ The HTTP app's lifespan builds the runner at start, so this happens before the f
 The modeller sees the solver's output while the solve runs. The path, for PyPSA:
 
 1. **Capture.** In the child, `collect_solve_output` in `tz_ps_solver_pypsa/_solve_log.py` points linopy's `log_fn` at a file in the solve's directory and attaches a handler to the `pypsa` and `linopy` loggers. Every `durable.log_poll_seconds` it reads the file's new bytes and calls `request.log.write(lines)`. The file is read, not redirected, because redirecting the file descriptor would take every concurrent solve's output.
-2. **Transport.** The lines cross the pipe. The worker's log wrapper swallows a failed write: a solve does not fail for want of its log.
+2. **Transport.** The lines cross the pipe. The worker's log wrapper ignores a failed write, so a solve does not fail because its log could not be written.
 3. **Store.** `RunStore.append_log(job_id, attempt, lines)` keeps each attempt within a `LogCap`: its first `log_head_lines` (1,000) and last `log_tail_lines` (9,000) lines, with one `conductor` line counting what was dropped between. It writes nothing once the job has ended.
 4. **Read.** `GET /api/runs/{id}/log` reads lines after a `seq` cursor.
 
@@ -429,7 +429,7 @@ Two more rules:
 
 ## Imports, exports and workflows
 
-Three kinds of job have their own page:
+Imports, exports and workflow runs are described on pages of their own:
 
 - [Network file imports and exports](Network-File-Imports-&-Exports): the file formats, the two jobs and their statuses.
 - [The workflow engine](The-Workflow-Engine): the builder, the generated module, steps, running, take-over and cancel.

@@ -18,7 +18,7 @@ In the desktop app:
 
 The tab then shows the MCP address, such as `http://127.0.0.1:<port>/api/mcp`.
 
-Running Conductor another way (`make dev`, `tz-ps-conductor serve` or the Docker image)? Set `mcp.enabled` in its config file. The [MCP quickstart](https://github.com/transition-zero/tz-ps-conductor/blob/main/docs/mcp/quickstart.md#which-conductor-are-you-running) has a table of each one's config file, address and data folder.
+If you run Conductor another way (`make dev`, `tz-ps-conductor serve` or the Docker image), set `mcp.enabled` in its config file. The [MCP quickstart](https://github.com/transition-zero/tz-ps-conductor/blob/main/docs/mcp/quickstart.md#which-conductor-are-you-running) has a table of each one's config file, address and data folder.
 
 ### 2. Connect your agent
 
@@ -47,7 +47,7 @@ The agent works with files in two folders, inside Conductor's data folder:
 | **Import folder**, `mcp-imports` | Files you give the agent: a network file to import, such as a PyPSA `.nc` file, or a CSV of timesteps. |
 | **Export folder**, `mcp-exports` | Files the agent exports, one folder for each project. |
 
-**The agent imports a file only from the import folder.** A path anywhere else is refused before a byte is read. To give the agent a file, copy it into the import folder first, then ask for it by name.
+**The agent imports a file only from the import folder.** Conductor refuses a path anywhere else before it reads any byte. To give the agent a file, copy it into the import folder first, then ask for it by name.
 
 Where the data folder is depends on how you run Conductor:
 
@@ -74,7 +74,7 @@ Each section gives a request to try and what the agent does with it. The agent's
 
 The agent:
 
-- creates the project (`create_project`) and an empty network with its time axis (`create_network`), given as labels, as a start, length and step, or read from a CSV in the import folder;
+- creates the project (`create_project`) and an empty network with its time axis (`create_network`). The time axis can be labels, a start, length and step, or a CSV in the import folder;
 - adds the components in batches (`add_components`);
 - writes each time series once the components exist (`write_series`).
 
@@ -84,7 +84,7 @@ The agent:
 
 The agent starts the import (`import_network_file`) and waits for it (`get_import`). It then tells you what the import left out, from the import's warnings.
 
-A network whose time axis Conductor cannot hold, such as one with more than one investment period, is changed to fit. The agent tells you what changed, and what you can no longer model or solve. Conductor does not yet solve a PyPSA network with more than one investment period.
+If Conductor cannot hold a network's time axis, for example because it has more than one investment period, the import changes the network to fit. The agent tells you what changed, and what you can no longer model or solve. Conductor does not yet solve a PyPSA network with more than one investment period.
 
 ### Edit a network
 
@@ -102,7 +102,7 @@ The agent reads the components first (`list_components`, `summarise_series`), th
 
 **Each batch is one version** in the network's **History** tab, so an agent's edit can be compared and undone as any other.
 
-**An agent never edits over a change made in the app.** Each edit names the version the agent last read (`expected_version_id`). If someone saved another version in the app since, the edit is refused and names the current version, so the agent reads the network again before it retries.
+**An agent never edits over a change made in the app.** Each edit names the version the agent last read (`expected_version_id`). If someone saved another version in the app since then, Conductor refuses the edit and names the current version. The agent then reads the network again before it retries.
 
 The agent also works with the history:
 

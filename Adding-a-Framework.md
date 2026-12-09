@@ -10,15 +10,15 @@ Written against [d5aad1f44](https://github.com/transition-zero/tz-ps-conductor/c
   describes it, one that reads and writes its files, and one that solves its networks.
 - The conductor, the runner, the HTTP transport and the durable runner never import those
   packages. They find them through **entry points**, and import-linter forbids the import.
-- The `Framework` contract has only two required members, so a framework lands **in stages**:
+- The `Framework` contract has only two required members, so you can add a framework **in stages**:
   describe it first (networks can be built and edited), then files, then the solver. Each
-  stage wires its own package, and is checked on the real serve path before the next.
+  stage wires its own package. Check each stage on the real serve path before you start the next.
 - Much of the work outside the three packages is **wiring**: hand-kept lists in
   `backend/pyproject.toml`, the lock file, the deployment script, the release manifest and CI.
   A test names most of what you miss.
 - Calliope is the worked example. Skeleton code below follows the Calliope packages and uses
   `X` (`tz_ps_x`, `tz_ps_files_x`, `tz_ps_solver_x`) for the new framework. The skeletons were
-  checked name by name against the code, and were not executed.
+  checked name by name against the code, but were not run.
 
 ## What a framework is made of
 
@@ -28,7 +28,7 @@ Written against [d5aad1f44](https://github.com/transition-zero/tz-ps-conductor/c
 | Files | `backend/libs/tz_ps_files_calliope` | One class for each file format, the reader, the writer, and the code that builds the framework's native model | Yes, pinned exactly, imported lazily |
 | Solver | `backend/libs/tz_ps_solver_calliope` | The `Solver` class and one solve from input handover to output handover | Yes, the same pin |
 
-The diagram shows the three packages, the entry-point group each announces (dotted), and what
+The diagram shows the three packages, the entry-point group each registers under (dotted), and what
 they depend on (solid).
 
 ```mermaid
@@ -67,7 +67,7 @@ flowchart TB
 ### The entry-point groups
 
 [Backend core](Backend-Core) owns the full description of each
-group; this table is what a framework author needs.
+group. This table holds what a framework author needs.
 
 | Group | Declared by | Value | Read by | A bad entry |
 | --- | --- | --- | --- | --- |
@@ -119,7 +119,7 @@ discovery function with `Framework.set_discovery`, and every registry read runs 
 
 ## Before you start
 
-A convention or a technology choice is asked, not assumed (root `CLAUDE.md`, Decisions).
+Ask about a convention or a technology choice. Do not assume it (root `CLAUDE.md`, Decisions).
 Settle these with the owner before any code:
 
 | Decision | Why it needs an answer | What Calliope chose |
@@ -157,7 +157,7 @@ Then:
 | Stage 4, release and CI | Have X in or out of the wheel, and tested on the legs chosen | — |
 | Stage 5, frontend and examples | Use the UI without PyPSA assumptions; follow a notebook | — |
 
-A stored X network also loads on a host without X; its components are then generic
+A stored X network also loads on a host without X. Its components are then generic
 `ComponentModel`s. Calliope's pull requests ran in the same order: registry (#821), types and
 checks (#823), import (#824), solve (#781), then constraints (#932), measures (#1445),
 attribute groups (#1586), run methods (#1726), format classes and the writer (#1867, #1869,
@@ -198,7 +198,7 @@ addopts = ["--import-mode=importlib"]
 
 **1. Create** `backend/libs/tz_ps_x/` with the manifest above, `src/tz_ps_x/` and `tests/`.
 
-**2. Build the registry.** All of it is your work; nothing in the contract requires an
+**2. Build the registry.** All of it is your work. Nothing in the contract requires an
 artefact. Calliope's layout is the model:
 
 - `registry/x.gen.json`: the committed artefact, with `schema_version`, `source` and
@@ -275,10 +275,10 @@ PLANT = ComponentType(
 ```
 
 The class and the type must agree: the same canonical `name`, the same inputs, and
-`series_fields` equal to `ComponentType.series_fields`. Only inputs are model fields; an
+`series_fields` equal to `ComponentType.series_fields`. Only inputs are model fields. An
 output is a `ParameterType` with `is_output_field=True` and no field. A class that falls back
-to plain `ComponentModel` appears to work until a series write or a reload. PyPSA's generated
-`backend/libs/tz_ps_pypsa/src/tz_ps_pypsa/models/load.py` is this shape; Calliope's
+to plain `ComponentModel` seems to work until you write a series or reload the network. PyPSA's generated
+`backend/libs/tz_ps_pypsa/src/tz_ps_pypsa/models/load.py` has this shape. Calliope's
 `build_component_class` in `component_classes.py` builds the same from the registry, and its
 `CalliopeComponent` shows the extra validator a framework with dynamic attribute names needs.
 
@@ -336,7 +336,7 @@ __all__ = ["FRAMEWORK_NAME", "XFramework"]
 ```
 
 Only `name` and `build_component` are abstract. `build_component` may raise
-`pydantic.ValidationError`; `Network` turns it into `InvalidComponentAttributesError`. Add
+`pydantic.ValidationError`. `Network` turns it into `InvalidComponentAttributesError`. Add
 `solve_options`, `methods`, `is_precondition_met`, constraints, standard types and snapshot
 weightings later, each by overriding one member
 ([the contract](#the-framework-contract)).
@@ -436,19 +436,19 @@ class XNetCDF(NetworkFileReader, NetworkFileWriter):
         write_x_file(model, path)
 ```
 
-- `ReadModel` is yours: the read object. Define it in `tz_ps_x` and add it to that package's
+- You write `ReadModel`, the object that `read` returns. Define it in `tz_ps_x` and add it to that package's
   `__all__`, as Calliope does, so the files package depends on the description package.
-- Abilities are read by `isinstance`. A format that only reads subclasses
+- Conductor finds a format's abilities with `isinstance`. A format that only reads subclasses
   `NetworkFileReader` alone.
 - `format` is a slug clients match on and never changes. `file_extension` has its dot and
-  only letters and digits, or the format is skipped.
+  only letters and digits, or discovery skips the format.
 - `is_self_contained = False` when a read can open other files the file names. Such a format
-  is never offered over HTTP; `CalliopeYaml` is one.
+  is never offered over HTTP. `CalliopeYaml` is one.
 - `read` raises `NetworkLoadError(LoadFailureReason, detail)`. Open a NetCDF file only through
   `tz_ps_reader_support.open_dataset`, whose lock must cover every NetCDF read.
 
 **3. Connect the read to the framework.** `Network.load_network_file` hands what `read`
-answers to `XFramework.import_network`:
+returns to `XFramework.import_network`:
 
 ```python
 def import_network(self, network: Any, *, name: str | None = None) -> NetworkModel:
@@ -462,7 +462,7 @@ Name the model with `name` before validating it, so a source with no name import
 **4. Report what could not be carried over by logging**, on the calling thread, at WARNING or
 above, with `extra=NetworkFileWarning.build_log_extra(component_type, name, attribute,
 value_left_out=True)`. An import leaves out a value the framework's models refuse instead of
-failing the file; a dangling reference imports as it stands. PyPSA's implementation is
+failing the file. A dangling reference imports as it stands. PyPSA's implementation is
 `backend/libs/tz_ps_pypsa/src/tz_ps_pypsa/invalid_values.py`.
 
 **5. Put the code that builds X's native model here**, so the writer and the solver share it
@@ -617,7 +617,7 @@ def solve_handover(request: SolveRequest, limits: SolveLimits | None) -> None:
 - Map X's end state onto `FailureReason`: `INFEASIBLE`, `TIMED_OUT`, `INVALID` for a network
   that cannot be solved as it stands, else `SOLVER_ERROR`. Calliope's map is
   `map_termination_condition` in `tz_ps_solver_calliope/termination.py`.
-- Pass on no param the framework does not declare. Read only declared names (PyPSA's
+- Do not pass on a param that the framework does not declare. Read only declared names (PyPSA's
   `_optimize_call.py`), or fail the run naming the unknown key (Calliope's
   `validate_run_parameters`).
 - `SolvedNetwork` defaults to no run values and no measures. `write_output_handover` still
@@ -678,7 +678,7 @@ and check it fails with the reason `infeasible` and not `solver_error`.
       `backend/libs/tz_ps_x/CLAUDE.md` only for a rule nothing else states.
 
 **Check it works.** `make release-manifest-check`; then `make release VERSION=0.0.0` and
-`make release-smoke` if X ships. Open the pull request and confirm X's tests ran in the job
+`make release-smoke` if X ships. Open the pull request and check that X's tests ran in the job
 you meant, and nowhere else.
 
 [Architecture-Build-CI-and-Release](Architecture-Build-CI-and-Release) describes the manifest,
@@ -694,9 +694,9 @@ the image and the workflows.
    `make test`, `make test-bdd`, the four existing registry checks, X's own two, and
    `make maintainability`. Then `make check` at the root.
 
-Testing rules that bite a new framework ([Testing-Philosophy](Testing-Philosophy)):
+Testing rules that matter most for a new framework ([Testing-Philosophy](Testing-Philosophy)):
 
-- A test that uses X imports `tz_ps_x`; discovery is off in the test process
+- A test that uses X imports `tz_ps_x`, because discovery is off in the test process
   (`registry_without_discovery` in `tz_ps_testing`).
 - A test that needs X's library carries X's marker, or it fails on every job that does not
   install X. Do not guard it with a `skipif` on `find_spec`.
@@ -731,7 +731,7 @@ place.
 | `import_network(network, *, name=None)` | raises | `Network.import_network` |
 | `revision` (do not override) | a digest | The `ETag` of every framework read |
 
-`Framework.get` raises `UnknownFrameworkError`. `get_framework_or_fallback` answers a bare
+`Framework.get` raises `UnknownFrameworkError`. `get_framework_or_fallback` returns a bare
 `ComponentModelFramework`, whose components are generic. The routes that serve all of this are
 generic, so a new framework needs no new route
 ([Architecture-HTTP-API-and-Contracts](Architecture-HTTP-API-and-Contracts)).
@@ -741,8 +741,8 @@ generic, so a new framework needs no new route
 `Solver`, `SolveRequest`, `SolverDependencies` and `SolveLimits` are in
 [`backend/libs/tz_ps_ports/src/tz_ps_ports/solver.py`](https://github.com/transition-zero/tz-ps-conductor/blob/main/backend/libs/tz_ps_ports/src/tz_ps_ports/solver.py);
 the docstring of `Solver.solve` states what a solve writes. Neither existing solver reads
-`SolveRequest.cancellation`: each solve runs in a child process, and `LocalProcessSolver`
-kills it on a cancel. `backend/libs/tz_ps_solver_support` is what both solvers share:
+`SolveRequest.cancellation`, because each solve runs in a child process and `LocalProcessSolver`
+kills it on a cancel. Both solvers share the helpers in `backend/libs/tz_ps_solver_support`:
 
 | Helper | What it does |
 | --- | --- |
@@ -773,7 +773,7 @@ SDK.
 
 The API describes each framework, component URLs use the declared `url_token`, and the
 expression grammar in `frontend-sdk` is generic, so a backend-only framework works in the UI
-without a frontend change. These places assume PyPSA; each was opened and confirmed.
+without a frontend change. The files in the table below assume PyPSA, and each entry was checked in its file.
 [Architecture-Frontends-and-Desktop](Architecture-Frontends-and-Desktop) describes the frontend.
 All paths are under `frontend/src/features/`.
 
@@ -821,7 +821,7 @@ columns for later.
 
 ## Where Calliope stops short of PyPSA
 
-This is the evidence for which parts are optional or can come later.
+The table below shows which parts are optional or can come later.
 
 | Capability | PyPSA | Calliope |
 | --- | --- | --- |
@@ -851,7 +851,7 @@ anyone adding a framework:
 - **It touches the same hand-kept lists**, so two framework stacks open at once will conflict
   in `backend/pyproject.toml` and `backend/uv.lock`.
 
-`.github/workflows/sienna-runtime.yml` on `main` is a stub: GitHub dispatches only a workflow
+`.github/workflows/sienna-runtime.yml` on `main` is a stub. GitHub dispatches only a workflow
 whose file is on `main`, so it holds the manual trigger alone, and the image build comes with
 #996.
 
@@ -869,7 +869,7 @@ whose file is on `main`, so it holds the manual trigger alone, and the image bui
 - **CI's opt-in shard is written for exactly one framework.** `backend/conftest.py` and
   `.github/workflows/backend-tests.yml` name `calliope` throughout.
 - **There is no behavioural conformance suite that runs over every installed framework,** so
-  a contract a new framework breaks is caught only by tests its author writes.
+  only the tests that its author writes find a break in the contract.
 - **`backend/CLAUDE.md` still names `backend/tests/features/` as where a scenario goes,** while
   `docs/specs/2026-10-29-four-layer-acceptance-tests-design.md` puts new and changed features
   in `backend/tests/acceptance/`.

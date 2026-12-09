@@ -6,7 +6,7 @@
 - It is built with a fluent API, stored as a generated Python module, and run step by step as a durable job.
 - A project stores a workflow as a line of versions, and a run names the version it runs.
 - A step is either recorded (its output is kept and replayed) or recomputed.
-- A run uses only steps that an entry point announces, and reaches only a process that has its step packages.
+- A run uses only steps registered under an entry point, and runs only in a process that has its step packages.
 
 ## What a workflow is
 
@@ -39,16 +39,16 @@ Writing and reading it:
 - `Workflow.load_module(path)` reads it back with `ast`, never by importing it.
 - It rebuilds the graph with the builder's own calls, generates the module again, and compares the syntax trees.
 - It refuses anything else with `NotGeneratedCodeError`.
-- The parser accepts an import only from a module that a step entry point announces.
+- The parser accepts an import only from a module registered under a step entry point.
 
 ## Steps and the registry
 
 - `@step(name=, version=, recovery=, label=, group=, description=)` marks a function as a step.
-- A call with `id=` is a step of the active run. A call without is a plain call, which is how a step is tested.
+- A call with `id=` is a step of the active run. A call without `id=` is a plain function call. Tests call a step this way.
 - A step returns a `Network`, a plain value, or a frozen pydantic model of these.
-- A run uses only steps announced under the `tz_ps_workflow.steps` entry point, whose value names a module.
-- `discover_steps` imports each announced module once per process and collects its top-level steps.
-- `Workflow.run` refuses a step from a module that failed to import, from an unannounced module, or with a name two packages announce.
+- A run uses only steps registered under the `tz_ps_workflow.steps` entry point, whose value names a module.
+- `discover_steps` imports each registered module once per process and collects its top-level steps.
+- `Workflow.run` refuses a step from a module that failed to import, from an unregistered module, or with a name two packages register.
 
 | Recovery | On a replay | Built-in steps (`tz_ps_workflow/steps.py`) |
 | --- | --- | --- |
@@ -65,7 +65,7 @@ Writing and reading it:
 4. submits the run through the `WorkflowRunExecutor`, which enqueues `run_workflow_durably(run_id)` on this process's own run queue;
 5. returns a `WorkflowRun` handle at once.
 
-`solve_params` holds, under a framework's name, the params each `solve` of a network on that framework takes for an option that the step leaves unchosen.
+`solve_params` maps a framework's name to solve params. Each `solve` of a network on that framework uses them for any option the step does not set.
 
 `WorkflowEngine.run` reads everything from storage, on the first attempt too:
 
@@ -73,7 +73,7 @@ Writing and reading it:
 - the module, by its hash;
 - a strict parse (`parse_stored_text`) that accepts only text equal, byte for byte, to what the generator writes for its graph, in either of its two call forms.
 
-Only then does it execute the module. A missing, changed or foreign module fails the run with a note and runs no step.
+Only then does it run the module. A missing, changed or foreign module fails the run with a note and runs no step.
 
 The engine runs the entry function in a thread, and each step call goes through `_engine.py`:
 
@@ -147,21 +147,21 @@ sequenceDiagram
 
 **Ownership and take-over**
 
-- A process takes workflow runs only from its own queue, so a run reaches a process that has its step packages.
-- When a run's owner stops beating, another process that has every step package claims the run in the store. The claim is a write guarded on the old owner.
+- A process takes workflow runs only from its own queue, so a run goes only to a process that has its step packages.
+- When a run's owner stops sending heartbeats, another process that has every step package claims the run in the store. The claim is a write guarded on the old owner.
 - That process then moves the run's workflow to its own queue.
 - A process without a package leaves a note naming it.
 - The engine records a run's end only as the owner it started with.
 
 **Cancel**
 
-- `run.cancel()` sets the flag, and the run stops before its next step, or after its last when the cancel came during it.
+- `run.cancel()` sets the cancel flag. The run stops before its next step, or after its last step if the cancel came during that step.
 - A solve already running finishes and keeps its output.
 
 **Reading a run**
 
 - `get_workflow_run(run_id)` gives a handle in any process.
-- Over HTTP, a run of a stored workflow can be started and read, and a step output saved, but a run cannot be cancelled.
+- Over HTTP, a client can start and read a run of a stored workflow and save a step output, but it cannot cancel a run.
 
 ## Stored workflows
 
@@ -175,12 +175,12 @@ sequenceDiagram
 | `read_code`, `get_record`, `list`, `list_versions` | read without parsing the code |
 | `restore_version`, `rename`, `copy` | store an old version's code as a new version, move the whole history, or start a new workflow from one version |
 
-- A workflow's history is one straight line. Every backend keeps every version, the one that keeps no network history included.
+- A workflow's history is one straight line. Every backend keeps every version of a workflow, including the backend that keeps no network history.
 - A version owns its code, the text of `build_stored_module_text`. Its `code_hash` is the hash a run of the same workflow writes, so a version and a run of one workflow name one module.
 - A file-backed warehouse keeps the code in the workflow's own directory. PostgreSQL keeps it in the object store.
-- `open` parses the stored text with `parse_generated_text`, so a version whose step package has gone raises, while `read_code` still answers.
+- `open` parses the stored text with `parse_generated_text`, so it raises for a version whose step package is no longer installed. `read_code` still answers for that version.
 - `StoredWorkflow.run(**values)` starts a run of that version and records its `workflow_version_id`. The store refuses a second live run of one stored workflow with `WorkflowRunInProgressError`. An `idempotency_key` makes a retried start answer the first run.
-- The HTTP routes are in `tz_ps_http/workflow_routes.py`. They accept no Python: `workflow_replay.py` replays the JSON form of a workflow as builder calls, and `workflow_forms.py` writes that form from a graph.
+- The HTTP routes are in `tz_ps_http/workflow_routes.py`. They accept no Python. Instead, `workflow_replay.py` replays the JSON form of a workflow as builder calls, and `workflow_forms.py` writes that form from a graph.
 
 ## Statuses
 

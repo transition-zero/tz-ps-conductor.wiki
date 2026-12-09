@@ -7,9 +7,9 @@ Written against [d5aad1f44](https://github.com/transition-zero/tz-ps-conductor/c
 **In short**
 
 - The backend collects 12,900 tests, with about 1.6 lines of test for each line of production code. The JavaScript trees add about 6,900 test call sites.
-- The strongest parts are the contract suites that run on real engines, the tests the suite keeps on its own rules, and the failure modes it tests (a killed solve, memory, data narrowing).
+- The strongest parts are the contract suites that run on real engines and the tests that check the suite's own rules. The suite also tests failure modes, such as a killed solve, memory use and data narrowing.
 - Between 24 Oct and 19 Nov 2026, 15 of 27 scheduled nightlies failed, in three streaks. The nightly is the routine run for Windows, macOS, the newer Pythons and the memory job.
-- Mutation testing reports partial results: 18 of 20 packages in the latest run, with 5,120 surviving mutants. No run has finished whole, and by design nothing gates on it.
+- Mutation testing reports partial results: 18 of 20 packages in the latest run, with 5,120 surviving mutants. No run has finished for every package, and by design it blocks nothing.
 - Pull-request and nightly testing publish no combined coverage figure and enforce no minimum.
 
 [Testing philosophy](Testing-Philosophy) explains the principles. This page counts what exists and assesses it.
@@ -22,7 +22,7 @@ Written against [d5aad1f44](https://github.com/transition-zero/tz-ps-conductor/c
 - **Line counts** are `wc -l` over tracked files. Backend production lines include the generated models and parser. Frontend source lines are the non-test `.ts` and `.tsx` files under `frontend/src`, without the generated `routeTree.gen.ts`; journey lines are every file under `frontend/e2e/`.
 - **JavaScript counts and lines** are from [4334c18e5](https://github.com/transition-zero/tz-ps-conductor/commit/4334c18e5) on 8 Dec 2026. Every other count is from d5aad1f44.
 - **CI statistics** are from `gh run list` and `gh run view` on 19 Nov 2026. Each gives its date range.
-- No test suite or coverage run was executed for this review.
+- This review ran no test suite and no coverage run.
 
 ## Inventory
 
@@ -106,7 +106,7 @@ Mutation results of the latest run (18 Nov 2026, manual dispatch, commit `2440c3
 | Timeouts | 517, of which 457 are in `tz_ps_workflow` |
 | Packages with a complete kill matrix | 1 (`tz_ps_app`) |
 
-Of the mutants that were tested and gave a verdict, 76% were killed. The `no_tests` figure was not analysed further; `tz_ps_http` is exercised mainly by suites outside its own package.
+Of the mutants that were tested and gave a verdict, 76% were killed. This review did not analyse the `no_tests` figure further. Most tests of `tz_ps_http` are in suites outside its own package.
 
 ## Which workflow runs what
 
@@ -150,8 +150,8 @@ flowchart LR
 ```
 
 - **One definition.** `backend-tests.yml` defines every backend test job once. `backend.yml` and `nightly-release.yml` both call it.
-- **Pull requests run Linux on the floor Python.** A `windows` or `macos` label on a pull request from this repository adds that leg, on the floor Python. How often the labels are used was not measured. The dedicated `memory` job runs only when the caller asks, and only the nightly does.
-- **Suites by path.** `ci.yml` calls each suite whose `push: paths:` the pull request's changes match, and its `tests` job passes only if every needed suite passed. A suite's test jobs skip a draft onto a feature branch. `lint.yml`, `secret-scan.yml` and `dco.yml` are unfiltered.
+- **Pull requests run Linux on the floor Python.** A `windows` or `macos` label on a pull request from this repository adds that leg, on the floor Python. This review did not measure how often the labels are used. The dedicated `memory` job runs only when the calling workflow asks for it, and only the nightly asks.
+- **Suites by path.** `ci.yml` calls each suite whose `push: paths:` the pull request's changes match, and its `tests` job passes only if every needed suite passed. A suite's test jobs skip a draft pull request into a branch other than `main`. `lint.yml`, `secret-scan.yml` and `dco.yml` are unfiltered.
 - **Desktop is the exception on platforms.** `desktop.yml` runs on Windows, Ubuntu and GitHub's `macos-15` for each pull request from this repository that touches `desktop/**`, and on Windows and Ubuntu for one from a fork.
 
 [Architecture-Build-CI-and-Release](Architecture-Build-CI-and-Release) describes the workflows themselves.
@@ -164,35 +164,35 @@ flowchart LR
 | `e2e.yml` | 50 runs, 19 Nov 2026 | 30 passed, 3 failed, 16 skipped, 1 cancelled. One of 9 pushes to `main` failed. Median 9 minutes |
 | `frontend.yml` | 50 runs, 19 Nov 2026 | 31 passed, 4 failed, 15 skipped. Median 8 minutes |
 | `desktop.yml` | 50 runs, 18 to 19 Nov 2026 | 35 passed, 5 failed, 10 skipped. Median 39 minutes |
-| `nightly-release.yml`, scheduled | 27 runs, 24 Oct to 19 Nov 2026 | 12 passed, 15 failed. Finding 1 breaks these down |
+| `nightly-release.yml`, scheduled | 27 runs, 24 Oct to 19 Nov 2026 | 12 passed, 15 failed. The first finding below breaks these down |
 | `mutation-tests.yml` | 7 runs, 4 to 18 Nov 2026 | 0 passed whole, 4 failed, 3 cancelled. 4 of the 7 published a `mutation-results` artefact |
 | `a11y-audit.yml`, scheduled | 35 runs, 15 Oct to 19 Nov 2026 | 31 passed, 4 failed |
 
-The pull-request failures were not classified, so those rows say nothing about flakiness.
+This review did not classify the pull-request failures, so those rows say nothing about flakiness.
 
 ## Strengths
 
-Each of these was verified in the code.
+This review checked each of these in the code.
 
 1. **Adapters are tested by contract on real engines.** One suite runs against the JSON, git and PostgreSQL warehouses, through sync and async forms, with a real embedded PostgreSQL on every pull request. The in-memory object store used as a fake passes the same `ObjectStoreContract` as the real one.
-2. **The suite guards itself.** `test_shards.py` checks that the primary CI selectors, plus the mutation-kit selector, collect every test id once; other jobs deliberately repeat scenarios on PostgreSQL and through the Python driver. Tests pin the drift jobs free of an `if:`. Expected failures are strict and checked for stale names. The verb allow-list has a pinned length. `check_layers.py` lints the acceptance layers.
+2. **The suite guards itself.** `test_shards.py` checks that the primary CI selectors, plus the mutation-kit selector, collect every test id once. Other jobs run some scenarios a second time, on PostgreSQL and through the Python driver. Tests check that the drift jobs have no `if:` condition. Expected failures are strict and checked for stale names. The verb allow-list has a pinned length. `check_layers.py` lints the acceptance layers.
 3. **It tests failure modes that are usually left out.** A solve killed mid-run and recovered by a second runtime. Memory bounded for each value in a child process. A registry bump that would make stored networks unreadable. A file written by an older PyPSA. A desktop update from one packaged version to the next.
-4. **Stored data has upgrade tests.** `backend/libs/tz_ps_datawarehouse/tests/` holds 21 migration test modules, and `backend/tests/fixtures/before_snapshot_weightings/` holds an older warehouse in all three formats. Their depth was not assessed.
+4. **Stored data has upgrade tests.** `backend/libs/tz_ps_datawarehouse/tests/` holds 21 migration test modules, and `backend/tests/fixtures/before_snapshot_weightings/` holds an older warehouse in all three formats. This review did not assess their depth.
 5. **Journeys run against a real backend.** The `frontend` journeys drive the built app through `vite preview`, which proxies `/api` to a real `tz-ps-conductor serve` on a git warehouse.
 6. **Numbers have an external oracle.** The notebook ports and `backend/ci_scripts/compute_template_references` compare solved values with PyPSA's own.
 7. **Reported flakes get closed.** All six issues with "flaky" in the title are closed (#808, #935, #1430, #1724, #1734, #1759).
 
 ## Findings
 
-Ordered by priority. "Evidence" is verified. "Inference" is a judgement from it.
+The findings are in order of priority. This review checked each "Evidence" item. Each "Inference" is a judgement based on the evidence.
 
-**On the order of the first two.** The nightly is ranked first because its evidence is repeated failure on `main`, including the same two jobs red for four nights running, on the platforms the desktop app ships for. Mutation testing is ranked Medium, not High: it publishes results for most packages, and its lack of a gate is a recorded design decision, not a fault. What it lacks is a complete run and a use for its output.
+**On the order of the first two.** The nightly is first because it failed repeatedly on `main`, on the platforms the desktop app ships for. The same two jobs failed on four nights in a row. Mutation testing is Medium, not High, because it publishes results for most packages. That it blocks nothing is a recorded design decision, not a fault. What it lacks is a complete run and a use for its output.
 
 ### High
 
 #### 1. The nightly goes red in streaks, and is the routine run on Windows, macOS and the newer Pythons
 
-- **Evidence, the counts.** From 24 Oct to 19 Nov 2026 there were 27 scheduled runs: 12 passed and 15 failed. The first three (24 to 26 Oct) contained no backend test jobs, so 24 nights ran the test matrix and 15 of those failed. Since 6 Oct there were 45 scheduled runs and 30 passed; the earlier nights were not checked for a test matrix, so they are not evidence of test health.
+- **Evidence, the counts.** From 24 Oct to 19 Nov 2026 there were 27 scheduled runs: 12 passed and 15 failed. The first three (24 to 26 Oct) contained no backend test jobs, so 24 nights ran the test matrix and 15 of those failed. Since 6 Oct there were 45 scheduled runs and 30 passed. This review did not check whether the earlier nights ran the test matrix, so they are not evidence of test health.
 - **Evidence, the streaks.** All 15 failures fall in three streaks: 30 Oct to 8 Nov (10 nights), 11 to 13 Nov (3) and 16 to 17 Nov (2). The last two nights passed.
 - **Evidence, the failing jobs.**
   - 30 Oct to 2 Nov: the same two jobs failed each night, `tests-linux / test (3.14, tests)` and `tests-windows / test (3.13, tests)`.
@@ -201,7 +201,7 @@ Ordered by priority. "Evidence" is verified. "Inference" is a judgement from it.
   - Three failed nights (6, 8 and 11 Nov) had no failing backend test job: one failed in `desktop / package`, two only in `alert`.
   - Of the 12 nights with a failing backend test job, Windows failed on 9, Linux on 6 and macOS on 5.
 - **Evidence, the reruns.** A manual run on `main` passed the same day on 3, 4, 6, 7, 12, 13, 16 and 17 Nov. Ten issues carry the `nightly-tests` label for November, nine of them titled "Nightly backend tests fail", and each was closed within about a day.
-- **Not determined.** Whether each red night was a product regression, a flaky test or a runner fault. Whether each same-day green run followed a fix or was a rerun of the same commit. The four identical nights from 30 Oct point to a real failure rather than a flake, but the logs were not read.
+- **Not determined.** Whether each red night was a product regression, a flaky test or a runner fault. Whether each same-day green run followed a fix or was a rerun of the same commit. The four identical nights from 30 Oct point to a real failure rather than a flake, but this review did not read the logs.
 - **Inference.** A backend regression on Windows, macOS or a newer Python is normally found the night after it merges. The `windows` and `macos` labels exist to find it earlier, but only when someone applies them.
 - **Action.** For each streak, read the first failing job's log and compare the commit with that of the same-day run that passed. That separates flake from quick fix. Then act on the result: a cheap Windows shard on every pull request if most were regressions, or fixes to the tests if most were flakes. Make the `alert` job's failure distinct from a test failure.
 
@@ -210,17 +210,17 @@ Ordered by priority. "Evidence" is verified. "Inference" is a judgement from it.
 #### 2. Mutation testing reports results, but no run has finished and nothing uses them
 
 - **Evidence.** All 7 runs between 4 and 18 Nov 2026 ended failed or cancelled. Four of them ran the `report` job and uploaded `mutation-results`. In the latest, 18 of 20 packages reported: 16,157 mutants killed, 5,120 survived, and one kill matrix is complete. `tz_ps_datawarehouse`, the largest package, was cancelled, and `tz_ps_expressions` failed. `workflow_dispatch` takes no inputs, so a manual run always starts every package. `backend/mutation.toml` names `mutation_equivalents.jsonl`, and no such file is tracked.
-- **Inference.** The 5,120 survivors are the only recorded measure of whether tests discriminate, and nothing yet reads them. The agent the design describes as their consumer is a non-goal of that design.
+- **Inference.** The 5,120 survivors are the only recorded measure of whether tests discriminate, and nothing yet reads them. The design describes an agent that would read them, but lists that agent as a non-goal.
 - **Action.** Add an optional package input to the workflow, validated against `mutation.toml`, keeping the coverage and combine stage. Use it to get `tz_ps_expressions` and `tz_ps_datawarehouse` through. Then pick one small package with a complete matrix and work its survivors, to learn what the output is worth before setting any policy.
 
 #### 3. Pull-request and nightly testing give no combined coverage figure
 
-- **Evidence.** There is no `fail_under` and no upload step in `backend-tests.yml`; `--cov` prints one shard's part to that job's log. The weekly mutation workflow does combine and upload backend coverage, but its summary reports no percentage. No JavaScript package has a coverage script.
+- **Evidence.** There is no `fail_under` and no upload step in `backend-tests.yml`. `--cov` prints one shard's part to that job's log. The weekly mutation workflow does combine and upload backend coverage, but its summary reports no percentage. No JavaScript package has a coverage script.
 - **Action.** Add a line for each package to the weekly report summary from the data it already combines. Decide on a ratchet afterwards.
 
 #### 4. No conformance suite runs over every installed framework
 
-- **Evidence.** No suite was found that applies one set of checks to each framework that `Framework.list_frameworks()` returns. The framework features and each framework package's own tests name PyPSA or Calliope. [Adding a framework](Adding-a-Framework) lists the same gap.
+- **Evidence.** This review found no suite that applies one set of checks to each framework that `Framework.list_frameworks()` returns. The framework features and each framework package's own tests name PyPSA or Calliope. [Adding a framework](Adding-a-Framework) lists the same gap.
 - **Inference.** A contract that a new framework breaks is caught only by tests its author thinks to write.
 - **Action.** Add a parametrised suite over `Framework.list_frameworks()` that checks, for each: `list_network_problems` does not raise, `build_component` round-trips, and `revision` is stable.
 
@@ -248,7 +248,7 @@ Ordered by priority. "Evidence" is verified. "Inference" is a judgement from it.
 
 #### 9. No dedicated load or property-based suite was found
 
-- **Evidence.** No benchmark or load-test files are tracked. Neither `hypothesis` nor `fast-check` is a dependency. Specific risks are covered: the memory bounds, `test_import_at_scale.py`, path encoding (`test_paths.py`), unreadable and malformed imports (`backend/tests/features/network_file_imports.feature`) and path redaction in problem documents (`backend/libs/tz_ps_http/tests/test_problem_detail.py`). Security cover beyond those was not surveyed.
+- **Evidence.** No benchmark or load-test files are tracked. Neither `hypothesis` nor `fast-check` is a dependency. Specific risks are covered: the memory bounds, `test_import_at_scale.py`, path encoding (`test_paths.py`), unreadable and malformed imports (`backend/tests/features/network_file_imports.feature`) and path redaction in problem documents (`backend/libs/tz_ps_http/tests/test_problem_detail.py`). This review did not survey other security tests.
 - **Inference.** A latency regression would show only as a slower CI job. `frontend/CLAUDE.md` states that the repository will be public, which raises the value of hostile-input tests.
 - **Action.** Measure the gaps in the existing negative tests first. Then add budgets that count operations (git calls or SQL statements) for the hot reads, and property tests for the expression parser and the path encoders.
 
@@ -266,7 +266,7 @@ Ordered by priority. "Evidence" is verified. "Inference" is a judgement from it.
 
 #### 12. CI volume, and browser scope
 
-- **Evidence.** 100 `backend.yml` runs in about ten and a half hours on 19 Nov 2026, each with about 15 jobs. `tz_ps_datawarehouse` is 39% of collected backend tests. Journeys run Chromium at one viewport, by design.
+- **Evidence.** 100 `backend.yml` runs in about ten and a half hours on 19 Nov 2026, each with about 15 jobs. `tz_ps_datawarehouse` is 39% of collected backend tests. By design, the journeys run only Chromium, at one viewport.
 - **Action.** Review the slowest tests from `--durations=30`, which each job already prints. No action on browsers now.
 
 ## Recommended next steps

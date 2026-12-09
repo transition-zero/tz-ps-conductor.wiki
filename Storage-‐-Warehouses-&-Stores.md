@@ -2,7 +2,7 @@
 
 **In short**
 
-- A *warehouse* holds the modelling data: projects, networks, their versions and the numbers a solve produced, with the stored workflows and each network's saved views.
+- A *warehouse* holds the modelling data: projects, networks, their versions and the numbers a solve produced. It also holds the stored workflows and the views each network has saved.
 - A *store* holds the bookkeeping of running work.
 - Every contract is a Protocol in `tz_ps_datawarehouse`, with a sync and an async form.
 - Three kinds of warehouse implement them:
@@ -10,13 +10,13 @@
   - `NON_VERSIONED`: one JSON record per network.
   - `POSTGRESQL`: rows in one database.
 - Long series never pass through Python objects. They move as numpy arrays and parquet, through DuckDB.
-- The *handover* is the parquet-and-JSON wire between a warehouse and a solver, kept in the object store.
+- The *handover* is the parquet and JSON form in which a warehouse passes a network to a solver and gets it back. It is kept in the object store.
 
 Throughout, `DW` stands for `backend/libs/tz_ps_datawarehouse/src/tz_ps_datawarehouse` and `OUT` for `DW/adapters/outbound`.
 
 ## Overview
 
-One `Persistence` holds the warehouse and the stores for a process, and the config chooses one kind of warehouse behind it. The object store sits beside them, and is what a solve process reads and writes.
+One `Persistence` holds the warehouse and the stores for a process. The config chooses which kind of warehouse it uses. The object store is separate from them, and a solve process reads and writes it.
 
 ```mermaid
 flowchart TD
@@ -43,7 +43,7 @@ flowchart TD
 | Package | What it owns |
 | --- | --- |
 | `tz_ps_models` | The value types storage agrees on: `ObjectKey`, `SERIES_COLUMNS`, `SeriesIdentity`, `RUN_VALUES_COLUMNS`, `HandoverKeys`, `VersionId`, `VersionInfo`, `NetworkRecord`. |
-| `tz_ps_ports` | The plug-in seams: `ObjectStore`, `StoredObject`, `NetworkHandover`, the stream Protocols. |
+| `tz_ps_ports` | The interfaces that an adapter implements: `ObjectStore`, `StoredObject`, `NetworkHandover`, the stream Protocols. |
 | `tz_ps_datawarehouse` | Every storage contract, `StorageConfig`, the backend registry, the factories and all adapters. |
 | `tz_ps_local_objectstore` | `LocalObjectStore`, the one `ObjectStore` adapter today. |
 | `tz_ps_duckdb_filesystem` | `StoredObjectFileSystem`, which lets DuckDB read and write a stored object. |
@@ -93,8 +93,8 @@ What the narrower reads promise:
 - `get_document` takes a `ComponentSelection` or a `ColumnSelection`, and then answers only those components, or only those attributes of them. A backend that stores rows must not read the others.
 - `write_input_series` and `write_output_series` take a `SeriesSelection`. Its timestep window narrows the rows that reach the target.
 - `read_series_aggregates` answers the mean, minimum and maximum of each series, never a value.
-- `read_expression_aggregate` runs one `AggregatePlan` of `tz_ps_expression_sql` where the values sit, and answers one number. The answer must equal what `tz_ps_expressions` works out in memory, to a relative tolerance; that package's conformance suite holds the two together.
-- The reference checks answer which references name no component, and which of some keys a version holds, off the stored document or rows. No `NetworkModel` is built.
+- `read_expression_aggregate` runs one `AggregatePlan` of `tz_ps_expression_sql` where the values sit, and answers one number. The answer must equal what `tz_ps_expressions` works out in memory, to a relative tolerance. That package's conformance suite checks that the two agree.
+- The reference checks read the stored document or rows. They answer which references name no component, and which of a given set of keys a version holds. No `NetworkModel` is built.
 - A write stores each headline figure it can work out in the version's metadata. `write_figures` adds one later, and the version keeps its id.
 
 `update` takes its content as one union, `VersionContent`, so each form carries its own facts:
@@ -144,13 +144,13 @@ A rename of a network or of its project carries the views, and a delete of eithe
 | `WorkflowRunStore` | `DW/workflow_run_store.py` | A workflow run, its idempotency key, its steps, its owner, take-over and cancel requests, the versions its steps saved and whether its step outputs were used. |
 | `ExecutorHeartbeatStore` | `DW/heartbeat_store.py` | When each durable executor last showed it was alive. |
 
-What these calls mean in the life of a run is the subject of [Execution](Execution-‐-Runs-&-Durable-Jobs).
+[Execution](Execution-‐-Runs-&-Durable-Jobs) explains what these calls mean in the life of a run.
 
 All contracts share one shape:
 
 - `get` raises rather than answering `None`.
 - `exists` or `has_…` is the question form.
-- A lifecycle transition absorbs a redelivered event. It answers a status or a `RecordResult` (`APPLIED`, `DUPLICATE`, `CANCELLED`, `CONFLICT`) instead of raising.
+- A lifecycle transition does not fail on a redelivered event. It answers a status or a `RecordResult` (`APPLIED`, `DUPLICATE`, `CANCELLED`, `CONFLICT`) instead of raising.
 
 ### Sync and async forms
 
@@ -158,12 +158,12 @@ All contracts share one shape:
 - The rules are written once, on the sync form.
 - Not every contract can be built in both forms. The factories offer an async warehouse and async run, import and export stores, but no async workflow run store or heartbeat store.
 
-Two wrapper families bridge the forms:
+Two sets of wrappers convert one form to the other:
 
 | Wrapper | What it does | Why |
 | --- | --- | --- |
-| `OUT/threaded_wrappers.py` | Gives a sync adapter an async face with `asyncio.to_thread` | Each call runs whole in one worker thread, because the file adapters' locks are held per thread |
-| `OUT/sync_wrappers.py` | Gives an async adapter a sync face by running each coroutine on one `EventLoopThread` (`OUT/event_loop_thread.py`) | A connection pool binds to the loop that opened it, so every call of one warehouse must run on that one loop |
+| `OUT/threaded_wrappers.py` | Wraps a sync adapter in an async interface with `asyncio.to_thread` | Each call runs whole in one worker thread, because the file adapters' locks are held per thread |
+| `OUT/sync_wrappers.py` | Wraps an async adapter in a sync interface by running each coroutine on one `EventLoopThread` (`OUT/event_loop_thread.py`) | A connection pool binds to the loop that opened it, so every call of one warehouse must run on that one loop |
 
 Which form is native:
 
@@ -199,7 +199,7 @@ The SQLite stores are `SqliteRunStore`, `SqliteImportStore`, `SqliteExportStore`
 
 ### A kind of warehouse
 
-- A kind is a `WarehouseBackend` (`DW/backends.py`), announced under the `tz_ps_datawarehouse.warehouses` entry point.
+- A kind is a `WarehouseBackend` (`DW/backends.py`), registered under the `tz_ps_datawarehouse.warehouses` entry point.
 - It declares its `kind`, a `settings_type` that parses `storage.warehouse_settings` and refuses unknown keys, and one `build_…` method per contract.
 - A backend imports its adapters inside each method, so discovery imports no driver that an install may lack.
 - `DW/factories.py` names no kind. Every function is `get_backend(storage.warehouse_kind).build_x(...)`, so another package can add a kind.
@@ -219,7 +219,7 @@ The SQLite stores are `SqliteRunStore`, `SqliteImportStore`, `SqliteExportStore`
 
 It derives `state_path`, `object_store_path`, `jobs_url` and `duckdb_limits`.
 
-`max_inline_series_length` is read on the way in only. A stored series takes the new form the next time its network is saved.
+`max_inline_series_length` applies only when a series is written. A stored series takes the new form the next time its network is saved.
 
 ### What the composition root does
 
@@ -335,7 +335,7 @@ The adapter (`OUT/git_document_store/`) uses git plumbing only (`hash-object`, `
 `commit-tree`, `update-ref --stdin`, `for-each-ref`, `cat-file`), never a working tree. Every
 git process starts through `_git._build_git_command`.
 
-- **Few git processes are started.** Starting git costs about 14 ms, so the adapter keeps
+- **The adapter starts few git processes.** Starting git costs about 14 ms, so the adapter keeps
   two running for each repository:
   - `GitReader` (`_git_reader.py`) answers reads of refs and objects through one
     `git cat-file --batch-command`.
@@ -343,7 +343,7 @@ git process starts through `_git._build_git_command`.
     Python process, and runs ref transactions through one `git update-ref --stdin`.
   - Partition files are the exception: `git hash-object` reads them off disk, uncompressed, in
     up to `HASH_PROCESS_CAP` (4) processes, so no partition's bytes are held in Python.
-  - Both need git 2.36, and the writer a plain SHA-1 repository with default object settings
+  - Both need git 2.36. The writer also needs a plain SHA-1 repository with default object settings
     (`can_write_in_process`). Otherwise the adapter starts a process for each call. `GitSettings`
     turns either off (`long_lived_reader`, `in_process_writes`).
 - **A version is a commit** whose tree holds only that network's blobs: its document, its
@@ -354,7 +354,7 @@ git process starts through `_git._build_git_command`.
   `Copied-From-…`.
 - **Refs are the index and the guard.** One `update-ref --stdin` transaction creates the version
   ref, creates the attempt ref (the replay guard), re-asserts the parent's ref, and moves
-  `current` from the sha the writer read. Either all of it lands or none.
+  `current` from the sha the writer read. The transaction applies all of these changes or none of them.
 - **Unchanged partitions are carried by blob sha**, with no read or write, for a constraints,
   snapshot weightings or derived values change, and for a components change that keeps every
   series in place (`write_network_tree_over_partitions`).
@@ -384,10 +384,10 @@ git process starts through `_git._build_git_command`.
 `JsonNetworkWarehouse` keeps one record per network and overwrites it.
 
 - `network.json` holds `created_at`, the document, the name of its series directory, and a `version_id` token minted on each write.
-- The document names its series directory. So writing the document (a temporary file, then a rename) is the only step that publishes a save, and the old directory is removed afterwards.
+- The document names its series directory, so writing the document is the only step that publishes a save. The adapter writes it to a temporary file, then renames it, then removes the old directory.
 - `list_versions` answers one fixed version with no parent.
-- `expected_version_id` is still honoured, under the record lock.
-- A run's results land on whatever is stored when the publish runs. Only a versioned kind pairs results with the inputs that produced them.
+- The adapter still checks `expected_version_id`, under the record lock.
+- A run's results are written onto whatever network is stored when the publish runs. Only a versioned kind pairs results with the inputs that produced them.
 
 ### `POSTGRESQL`
 
@@ -403,7 +403,7 @@ flowchart LR
 ```
 
 - **Deltas and keyframes.** A `component` or `value` row carries the version that added it
-  (`added_in`); a removal is a row of its own with `removed_in`. Each `version` row holds its
+  (`added_in`). A removal is a row of its own with `removed_in`. Each `version` row holds its
   `ancestors` and its nearest `keyframe_id`. The rows in a version are the keyframe's listed rows,
   plus the rows its newer ancestors added, less the rows they removed. Every read goes through
   one query, `_lineage.build_rows_in_version_query`. A save writes a new keyframe once
@@ -414,7 +414,7 @@ flowchart LR
   `has_unique_version_ids` is False: a network deleted and added again reuses ids.
 - `version.authoring_run_id` is a foreign key to `runs.run_id`, so a run's save that names an
   unknown run raises `RunNotFoundError`.
-- **Delete hides, then removes.** `delete` empties the network's `project_id`; the scheduled job
+- **Delete hides, then removes.** `delete` empties the network's `project_id`. The scheduled job
   `remove-deleted-networks` removes its rows 5,000 at a time.
 - **Checks and aggregates run in the database.** The reference checks are one anti-join over
   the version's rows (`_references.py`), and the series aggregates one query
@@ -451,10 +451,11 @@ One rule holds on every kind that keeps history: **a version becomes the current
 
 | Operation | Locks it takes |
 | --- | --- |
-| `add` | The project lock, then the network lock, so a project delete cannot slip between the existence check and the write |
+| `add` | The project lock, then the network lock, so a project delete cannot happen between the existence check and the write |
 | A git `update` | None while it builds and commits the version, because a publish may be committing a year of hourly results. The network lock only around the ref transaction, the index update and the mirror write |
 | A JSON `update` | The record lock, across its read, its DuckDB write and its rename |
-| A rename | Both project locks, then the network locks, then the alias lock, by the `rename` docstrings (not verified in the code) |
+| A project rename | Both project locks, then every network lock in the old project, then the project alias lock. The two project locks are taken in path order, so a rename the other way cannot deadlock |
+| A network rename | The project lock, then the old and new network locks, then the network alias lock. The two network locks are taken in path order |
 
 **PostgreSQL**
 
@@ -469,7 +470,7 @@ One rule holds on every kind that keeps history: **a version becomes the current
 | --- | --- | --- |
 | `state/jobs.sqlite` | `OUT/sqlite/_migrations/versions/` | Alembic, on every store construction, under `BEGIN IMMEDIATE`, with WAL enabled. There is no `create_all`. |
 | PostgreSQL | `OUT/postgresql/_migrations/versions/` | One Alembic environment for the warehouse tables and every store, under an advisory lock, before any factory answers. |
-| File layout | none | Older spellings are read tolerantly: no `form` tag means inline, a partition file with no group in its name is read whole, and a version with no aggregates file is aggregated from its partitions. A `GIT` warehouse imports unseen JSON records on each construction. |
+| File layout | none | The adapters still read older layouts: no `form` tag means inline, a partition file with no group in its name is read whole, and a version with no aggregates file is aggregated from its partitions. A `GIT` warehouse imports unseen JSON records on each construction. |
 
 ### The main tables
 
@@ -553,7 +554,7 @@ A year of hourly results is about 110 million numbers. The rule that follows: **
 How DuckDB is used:
 
 - **It always has a memory cap and a spill directory** (`DuckdbLimits`: `memory_limit` in bytes
-  and `<root>/duckdb-temp`). Left alone, DuckDB takes most of the machine. Each connection
+  and `<root>/duckdb-temp`). Without a cap, DuckDB uses most of the machine's memory. Each connection
   spills into a folder of its own under that directory, because two that share one corrupt
   each other's blocks. Each also sets `preserve_insertion_order` to false, or the parquet
   writer buffers finished row groups in memory that does not spill.
@@ -562,10 +563,10 @@ How DuckDB is used:
 - **Values go in by parts** of `PART_VALUE_COUNT`, one million (`OUT/_series_view.py`). A write
   that copies no stored rows writes each part straight to a partition file
   (`write_partitions`). A write that also copies stored rows puts the parts in scratch files and
-  reads them back as one view (`create_series_view`), so that one `COPY` statement can merge new
+  reads them back as one view (`create_series_view`). Then one `COPY` statement can merge new
   values, rows from an incoming parquet and rows from the parent's partitions.
 - **Values come out by parts** (`OUT/_series_arrays.py`). One query finds each series' length and
-  its place in a single array; each million-row window of each file is then fetched as numpy and
+  its place in a single array. Each million-row window of each file is then fetched as numpy and
   written to its place. There is no `ORDER BY`. A gap or a repeated timestep index raises
   `MisindexedSeriesError`.
 - **Comparison stays in DuckDB.** `read_unchanged_series` joins the incoming and the held rows
@@ -577,20 +578,20 @@ How DuckDB is used:
   is one streaming statement over the series and the run values
   (`git_document_store/_expression_aggregates.py`), which makes one row whatever the
   network's size.
-- **A read pays for what it asks for.** A series read opens only the group files that can
+- **A read loads only what it asks for.** A series read opens only the group files that can
   hold the series it wants, and a timestep window narrows the rows inside DuckDB.
 - **Writes take the model's own arrays.** A write path uses
   `NetworkModel.serialize_with_series_lengths()` and `iterate_series_values()`, never
   `model_dump(mode="json")`.
 - **PostgreSQL crosses as bytes.** A read takes `array_send` of the `values` column and parses it
-  without a copy; a write is a binary `COPY` built from the arrays (`postgresql/_array_series.py`).
+  without a copy. A write is a binary `COPY` built from the arrays (`postgresql/_array_series.py`).
   A handover crosses through a DuckDB session that attaches the database with DuckDB's `postgres`
   extension (`postgresql/_crossings.py`). That session writes on a connection of its own, so
   incoming series go to `staging_value` first and the save's transaction moves them. The
   staging runs in batches sized from the memory limit, at `BYTES_PER_STAGED_VALUE` (256) a
   value, because the statement that builds each array does not spill.
 
-`libs/tz_ps_datawarehouse/tests/test_warehouse_memory.py` holds a write, a read and an edit to a
+`libs/tz_ps_datawarehouse/tests/test_warehouse_memory.py` checks that a write, a read and an edit stay within a
 memory cost per value on every kind; [Testing philosophy](Testing-Philosophy) covers the approach.
 
 ## The object store
@@ -611,7 +612,7 @@ memory cost per value on every kind; [Testing philosophy](Testing-Philosophy) co
 **The DuckDB bridge**
 
 - `StoredObjectFileSystem` is an fsspec filesystem registered on a DuckDB connection.
-- It serves fixed names (`handover://series`, `handover://topology`, `handover://run_values`), and any further object under a name its caller gives, so SQL can name an object without a key.
+- It serves fixed names (`handover://series`, `handover://topology`, `handover://run_values`). It also serves any other object under a name its caller gives, so SQL can name an object without a key.
 - Every `COPY … TO` through it must carry `PARQUET_COPY_OPTIONS` (`FORMAT PARQUET, USE_TMP_FILE FALSE`). Without it DuckDB writes a temporary name that the filesystem does not serve, and a retried attempt fails.
 - The cost: a failed `COPY` has already replaced the object, so every caller discards on failure.
 
@@ -641,7 +642,7 @@ How it is written:
 Where it lives, and when it goes:
 
 - A job's handovers sit under `handover/<job>/<attempt>/input` and `…/output` (`tz_ps_runner/handover.py`, `HandoverSpace`).
-- **A handover is deleted by an action, never by a clock**: when the outcome is recorded, on cancel, and by the start-up sweep `discard_orphan_handovers`.
+- **A handover is deleted only by an action, never after a set time**: when the outcome is recorded, on cancel, and by the start-up sweep `discard_orphan_handovers`.
 - Keys a caller supplies for a handover run belong to the caller and are never deleted.
 - [Execution](Execution-‐-Runs-&-Durable-Jobs) describes those steps.
 
@@ -654,7 +655,7 @@ On a `GIT` warehouse, a whole-model save runs as follows.
 1. `Project._write` (`backend/src/tz_ps_conductor/project.py`) calls `networks.add` for a new
    network, otherwise `networks.update` with the model, the parent version and the
    `expected_version_id` from `If-Match`.
-2. `GitJsonNetworkWarehouse.update` validates its arguments and takes the person's path,
+2. `GitJsonNetworkWarehouse.update` checks its arguments and takes the person's path,
    `_write_version_appended_by_a_person`: one read of the refs, `_build_tip_guard`, the parent's
    sha.
 3. `_write_version_and_publish` builds the document with `serialize_with_series_lengths()` and

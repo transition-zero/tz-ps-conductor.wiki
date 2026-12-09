@@ -8,7 +8,7 @@ Conductor is an app for building models of power systems and solving them.
   loads, lines, storage and the hours it runs over. You build it in the web or desktop
   app, or from Python.
 - **Solve it.** Conductor hands the network to an energy modelling framework, today
-  [PyPSA](https://pypsa.org), which works out the cheapest way to run the system, or to
+  [PyPSA](https://pypsa.org). The framework works out the cheapest way to run the system, or to
   build and run it. You read the results in the app's tables and charts.
 - **Keep every version.** Each saved change and each solve is stored as a numbered
   version, so you can go back to, copy or solve again any earlier state of a network.
@@ -29,8 +29,8 @@ repository is [transition-zero/tz-ps-conductor](https://github.com/transition-ze
 
 ## How it is built
 
-- [Architecture](Architecture): the map. Start here.
-- [Backend core](Backend-Core): packages, layers and plug-in seams.
+- [Architecture](Architecture): an overview of the whole system. Start here.
+- [Backend core](Backend-Core): packages, layers and extension points.
 - [The domain model](The-Domain-Model): what a network, a component, a value and a
   framework are in memory.
 - [The Python API](The-Python-API): `Project`, `Network` and `ComponentHandle`.
@@ -61,5 +61,5 @@ repository is [transition-zero/tz-ps-conductor](https://github.com/transition-ze
 
 The architecture and testing pages were written against commit
 [d5aad1f44](https://github.com/transition-zero/tz-ps-conductor/commit/d5aad1f44) on 19 Nov 2026.
-The rules a change must follow live in the repository's `CLAUDE.md` files and win where a page
+The rules a change must follow live in the repository's `CLAUDE.md` files. They take precedence where a page
 here disagrees.

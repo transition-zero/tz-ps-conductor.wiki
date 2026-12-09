@@ -59,8 +59,8 @@ Each framework declares what a formula may call besides the functions of `functi
    - `tz_ps_files_calliope` compiles them into Calliope maths.
 3. **Read.** `tz_ps_conductor/derived_value_results.py` evaluates a derived value over a stored version's inputs, outputs and measures, for `Project.calculate_derived_values`.
 4. **Query.** `tz_ps_conductor/value_queries.py` answers a formula grouped and reduced, for `Project.read_grouped_values`.
-   - A request for one number, whose formula states its own reduction, is compiled by `tz_ps_expression_sql` and run by the warehouse's `read_expression_aggregate`. It takes no cell limit and no evaluation lock.
+   - For a request for one number whose formula states its own reduction, `tz_ps_expression_sql` compiles the formula and the warehouse's `read_expression_aggregate` runs it. That request takes no cell limit and no evaluation lock.
    - A formula of one measure is grouped in storage.
    - Any other formula is counted against `MAX_EXPRESSION_CELLS`, then evaluated in memory under the evaluation lock, one at a time.
-   - The conformance suite of `tz_ps_expression_sql` holds the compiled answer equal to the engine's, to a relative tolerance.
+   - The conformance suite of `tz_ps_expression_sql` checks that the compiled answer equals the engine's answer, within a relative tolerance.
 5. **Store.** When a version is written, `build_document_with_figures` works out each figure the framework declares and stores it in the version's metadata. A read answers a figure from there without running its expression.

@@ -2,7 +2,7 @@
 
 **In short**
 
-- `backend/src/tz_ps_conductor/dependencies.py` is the composition root: it builds everything a process shares, once per process.
+- `backend/src/tz_ps_conductor/dependencies.py` is the composition root. It builds everything a process shares, once per process.
 - Only a root may ask it for a dependency. Everything deeper takes what it needs as arguments.
 - One process owns a storage root, through the root lock.
 - A process reads one JSON config document, once. Each top-level key belongs to one package, and nothing below the root reads config.
@@ -33,13 +33,13 @@ The rule for callers is "pull at a root, push below it".
 
 ## What it builds
 
-- **`Persistence`**, from `tz_ps_datawarehouse.build_persistence`: the `Warehouse` (networks, projects, workflows and views) and the run, import, export, workflow-run and heartbeat stores, with one `stop`. `get_warehouse()` and the store getters read their part of it.
+- **`Persistence`**, from `tz_ps_datawarehouse.build_persistence`. It holds the `Warehouse` (networks, projects, workflows and views) and the run, import, export, workflow-run and heartbeat stores, and one `stop` stops them all. `get_warehouse()` and the store getters read their part of it.
 - **The warehouse kind.** `storage.warehouse_kind` defaults to `GIT`. Only the root falls back to `NON_VERSIONED`, and only when the document names no kind, sets no warehouse settings, and git is not installed.
 - **The object store**: a `LocalObjectStore`. This is the one place an object store adapter is named.
 - **The solver registry.** Each discovered solver is wrapped in `LocalProcessSolver`, so the instance in the API process only answers whether it is provisioned and which options it offers. The solve runs in a child process, which `tz_ps_conductor/solve_process.py` prepares.
 - **Gurobi.** Before the solvers are discovered, `configure_gurobi` puts the `gurobi` key's package folder on the import path and publishes its licence file. The licence file also reaches each solver inside `SolverDependencies`.
 - **The evaluation lock**: one lock for the process, held while a formula is worked out in memory, so one runs at a time.
-- **The runner.** `start_durable_runner` in `tz_ps_conductor/durability.py` builds the `Runner` with a `DbosExecutor`, starts the durable runtime with the import, export, workflow, measures and figures steps, runs the start-up sweeps, and queues the measures backfill and the figures backfill.
+- **The runner.** `start_durable_runner` in `tz_ps_conductor/durability.py` builds the `Runner` with a `DbosExecutor`. It starts the durable runtime with the import, export, workflow, measures and figures steps. It then runs the start-up sweeps and queues the measures backfill and the figures backfill.
 - **Capabilities**: what this server can do, read from the warehouse it opened, the file formats installed, and whether the caller serves MCP. See [Backend core](Backend-Core#capabilities).
 
 ## The root lock
@@ -59,7 +59,7 @@ One process owns a storage root.
 2. It takes the root lock, before it binds the port.
 3. It reads the `http_server` and `mcp` keys, and builds the app with or without the MCP routes.
 
-The rest happens in the FastAPI lifespan in `tz_ps_http/app.py`, which the `tz-ps-http` command runs as well. The command's standard-output lines and exit codes are a contract with the desktop app, which [The HTTP API and the contracts](Architecture-HTTP-API-and-Contracts) owns.
+The rest happens in the FastAPI lifespan in `tz_ps_http/app.py`, which the `tz-ps-http` command runs as well. The command's standard-output lines and exit codes are a contract with the desktop app. [The HTTP API and the contracts](Architecture-HTTP-API-and-Contracts) describes that contract.
 
 The diagram shows the order in which `serve` and the lifespan start the shared dependencies, and the order in which they stop.
 
@@ -95,7 +95,7 @@ sequenceDiagram
 
 What the order guarantees:
 
-- **Telemetry starts first,** so a bad telemetry config stops the start before storage opens.
+- **Telemetry starts first,** so a bad telemetry config stops start-up before storage opens.
 - **The runner stops before the rest of the shared dependencies,** because it holds the warehouse and the run store. Only the MCP listener stops before it.
 - **A failed demo-project write** is logged and never stops the server.
 - **A start that fails part-way** stops the same things in the same order, and logs a failed stop instead of raising it.
@@ -105,7 +105,7 @@ MCP is served in one of two ways, and `mcp.enabled` turns either on.
 - By default its routes are added to the API's own app at `/api/mcp`, and only when `http_server.host` is a loopback host.
 - With `mcp.own_port`, the lifespan opens a second listener on `mcp.own_host`, port 8081, and the API's app carries no MCP route. The image does this, so publishing the API's port does not publish MCP.
 
-In a notebook there is no lifespan. Importing `tz_ps_conductor` installs framework discovery on `Framework`, so the first read of the framework registry configures logging from the config and discovers the frameworks.
+In a notebook there is no lifespan. Importing `tz_ps_conductor` installs framework discovery on `Framework`. The first read of the framework registry then configures logging from the config and discovers the frameworks.
 
 ## Configuration
 
@@ -146,4 +146,4 @@ Each top-level key belongs to one package.
 - `SolveLimits` and the Gurobi licence file inside `SolverDependencies`.
 - A `LogCap` to the run store.
 
-The solve process is the exception in mechanism only: it reads the same document through the environment variable it inherits.
+The solve process is an exception only in how it gets the config. It reads the same document through the environment variable it inherits.

@@ -7,7 +7,7 @@
   - They are published as a single wheel, `tz-ps-conductor`.
 - The packages form thirteen layers. 
   - import-linter enforces the order, and thirteen further contracts forbid specific imports the order would allow.
-- Anything a package may not import by name it reaches through a Protocol in `tz_ps_ports` or an entry point. 
+- When a package may not import another package by name, it reaches it through a Protocol in `tz_ps_ports` or through an entry point. 
   - Frameworks, solvers, file formats, the workflow engine and the demo data are all plug-ins.
 - `backend/src/tz_ps_conductor/dependencies.py` is the composition root. 
   - It reads one JSON config document and builds everything shared, once per process.
@@ -19,7 +19,7 @@
 
 ## Overview
 
-Callers reach the backend through the Python API. The composition root reads the config, builds what a process shares, and discovers the plug-ins. Everything rests on the domain model and the contracts.
+Callers reach the backend through the Python API. The composition root reads the config, builds what a process shares, and discovers the plug-ins. Every other part depends on the domain model and the contracts.
 
 ```mermaid
 flowchart TD
@@ -51,8 +51,8 @@ flowchart TD
 ## The package map
 
 - Every member is a hatchling src-layout package for Python 3.13 or 3.14.
-- A member's own `pyproject.toml` matters inside the workspace and to import-linter.
-- The wheel is built from the generated `backend/release/pyproject.toml`, which folds the members into one distribution.
+- A member's own `pyproject.toml` is used inside the workspace and by import-linter.
+- The wheel is built from the generated `backend/release/pyproject.toml`, which combines the members into one distribution.
 
 ### Foundations
 
@@ -94,8 +94,8 @@ See [Execution](Execution-‐-Runs-&-Durable-Jobs).
 
 | Package | What it is for | Third-party libraries of note |
 | --- | --- | --- |
-| `tz_ps_runner` | The solve seam: record a run, dispatch its job, solve in a child process, publish, record the outcome. | none |
-| `tz_ps_durable_runner` | The DBOS adapters for the runner's outbound seams. dbos lives only here. | dbos |
+| `tz_ps_runner` | Runs a solve: record a run, dispatch its job, solve in a child process, publish, record the outcome. | none |
+| `tz_ps_durable_runner` | The DBOS adapters for the contracts that the runner calls out through. Only this package imports dbos. | dbos |
 
 ### The API and what sits on it
 
@@ -162,7 +162,7 @@ Each of these bans an import that the layer order would allow.
 | Only the warehouse library names a storage adapter | Every package above the warehouse, except the test fixtures | `tz_ps_datawarehouse.adapters` | Naming an adapter binds a deployment to one backend. |
 | Only the composition root names an object store adapter | Every package above the object store, except `tz_ps_conductor` | `tz_ps_local_objectstore` | The same rule for the object store. |
 | A framework package does not know the expression grammar | `tz_ps_pypsa`, `tz_ps_calliope` | `tz_ps_expressions` | A framework answers questions about one reference and never parses. |
-| A solver must not import the warehouse | The solver packages and `tz_ps_solver_support` | `tz_ps_datawarehouse` | Both sides share an object store, and the warehouse's series codec must not leak. |
+| A solver must not import the warehouse | The solver packages and `tz_ps_solver_support` | `tz_ps_datawarehouse` | Both sides share an object store, and the warehouse's series codec must stay inside the warehouse. |
 | The conductor, the runner and `tz_ps_http` do not know about frameworks (three contracts) | `tz_ps_conductor`, `tz_ps_runner`, `tz_ps_http` | The six framework, file and solver packages | Each works with whichever frameworks are installed. |
 | The REST routes and the MCP server do not know each other (two contracts) | `tz_ps_http.routes`; `tz_ps_http.mcp` | `tz_ps_http.mcp` and the `mcp` library; `tz_ps_http.routes` and `tz_ps_http.app` | They are two protocols over the same Python API, and only `tz_ps_http.app` puts them in one app. |
 | The durable runner depends only on models, ports and the warehouse | `tz_ps_durable_runner` | Runner, conductor, HTTP and the six | Keeps dbos out of the core. |
@@ -176,12 +176,12 @@ Each of these bans an import that the layer order would allow.
 
 - Every workspace member appears in each hand-kept list: the import-linter root packages, the mypy path, the coverage sources and the two adapter contracts. import-linter ignores a package no layer names, so a test catches that too.
 - `tz_ps_testing` stays the top layer, so no shipped module can import the fixtures.
-- Every package that announces a framework is installed by `backend/scripts/serve.sh`. The test reads the script's `uv sync` lines and follows the extras.
-- Every package that announces a framework, a file format or a solver is banned in each framework-blind contract.
+- Every package that registers a framework is installed by `backend/scripts/serve.sh`. The test reads the script's `uv sync` lines and follows the extras.
+- Every package that registers a framework, a file format or a solver is banned in each framework-blind contract.
 - No package below the conductor imports the OpenTelemetry SDK, and no package imports another package's underscore-prefixed name. Both are syntax-tree scans.
 - Only `tz_ps_datawarehouse` and `tz_ps_testing` import SQLAlchemy or Alembic. The scan reads every tracked Python file under `backend/`, tests included.
 - `tz_ps_models` declares exactly numpy and pydantic, and imports no pandas.
-- Every module of `tz_ps_solver_pypsa` imports `pypsa`, with five named exceptions; code that does not belongs in `tz_ps_solver_support`.
+- Every module of `tz_ps_solver_pypsa` imports `pypsa`, with five named exceptions. Code that does not import `pypsa` belongs in `tz_ps_solver_support`.
 
 ## Ports and plug-ins
 
@@ -213,7 +213,7 @@ Two families of contract live elsewhere, with the concept they belong to:
 
 ### Entry-point groups
 
-| Group | Announced by | Loaded by |
+| Group | Registered by | Loaded by |
 | --- | --- | --- |
 | `tz_ps_conductor.frameworks` | `tz_ps_pypsa`, `tz_ps_calliope` | `discover_frameworks` in `dependencies.py` |
 | `tz_ps_conductor.network_file_formats` | `tz_ps_files_pypsa`, `tz_ps_files_calliope` | `tz_ps_conductor/network_file_formats.py` |
@@ -232,15 +232,15 @@ The loaders do not all fail the same way:
 - **Library loggers:** the names are read from the metadata, and nothing is imported.
 - **Solve runtimes:** `load_solve_runtime` does not catch an import error, so a broken runtime module fails that solve. A missing or misnamed entry is skipped without a message, and the framework's libraries then load under the memory limit.
 
-[Adding a framework](Adding-a-Framework) walks through what a new framework has to announce.
+[Adding a framework](Adding-a-Framework) walks through what a new framework has to register.
 
 ## Cross-cutting concerns
 
 ### Errors
 
 - Each package raises its own typed errors, never a bare `ValueError`, so a transport can map them.
-- `ConductorError` and `ModelsError` are the roots for the two packages a caller meets first.
-- An error a plug-in raises across a seam is defined with the seam, in `tz_ps_ports`: `SolveError`, `TransientSolveError`, `NetworkLoadError`, `ObjectNotFoundError`.
+- `ConductorError` and `ModelsError` are the base classes of the errors in `tz_ps_conductor` and `tz_ps_models`, the two packages a caller meets first.
+- An error that a plug-in raises through a contract is defined with that contract, in `tz_ps_ports`: `SolveError`, `TransientSolveError`, `NetworkLoadError`, `ObjectNotFoundError`.
 - The HTTP layer maps error types to problem documents in one table. Anything unmapped is a 500.
 
 ### Logging
@@ -263,18 +263,18 @@ Other rules:
 - `tz_ps_conductor/telemetry.py` is the only module that configures the OpenTelemetry SDK.
 - `start_telemetry` refuses to start over a provider another library installed.
 - It builds an OTLP-over-HTTP pipeline for traces, metrics and logs, and bridges standard logging into it.
-- The SDK's own `OTEL_*` variables stay live, so `OTEL_SDK_DISABLED=true` switches it off.
+- The SDK's own `OTEL_*` variables still apply, so `OTEL_SDK_DISABLED=true` switches it off.
 
 ### Capabilities
 
-- `build_capabilities` in [the composition root](Composition-Root-&-Configuration) says what this server can do: from the warehouse it opened and not from the config, from the file formats installed, and from whether this server serves MCP.
+- `build_capabilities` in [the composition root](Composition-Root-&-Configuration) says what this server can do. It works this out from the warehouse it opened (not from the config), from the installed file formats and from whether this server serves MCP.
 - The types are in `tz_ps_conductor/capabilities.py`.
 - [The HTTP API and the contracts](Architecture-HTTP-API-and-Contracts) describes the route and its fields.
 
 ### Update check
 
 - `release.py` reads the installed version and its channel.
-- `find_newer_release` in `update_check.py` lists the GitHub releases, with a short timeout and a cache, and answers a newer one on the same channel.
+- `find_newer_release` in `update_check.py` lists the GitHub releases, with a short timeout and a cache, and returns a newer release on the same channel if there is one.
 
 ### Demo data
 

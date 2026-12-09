@@ -4,8 +4,8 @@
 
 - `tz_ps_conductor` exports `Project`, `Network` and `ComponentHandle`.
 - A notebook or script calls them directly, and the HTTP routes call the same objects.
-- `Project` owns every operation that names a network, `Network` wraps one network and its version, and `ComponentHandle` edits one component.
-- They sit over the plain models of [the domain model](The-Domain-Model).
+- `Project` owns every operation that names a network. `Network` wraps one network and its version. `ComponentHandle` edits one component.
+- They are built on the plain models of [the domain model](The-Domain-Model).
 
 ## `Project`
 
@@ -16,13 +16,13 @@
 - series reads and writes;
 - the partial edits: `update_components`, `update_timesteps`, `slice_timesteps`, `update_constraints`, and the like;
 - results;
-- the reads worked out in storage: `read_component_columns`, `read_series_aggregates` and `read_grouped_values`;
+- the reads that the storage layer computes: `read_component_columns`, `read_series_aggregates` and `read_grouped_values`;
 - a network's views: `get_views`;
 - file import and export.
 
 `Project.create`, `Project.get` and `Project.list_projects` pull the warehouse from the composition root.
 
-**Object or record.** A plain name answers an object to act on. The `_record` name answers the stored, frozen value without building a model.
+**Object or record.** A method with a plain name answers an object to act on. A method whose name ends in `_record` answers the stored, frozen value without building a model.
 
 - On `Project` the pair is `get_network` and `get_network_record`.
 - For projects themselves the record reads are on `ProjectFactory`: `list_project_records` and `get_project_record`, beside its `list_projects` and `get`.
@@ -30,7 +30,7 @@
 ## `Network`
 
 - It wraps a `NetworkModel` and the `VersionInfo` it was loaded from or last saved as.
-- It offers the self-named call over each `Project` method (`save`, `get_results`, `has_results`, `list_versions`, `export`), and `solve`.
+- For several `Project` methods it has a method of the same name that acts on this network (`save`, `get_results`, `has_results`, `list_versions`, `export`). It also has `solve`.
 - `validate` raises one error listing every problem. `save` and `solve` call it first.
 - It keeps a digest of the saved model, so `has_unsaved_changes` needs no read.
 

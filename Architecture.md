@@ -3,21 +3,21 @@
 **In short.** 
 
 - Conductor keeps power system networks and solves them with an energy modelling framework. 
-- A versioned warehouse, which is the default, also keeps every version of each.
-- It is one Python process that serves a JSON API and a React app
-- The same process can serve MCP to an AI client on the same computer; that is off until the config turns it on.
-- It keeps its data in a warehouse
+- The default warehouse is versioned. It keeps every version of each network.
+- It is one Python process that serves a JSON API and a React app.
+- The same process can serve MCP to an AI client on the same computer. MCP is off until the config turns it on.
+- It keeps its data in a warehouse of one of these kinds:
   - git
   - plain files
   - PostgreSQL
 - It runs each solve in a child process under a durable workflow. 
 - Frameworks, solvers, file formats and kinds of warehouse are plug-ins found by entry point, so the core names none of them.
 
-This page is the map; each section links to the page that explains the part.
+This page gives an overview. Each section links to the page that explains that part.
 
-The words used in this guide are those of [`GLOSSARY.md`](https://github.com/transition-zero/tz-ps-conductor/blob/main/GLOSSARY.md):
-- a *modeller* builds a *network* of *components* in a *project*, a *framework* defines the component types 
-- a *solver* solves the network for that framework, and each *run* writes its results as a new *version* of the network.
+This guide uses the words of [`GLOSSARY.md`](https://github.com/transition-zero/tz-ps-conductor/blob/main/GLOSSARY.md):
+- A *modeller* builds a *network* of *components* in a *project*. A *framework* defines the component types. 
+- A *solver* solves the network for that framework. Each *run* writes its results as a new *version* of the network.
 
 ## The pages
 
@@ -30,7 +30,7 @@ The words used in this guide are those of [`GLOSSARY.md`](https://github.com/tra
 | [The expression language](Expression-Language-‐-How-Its-Built) | <ul><li>How one grammar gives two parsers.</li><li>Who checks, compiles and evaluates an expression.</li></ul> |
 | [Storage](Storage-‐-Warehouses-&-Stores) | <ul><li>How a network version is kept on disk or in PostgreSQL.</li><li>What a handover is.</li><li>Why no number becomes a Python object on a write.</li></ul> |
 | [Execution](Execution-‐-Runs-&-Durable-Jobs) | <ul><li>What happens between pressing Run and reading results.</li><li>How a run survives a restart.</li></ul> |
-| [Network file imports and exports](Network-File-Imports-&-Exports) | <ul><li>How a file format is announced.</li><li>How an import and an export run.</li></ul> |
+| [Network file imports and exports](Network-File-Imports-&-Exports) | <ul><li>How a file format is registered.</li><li>How an import and an export run.</li></ul> |
 | [The workflow engine](The-Workflow-Engine) | <ul><li>How a workflow is built, stored and run.</li><li>Which steps are recorded and which run again.</li></ul> |
 | [The HTTP API and the contracts](Architecture-HTTP-API-and-Contracts) | <ul><li>How a route is shaped.</li><li>How an error becomes a problem document.</li><li>How the OpenAPI contract, the SDK and the expression grammar stay in step.</li></ul> |
 | [The frontend and the desktop app](Architecture-Frontends-and-Desktop) | <ul><li>How the React app is laid out.</li><li>How the Electron shell runs the backend.</li></ul> |
@@ -43,7 +43,7 @@ The words used in this guide are those of [`GLOSSARY.md`](https://github.com/tra
 ## Who uses it, and through what
 
 There are four ways in, and all four reach the same Python API. Three go through the server,
-which owns the storage root; a notebook calls the API directly.
+which owns the storage root. A notebook calls the API directly.
 
 ```mermaid
 flowchart TD
@@ -76,7 +76,7 @@ flowchart TD
 - **The desktop app** (`desktop/`) is an Electron shell. It starts the same `serve` command as
   a child process, waits for the line that says it is listening, and shows the same React app.
 - **An AI client** speaks MCP to the same server at `/api/mcp`. The MCP server is
-  `tz_ps_http.mcp`: its tools call the same Python API as the REST routes. It is served
+  `tz_ps_http.mcp`. Its tools call the same Python API as the REST routes. It is served
   only when `mcp.enabled` is true, and only to a loopback host. `tz-ps-conductor mcp` is a
   proxy for a client that starts its MCP servers as a command. See
   [`docs/mcp/quickstart.md`](https://github.com/transition-zero/tz-ps-conductor/blob/main/docs/mcp/quickstart.md).
@@ -102,17 +102,17 @@ MCP has no sign-in either, so it refuses a `Host` that is not a loopback name.
 | `docs/` | `specs/`, the dated design documents committed with the work they describe; `examples/`, the notebooks; `mcp/`, the guide to connecting an AI client; `reviews/`, dated review notes. | Markdown, Jupyter |
 | `.github/` | The CI workflows. | GitHub Actions |
 
-## The ideas that hold it together
+## The main ideas
 
 Most of these are rules that a test or a lint enforces. Ideas 8 and 10 are conventions.
 
 1. **The core names no framework.** 
-   - A framework is three packages (a description, its file formats and its solver) that announce themselves under entry-point groups. 
-   - The conductor, the runner and the HTTP layer are forbidden by import-linter to import any of them, so Conductor runs with whichever are installed. 
+   - A framework is three packages (a description, its file formats and its solver) that register themselves under entry-point groups. 
+   - Import-linter forbids the conductor, the runner and the HTTP layer to import any of them, so Conductor runs with whichever are installed. 
    - See [Adding a framework](Adding-a-Framework).
 2. **Packages are layered, and the layers are checked.** 
-   - `tz_ps_models` is the bottom; each package may import only the rows below it. 
-   - `[tool.importlinter]` in `backend/pyproject.toml` is the architecture, and a test fails when a new package is missing from it.
+   - `tz_ps_models` is the bottom layer. Each package may import only the packages in the layers below it. 
+   - `[tool.importlinter]` in `backend/pyproject.toml` defines the layers, and a test fails when a new package is missing from it.
    - See [Backend core](Backend-Core).
 3. **One composition root.**
    - `backend/src/tz_ps_conductor/dependencies.py` reads the config and builds everything shared.
@@ -131,7 +131,7 @@ Most of these are rules that a test or a lint enforces. Ideas 8 and 10 are conve
    - The numbers go to the solver and come back through a *handover*: a JSON document and the series as parquet in the object store.
    - On the way back, the run values (measures and constraint results) are a second parquet object.
    - A year of hourly results is about 110 million numbers, so on that path none may become a Python object.
-   - Memory tests hold each path to a cost for each value.
+   - Memory tests check that each path stays within a fixed memory cost for each value.
    - See [Execution](Execution-‐-Runs-&-Durable-Jobs) and [Storage](Storage-‐-Warehouses-&-Stores#the-handover).
 7. **The API is contract first.**
    - `contracts/openapi/core-api.yaml` is written by hand, and a test compares it with the routes in both directions.
@@ -187,7 +187,7 @@ flowchart LR
 ```
 
 The picture leaves some packages out. The table has every one, in the order of the
-import-linter layers: a package may import the rows below it, and packages on one row may not
+import-linter layers. A package may import the rows below it. Packages on one row may not
 import each other.
 
 | Layer | Packages | Job |
@@ -209,7 +209,7 @@ import each other.
 
 ## The life of a network
 
-One path through the whole system. A cylinder is the warehouse, and the double border is the
+This section follows one network through the whole system. A cylinder is the warehouse, and the double border is the
 child process. The steps below the picture say more, with the page that explains each.
 
 ```mermaid
@@ -226,7 +226,7 @@ flowchart LR
    read. The warehouse refuses the write when another save got there first, and the app shows
    a conflict. ([HTTP API](Architecture-HTTP-API-and-Contracts), optimistic concurrency.)
 3. **Store.** The warehouse splits the version into a JSON document and its series. By
-   default every series leaves the document: to parquet, or to array rows in PostgreSQL.
+   default every series moves out of the document, into parquet or into array rows in PostgreSQL.
    ([Storage](Storage-‐-Warehouses-&-Stores).)
 4. **Run.** `POST …/runs` records a run and a job and hands the job to the durable runtime.
    The runtime writes an input handover, starts a child process for the network's framework,
@@ -257,7 +257,7 @@ keep their data in the same folder.
 ## Where the rules are written
 
 This wiki explains how the system fits together. The rules a change must follow live in the
-repository, next to the code they govern, and they win where this wiki disagrees.
+repository, next to the code they govern. They take precedence where this wiki disagrees.
 
 - `CLAUDE.md` at the root, and one in each subproject and in some packages, holds the rules
   and traps that no code, test or config states.
