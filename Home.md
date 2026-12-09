@@ -2,9 +2,9 @@
 
 # Conductor
 
-Conductor is an app for building models of power systems and solving them.
+Conductor is a free desktop app that lets you build, run, and analyse power system models on your own machine. We’re starting with PyPSA, one of the most widely used open modelling frameworks, and adding more frameworks.
 
-- **Build a network.** A network describes a power system: its buses (nodes), generators,
+- **Build or import a network.** A network describes a power system: its buses (nodes), generators,
   loads, lines, storage and the hours it runs over. You build it in the web or desktop
   app, or from Python.
 - **Solve it.** Conductor hands the network to an energy modelling framework, today
