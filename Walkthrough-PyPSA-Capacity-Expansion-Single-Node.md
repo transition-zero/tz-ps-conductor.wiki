@@ -16,7 +16,9 @@ spacing.
 
 **Data.** The series are upstream's own file
 (`https://tubcloud.tu-berlin.de/s/9toBssWEdaLgHzq/download/time-series.csv`), cut to every
-third row by a scratch script, as upstream does with `[::3]`. `carriers.csv` holds
+third row by a scratch scri
+[carriers.csv](https://github.com/user-attachments/files/36108586/carriers.csv)
+pt, as upstream does with `[::3]`. `carriers.csv` holds
 upstream's carrier colours. The costs are upstream's `technology-data` `costs_2030.csv`,
 worked into a capital cost per MW as upstream does:
 `(annuity(0.07, lifetime) + FOM / 100) × investment`. The battery's cost has two parts, a
@@ -147,6 +149,7 @@ Click **Advanced fields** at the foot of the type list: Links and Stores appear.
 ### 9. Save the components
 
 The draft holds 22 changes. Click **Save version**, give it the title `Components as upstream writes them`, and click **Save v3**.
+[time-series-3h.csv](https://github.com/user-attachments/files/36108594/time-series-3h.csv)
 
 ![Save a new version](images/walkthroughs/pypsa-capacity-expansion-single-node/19-save-version.png)
 
