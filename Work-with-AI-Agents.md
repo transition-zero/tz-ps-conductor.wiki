@@ -14,9 +14,9 @@
 In the desktop app:
 
 During setup
-1. Turn on Let AI clients connect.
+1. Turn on Let AI agents connect.
 2. Choose your agent and follow what the next step. For Claude Code, copy the command and run it in a terminal.
-3. Click Continue and finish setup. Conductor then restarts its server, and your client can connect.
+3. Click Continue and finish setup. Conductor then restarts its server, and your agent can connect.
 
 
 If you want to connect to an AI agent in your app after setup
