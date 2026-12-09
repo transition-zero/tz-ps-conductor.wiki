@@ -18,7 +18,8 @@ In the desktop app:
 
 The tab then shows the MCP address, such as `http://127.0.0.1:<port>/api/mcp`.
 
-Running Conductor another way (`make dev`, `tz-ps-conductor serve` or the Docker image)? Set `mcp.enabled` in its config file. The [MCP quickstart](https://github.com/transition-zero/tz-ps-conductor/blob/main/docs/mcp/quickstart.md#which-conductor-are-you-running) has a table of each one's config file, address and data folder.
+Running Conductor another way through `make dev`, `tz-ps-conductor serve` or the Docker image? 
+Set `mcp.enabled` in its config file. The [MCP quickstart](https://github.com/transition-zero/tz-ps-conductor/blob/main/docs/mcp/quickstart.md#which-conductor-are-you-running) has a table of each one's config file, address and data folder.
 
 ### 2. Connect your agent
 
