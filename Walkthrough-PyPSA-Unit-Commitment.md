@@ -239,8 +239,8 @@ New network `Rolling horizon`, 30 hours, with committable coal and gas as in the
 
 On the solved `Rolling horizon`, **Solve** says the version is already solved with these options, and its **Solve** is off. Open **Advanced**, set **MIP gap** to 0.5, and **Solve** is on again. The log shows the 50% tolerance, and the objective still reads 2.227 × 10⁶.
 
-Switching on **Linearised unit commitment** under **Advanced → PyPSA** also turns
-**Solve** on, on the same version; no copy of the network is needed.
+Under **Advanced → PyPSA** switching on **Linearised unit commitment** also turns
+**Solve** on in the same version; no copy of the network is needed.
 
 ![Already solved](images/walkthroughs/pypsa-unit-commitment/33-already-solved.png)
 
