@@ -2,11 +2,11 @@
 
 [Home](Home) · [Architecture](Architecture)
 
-Written against [d5aad1f44](https://github.com/transition-zero/tz-ps-conductor/commit/d5aad1f44) on 19 Nov 2026.
+Written against [d5aad1f44](https://github.com/transition-zero/tz-ps-conductor/commit/d5aad1f44) on 19 Nov 2026. The sections on the frontend, the desktop app, CI and releases were checked again against [4334c18e5](https://github.com/transition-zero/tz-ps-conductor/commit/4334c18e5) on 8 Dec 2026.
 
 **In short**
 
-- The backend collects 12,900 tests, with about 1.6 lines of test for each line of production code. The JavaScript trees add about 3,000 test call sites.
+- The backend collects 12,900 tests, with about 1.6 lines of test for each line of production code. The JavaScript trees add about 6,900 test call sites.
 - The strongest parts are the contract suites that run on real engines, the tests the suite keeps on its own rules, and the failure modes it tests (a killed solve, memory, data narrowing).
 - Between 24 Oct and 19 Nov 2026, 15 of 27 scheduled nightlies failed, in three streaks. The nightly is the routine run for Windows, macOS, the newer Pythons and the memory job.
 - Mutation testing reports partial results: 18 of 20 packages in the latest run, with 5,120 surviving mutants. No run has finished whole, and by design nothing gates on it.
@@ -19,7 +19,8 @@ Written against [d5aad1f44](https://github.com/transition-zero/tz-ps-conductor/c
 - **Backend test counts** are from `uv run --no-sync pytest --collect-only -q -p no:cacheprovider` in `backend/`, grouped by path. It collected 12,900 tests and ran none.
 - **Backend file counts** are tracked files (`git ls-files`) named `test_*.py`. Helpers and `conftest.py` files are not counted.
 - **JavaScript counts are call sites, not collected cases.** They are matches of `\b(it|test)\s*\(` in tracked `*.test.ts(x)` files (unit) and `*.spec.ts` files (journeys and desktop). `it.each` tables and Playwright projects expand them at run time.
-- **Line counts** are `wc -l` over tracked files. Backend production lines include the generated models and parser.
+- **Line counts** are `wc -l` over tracked files. Backend production lines include the generated models and parser. Frontend source lines are the non-test `.ts` and `.tsx` files under `frontend/src`, without the generated `routeTree.gen.ts`; journey lines are every file under `frontend/e2e/`.
+- **JavaScript counts and lines** are from [4334c18e5](https://github.com/transition-zero/tz-ps-conductor/commit/4334c18e5) on 8 Dec 2026. Every other count is from d5aad1f44.
 - **CI statistics** are from `gh run list` and `gh run view` on 19 Nov 2026. Each gives its date range.
 - No test suite or coverage run was executed for this review.
 
@@ -80,19 +81,17 @@ The 66 PostgreSQL expected failures have three reasons: the PostgreSQL warehouse
 
 | Suite | Framework | Files | Call sites | Test lines to source lines |
 |---|---|---|---|---|
-| `frontend` unit | Vitest, Testing Library, MSW | 138 | 2,047 | 67,300 to 59,067 |
-| `frontend` journeys | Playwright, a real backend for each worker | 12 specs, 28 visual baselines | 90 | 4,514 |
-| `frontend-next` unit | Vitest, Testing Library, MSW, axe-core | 37 | 646 | 19,277 to 17,433 |
-| `frontend-next` journeys | Playwright, one shared backend | 7 specs | 20 | 764 |
-| `frontend-sdk` | Vitest | 8 | 14 | 430 to 2,336 hand-written |
-| `desktop` | Playwright Test, projects `node`, `app`, `update` | 14 specs | 239 | 7,086 to 5,324 |
+| `frontend` unit | Vitest, Testing Library, MSW, axe-core | 193 | 6,344 | 200,332 to 126,454 |
+| `frontend` journeys | Playwright, one shared backend | 20 specs, no visual baselines | 87 | 6,251 |
+| `frontend-sdk` | Vitest | 8 | 18 | 555 to 2,284 hand-written |
+| `desktop` | Playwright Test, projects `node`, `app`, `update` | 19 specs | 433 | 12,517 to 7,617 |
 | Accessibility | Lighthouse, light and dark | `frontend/scripts/a11y-audit.ts` | every page a crawl finds | |
 
 ### Coverage and mutation
 
 - **Coverage on pull requests and the nightly.** `[tool.coverage.run]` in `backend/pyproject.toml` names 21 source packages. There is no `fail_under` and no upload. CI passes `--cov` on Linux, and each shard prints only its own part to its log.
 - **Coverage weekly.** `mutation-tests.yml` runs the suite in four parts with test contexts, combines them and uploads the data as the `mutation-coverage` artefact. Its summary holds no coverage percentage.
-- **Coverage in JavaScript.** `frontend` has a `test:coverage` script that no workflow runs. `frontend-next` has none.
+- **Coverage in JavaScript.** No pnpm package has a coverage script or target.
 - **Mutation.** `backend/mutation.toml` lists 21 packages, every one but `tz_ps_testing`. The design (`docs/specs/2026-10-27-mutation-testing-design.md`) lists "a score that fails a run" as a non-goal. The `report` job runs whenever the coverage job passed, so it publishes the packages that finished even when another failed.
 
 Mutation results of the latest run (18 Nov 2026, manual dispatch, commit `2440c350c`), from its `mutation-results` artefact:
@@ -121,17 +120,16 @@ flowchart LR
     DAILY["Daily, 04:30 UTC"]
 
     PR --> LINT["lint.yml<br/>pre-commit, ruff, mypy, Biome, import-linter"]
-    PR --> BE["backend.yml"]
-    PR --> FEW["frontend.yml<br/>Vitest in 3 shards, typecheck, build"]
-    PR --> FNW["frontend-next.yml<br/>Vitest, typecheck, build"]
-    PR --> SDKW["frontend-sdk.yml<br/>drift, lock-check, Vitest"]
-    PR --> E2EW["e2e.yml<br/>frontend journeys and visual baselines"]
-    PR --> FNE["frontend-next-e2e.yml<br/>journeys"]
-    PR --> DESK["desktop.yml<br/>node, app and update specs on 3 systems"]
+    PR --> MAINT["maintainability.yml<br/>radon maintainability gate"]
+    PR --> CI["ci.yml<br/>chooses the suites by path, then the tests check"]
+    CI --> BE["backend.yml"]
+    CI --> FEW["frontend.yml<br/>Vitest in 3 shards, typecheck, build"]
+    CI --> SDKW["frontend-sdk.yml<br/>drift, lock-check, Vitest"]
+    CI --> E2EW["e2e.yml<br/>frontend journeys"]
+    CI --> DESK["desktop.yml<br/>node, app and update specs on up to 3 systems"]
 
     BE --> BT["backend-tests.yml<br/>Linux, floor Python"]
-    BE --> DRIFT["Registry, grammar and manifest drift, narrowing"]
-    BE --> MAINT["Radon maintainability gate"]
+    BE --> DRIFT["backend-drift.yml<br/>registry, grammar and manifest drift, narrowing"]
 
     BT --> J1["libs suites, 2 shards"]
     BT --> J2["tests suites, 2 shards"]
@@ -143,6 +141,7 @@ flowchart LR
 
     NIGHT --> NR["nightly-release.yml"]
     NR --> BTN["backend-tests.yml<br/>Linux on every Python, Windows, macOS, plus memory"]
+    NR --> DRIFT
     NR --> WHEEL["build-wheel.yml<br/>wheel smoke test"]
     NR --> DESK
 
@@ -152,8 +151,8 @@ flowchart LR
 
 - **One definition.** `backend-tests.yml` defines every backend test job once. `backend.yml` and `nightly-release.yml` both call it.
 - **Pull requests run Linux on the floor Python.** A `windows` or `macos` label on a pull request from this repository adds that leg, on the floor Python. How often the labels are used was not measured. The dedicated `memory` job runs only when the caller asks, and only the nightly does.
-- **Path filters.** Each subproject's test workflow is path-filtered, and its test jobs skip a draft onto a feature branch. `lint.yml` and `secret-scan.yml` are unfiltered. `.github/CLAUDE.md` states that a path-filtered job is never a required check.
-- **Desktop is the exception on platforms.** `desktop.yml` runs on Windows, Ubuntu and macOS for each pull request that touches `desktop/**`.
+- **Suites by path.** `ci.yml` calls each suite whose `push: paths:` the pull request's changes match, and its `tests` job passes only if every needed suite passed. A suite's test jobs skip a draft onto a feature branch. `lint.yml`, `secret-scan.yml` and `dco.yml` are unfiltered.
+- **Desktop is the exception on platforms.** `desktop.yml` runs on Windows, Ubuntu and GitHub's `macos-15` for each pull request from this repository that touches `desktop/**`, and on Windows and Ubuntu for one from a fork.
 
 [Architecture-Build-CI-and-Release](Architecture-Build-CI-and-Release) describes the workflows themselves.
 
@@ -179,7 +178,7 @@ Each of these was verified in the code.
 2. **The suite guards itself.** `test_shards.py` checks that the primary CI selectors, plus the mutation-kit selector, collect every test id once; other jobs deliberately repeat scenarios on PostgreSQL and through the Python driver. Tests pin the drift jobs free of an `if:`. Expected failures are strict and checked for stale names. The verb allow-list has a pinned length. `check_layers.py` lints the acceptance layers.
 3. **It tests failure modes that are usually left out.** A solve killed mid-run and recovered by a second runtime. Memory bounded for each value in a child process. A registry bump that would make stored networks unreadable. A file written by an older PyPSA. A desktop update from one packaged version to the next.
 4. **Stored data has upgrade tests.** `backend/libs/tz_ps_datawarehouse/tests/` holds 21 migration test modules, and `backend/tests/fixtures/before_snapshot_weightings/` holds an older warehouse in all three formats. Their depth was not assessed.
-5. **Journeys run the shipped shape.** The `frontend` journeys drive the bundled app served by `tz-ps-conductor serve`, and `failOnFlakyTests` fails a test that passes only on retry.
+5. **Journeys run against a real backend.** The `frontend` journeys drive the built app through `vite preview`, which proxies `/api` to a real `tz-ps-conductor serve` on a git warehouse.
 6. **Numbers have an external oracle.** The notebook ports and `backend/ci_scripts/compute_template_references` compare solved values with PyPSA's own.
 7. **Reported flakes get closed.** All six issues with "flaky" in the title are closed (#808, #935, #1430, #1724, #1734, #1759).
 
@@ -216,7 +215,7 @@ Ordered by priority. "Evidence" is verified. "Inference" is a judgement from it.
 
 #### 3. Pull-request and nightly testing give no combined coverage figure
 
-- **Evidence.** There is no `fail_under` and no upload step in `backend-tests.yml`; `--cov` prints one shard's part to that job's log. The weekly mutation workflow does combine and upload backend coverage, but its summary reports no percentage. `frontend` coverage is not run in CI, and `frontend-next` has no coverage script.
+- **Evidence.** There is no `fail_under` and no upload step in `backend-tests.yml`; `--cov` prints one shard's part to that job's log. The weekly mutation workflow does combine and upload backend coverage, but its summary reports no percentage. No JavaScript package has a coverage script.
 - **Action.** Add a line for each package to the weekly report summary from the data it already combines. Decide on a ratchet afterwards.
 
 #### 4. No conformance suite runs over every installed framework
@@ -225,11 +224,10 @@ Ordered by priority. "Evidence" is verified. "Inference" is a judgement from it.
 - **Inference.** A contract that a new framework breaks is caught only by tests its author thinks to write.
 - **Action.** Add a parametrised suite over `Framework.list_frameworks()` that checks, for each: `list_network_problems` does not raise, `build_component` round-trips, and `revision` is stable.
 
-#### 5. Test jobs are not required checks
+#### 5. Test results gate a merge through one required check
 
-- **Evidence.** `.github/CLAUDE.md` allows only the unfiltered `lint.yml` and `secret-scan.yml` to be required. `main` has no classic branch protection. Two organisation rulesets are active; which checks they require was not verified.
-- **Inference.** If the rulesets follow the convention, every test result gates a merge by convention and the pr-steward routine alone.
-- **Action.** Add one unfiltered gate job that reports the result of whichever filtered workflows ran, and require it.
+- **Evidence.** `ci.yml` calls every suite a pull request's changes need, and its `tests` job passes only if each needed suite passed. `.github/CLAUDE.md` names `tests` as the one required test check, and `ci.yml` says the `code owners` ruleset requires it on a pull request into `main`. The rulesets themselves were not read.
+- **Action.** None.
 
 #### 6. The acceptance migration is about 5% done
 
@@ -237,11 +235,10 @@ Ordered by priority. "Evidence" is verified. "Inference" is a judgement from it.
 - **Inference.** HTTP status and slug checks are likely duplicated across the old features, `backend/tests/contract/` and `tz_ps_http`'s own tests. The amount was not measured.
 - **Action.** Set a stop point or a timebox for the conversion. Now, add a collection-time check that fails on a duplicate step wording or fixture name in `backend/tests/steps/`.
 
-#### 7. `frontend-next` has far thinner end-to-end cover than `frontend`
+#### 7. The frontend journeys share one backend and have no visual baselines
 
-- **Evidence.** 20 journey call sites against 90. No visual baselines against 28. One worker on one shared warehouse in a fixed temporary folder, which the config's own comments call a shortcut. Retries without `failOnFlakyTests`. The daily Lighthouse audit builds `frontend`, not `frontend-next`. Unit test density is similar in both.
-- **Context.** `frontend-next/CLAUDE.md` says releases still build from `frontend/`.
-- **Action.** Before `frontend-next` is merged into `frontend/`: port the per-worker server fixture, set `failOnFlakyTests`, point the audit at it, and write the list of journeys it must match.
+- **Evidence.** 20 specs with 87 journey call sites (`frontend/e2e/`). One worker runs them against one backend on one warehouse in a fixed temporary folder, which the config's own comments call a shortcut (`frontend/playwright.config.ts`). CI retries a failed test once, without `failOnFlakyTests`. There are no visual baselines: `frontend/CLAUDE.md` puts side-by-side screenshots in the pull request in their place.
+- **Action.** Set `failOnFlakyTests`, and give each worker its own server and warehouse so the journeys can run in parallel.
 
 #### 8. Some contract tests skip a guarantee the rule says to assert
 
@@ -282,9 +279,8 @@ Ordered by priority. "Evidence" is verified. "Inference" is a judgement from it.
 | Work the survivors of one package with a complete matrix | 2 | Medium | Medium |
 | Add coverage for each package to the weekly summary | 3 | Medium | Small |
 | Add a conformance suite over every installed framework | 4 | Medium | Medium |
-| Add a single required gate job | 5 | Medium | Small |
 | Fail collection on a duplicate step wording or fixture name | 6 | Medium | Small |
-| Write the `frontend-next` journey parity list, and port the server fixture | 7 | Medium | Medium |
+| Set `failOnFlakyTests` on the journeys, and give each worker its own server | 7 | Medium | Medium |
 | Replace the run-value and rename skips with assertions | 8 | Medium | Small |
 | Schedule the PyPSA coverage notebooks weekly | 11 | Low | Small |
 | Remove the fixed sleeps the waits rule forbids | 10 | Low | Small |
@@ -294,5 +290,5 @@ Ordered by priority. "Evidence" is verified. "Inference" is a judgement from it.
 - **`backend/mutation.toml`** names an equivalents register, `mutation_equivalents.jsonl`, that is not in the repository.
 - **`.github/workflows/mutation-tests.yml`** takes no inputs, so one package cannot be run alone in CI.
 - **`backend/tests/test_import_at_scale.py`** and `test_reads_the_file_itself.py` skip cases when a local fixture file is absent, so those cases never run in CI.
-- **`frontend-next/playwright.config.ts`** marks two behaviours as shortcuts: the warehouse outlives the run, and a second concurrent run can wipe it.
+- **`frontend/playwright.config.ts`** marks two behaviours as shortcuts: the warehouse outlives the run, and a second concurrent run can wipe it.
 - **Not verified:** the wiki walkthroughs, the depth of the migration tests, and which checks the organisation rulesets require.

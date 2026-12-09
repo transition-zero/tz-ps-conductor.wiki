@@ -2,7 +2,7 @@
 
 [Home](Home) · [Architecture](Architecture)
 
-Written against [d5aad1f44](https://github.com/transition-zero/tz-ps-conductor/commit/d5aad1f44) on 19 Nov 2026.
+Written against [d5aad1f44](https://github.com/transition-zero/tz-ps-conductor/commit/d5aad1f44) on 19 Nov 2026. The sections on the frontend, the desktop app, CI and releases were checked again against [4334c18e5](https://github.com/transition-zero/tz-ps-conductor/commit/4334c18e5) on 8 Dec 2026.
 
 **In short.** Conductor has one React single-page app and one Electron shell. `frontend/` is the app: the wheel, the Docker image and the desktop app all serve its build from the same origin as the API. It calls the API only through `frontend-sdk/`, a client generated from the OpenAPI contract. `desktop/` is an Electron shell that carries its own Python, starts the same `tz-ps-conductor serve` as a child process, shows the web app in a window, and updates itself from GitHub releases on one of four channels.
 
@@ -13,17 +13,18 @@ This diagram shows which package depends on which, and what each shipped artefac
 ```mermaid
 flowchart LR
   CT["contracts/openapi and contracts/grammar"] --> SDK["frontend-sdk<br/>@tz-ps-conductor/sdk"]
-  SDK -->|"file dependency"| FE["frontend<br/>the React app, port 3000"]
+  SDK -->|"file dependency"| FE["frontend<br/>the React app, port 5173"]
   FE -->|"make bundle"| ST["tz_ps_app/static"]
-  ST --> WH["wheel, Docker image, desktop payload"]
-  DT["desktop<br/>Electron shell"] -->|"spawns and shows"| WH
+  ST --> WH["wheel and Docker image"]
+  ST --> PL["desktop payload"]
+  DT["desktop<br/>Electron shell"] -->|"spawns and shows"| PL
 ```
 
 Each directory has its own `CLAUDE.md` with its rules, its own `Makefile`, and its own `pnpm-lock.yaml`. There is no pnpm workspace across them: the app holds a copy of the SDK that only its own pnpm updates.
 
 | Package | Node | Stack | Shipped |
 | --- | --- | --- | --- |
-| `frontend/` | `>=24` | React 19, Vite 8, TypeScript 7, TanStack Router, Query and Form, shadcn on Base UI, Tailwind 4, AG Grid Community, uPlot, xyflow, Biome | Yes |
+| `frontend/` | `>=24` | React 19, Vite 8, TypeScript 7, TanStack Router, Query and Form, Lingui, shadcn on Base UI, Tailwind 4, Zustand, AG Grid Community, TanStack Charts, MapLibre, Tiptap, Biome | Yes |
 | `frontend-sdk/` | `>=24` | Orval, antlr-ng, TypeScript source with no build | Inside the app |
 | `desktop/` | `>=22.18 <23` or `>=23.6` | Electron 45, electron-builder 26, electron-updater 6, Playwright | Yes |
 
@@ -39,51 +40,55 @@ What an app developer needs to know:
 - **The hand-written code is small:** `src/client.ts` and `src/expressions/` (checking, completion, highlighting and the function reference for expressions, with no React).
 - **Mocks stay out of the build.** The `*.msw.ts` and `*.faker.ts` files are imported only by tests. `make -C frontend mocks-check` greps the production build for them.
 
-`customFetch` in [`frontend-sdk/src/client.ts`](https://github.com/transition-zero/tz-ps-conductor/blob/main/frontend-sdk/src/client.ts) carries every request the generated code makes. The one other path to the API is a file download: the browser follows a link built with the SDK's `apiUrl`, as `exportInBackground` in `frontend/src/features/networks/network-export.ts` does, so a large file is written to disk as it arrives. `customFetch` prefixes the base URL, returns a `Blob` for a successful non-JSON answer such as a CSV, and throws `ApiError(status, body)` for any non-2xx answer. The body is the server's problem document, and Orval types every hook's error as `ApiError<Problem>`.
+`customFetch` in [`frontend-sdk/src/client.ts`](https://github.com/transition-zero/tz-ps-conductor/blob/main/frontend-sdk/src/client.ts) carries every request the generated code makes. The one other path to the API is a file download: the browser follows a link built with the SDK's `apiUrl`, as the export tray in `frontend/src/features/networks/export-tray-row.tsx` does through `downloadFile` (`frontend/src/lib/save-file.ts`), so a large file is written to disk as it arrives. `customFetch` prefixes the base URL, returns a `Blob` for a successful non-JSON answer such as a CSV, and throws `ApiError(status, body)` for any non-2xx answer. The body is the server's problem document, and Orval types a hook's error as `ApiError` of the operation's error schema. For most operations that is the problem document, `Error` in the generated model, which `src/lib/errors.ts` imports as `Problem`.
 
 ## `frontend/`: the app
 
+The design team's design decides what the modeller sees and does, exactly as it renders. A state the design does not draw is decided on the epic, never in the build (`frontend/CLAUDE.md`, "The design").
+
 ### Layers
 
-The dependency rule is `routes -> features -> { ui, sdk }`. `frontend/biome.json` holds it as `noRestrictedImports` overrides, so `make lint` fails on a violation.
+`frontend/biome.json` holds the import rule as `noRestrictedImports` overrides for each layer, so `make lint` fails on a violation. A new directory under `src/` is not a layer until it has an override.
 
-| Layer | Holds | May import |
+| Layer | Holds | May not import |
 | --- | --- | --- |
-| `src/ui` | The design system: shadcn CLI output and a few hand-written, domain-free components | Only `src/ui` |
-| `src/lib` | Domain-free helpers and the three library wrappers | `src/lib`, `src/ui`, the SDK |
-| `src/features` | Everything that knows a network, a run or a component | `src/features`, `src/lib`, `src/ui`, the SDK |
-| `src/routes` | Routing and wiring only | Anything but `src/test` |
+| `src/ui` | shadcn CLI output, restyled to the tokens, and the icons in `src/ui/icons.tsx` | TanStack Query, the SDK, `src/lib` other than `utils.ts`, `src/components`, `src/features`, `src/routes` |
+| `src/components` | Components composed from `src/ui`, flat, except the nested `chart/` and `data-grid/` | TanStack Query, the SDK, `src/lib` other than `utils.ts`, `src/features`, `src/routes` |
+| `src/hooks` | Domain-free React hooks | TanStack Query, the SDK, `src/lib` other than `utils.ts`, `src/ui`, `src/components`, `src/features`, `src/routes` |
+| `src/lib` | Helpers such as the query client, the error readers and CSV | `src/features`, `src/routes` |
+| `src/features` | Everything that knows a network, a run or a component | `src/routes` |
+| `src/routes` | Routing and wiring only | |
 
-The overrides match only the `#/` and `@/` aliases and the SDK's package name, so cross a layer through an alias; a relative import that climbs into another layer is not caught. The redesign bans `../` outright.
+Outside tests, nothing imports `src/test`, the SDK's mocks, `msw` or faker. `src/lib/utils.ts` imports nothing from `src/`, and `src/features/expressions` imports neither `constraints` nor `statistics`, which share it.
 
-Three third-party libraries are each confined to one wrapper, and the rest of the app uses the wrapper:
+The overrides match `@/` paths only, so the `no-relative-imports` plugin bans `../` inside `src/`.
 
-| Library | Wrapper | Used as |
+Three third-party libraries are each confined to one place, and the rest of the app uses that place:
+
+| Library | Where | Used as |
 | --- | --- | --- |
-| AG Grid Community | `src/lib/data-grid` | `DataGrid<TRow>` |
-| uPlot | `src/lib/chart` | `LineChart` |
-| xyflow | `src/lib/flow` | `FlowGraph` |
+| AG Grid Community | `src/components/data-grid/` | `DataGrid<TRow>`. `registerGridModules()` registers its modules once; a module goes in `modules.ts` and its text in `locale-text.ts` |
+| TanStack Charts | `src/components/chart/renderer-tanstack.tsx` and `renderer-tanstack-definitions.ts`, enforced by `no-charts-library` | The chart system in `src/components/chart/`; its spec is `docs/specs/2026-11-26-chart-system-design.md` |
+| Lucide | `src/ui/icons.tsx`, enforced by `no-lucide` | The app's icons |
 
-The grid wrapper keeps its own cell range, clipboard and paste, because the Community edition has none. It imports nothing from the SDK and passes no enterprise option through, so a licensed fork can replace `edition.ts` alone.
+The grid keeps its own cell range, clipboard and paste (`cell-range.ts`, `clipboard.ts`, `paste.ts`), and its edition is set in `edition.ts`.
 
 ### Routes
 
-Routing is file-based under `src/routes`, and `src/routeTree.gen.ts` is generated by `vite dev` and `vite build`. Every page sits under the pathless `_shell` layout, which draws the explorer rail, header and breadcrumbs.
+Routing is file-based under `src/routes`, and `src/routeTree.gen.ts` is generated by `vite dev` and `vite build`. Every page sits under the pathless `_shell.tsx`, in `src/routes/_shell/`.
 
 | URL | Page |
 | --- | --- |
-| `/` | Redirects to `/projects` |
-| `/projects` | Projects home |
-| `/projects/$project` | A project: its networks and workflow runs |
-| `/projects/$project/networks/$name` | A network: time axis, constraints, status |
-| `…/components`, `…/components/$type` | The component grid for one component type |
-| `…/components/$type/series`, `…/series/$attribute` | Series for a type, and one attribute across the type |
-| `…/statistics` | Built-in and custom statistics |
-| `…/versions`, `…/versions/$version`, `…/versions/compare` | History, one version, a comparison |
-| `/runs`, `/runs/$id`, `/runs/compare` | Runs, one run with its results and log, a comparison |
-| `/workflow-runs/$id` | A workflow run as a graph |
+| `/` | Home: recent projects, networks and runs |
+| `/projects` | Projects |
+| `/networks` | Networks |
+| `/projects/$project` | A project |
+| `/projects/$project/networks/$name` | A network's Overview |
+| `…/map`, `…/components[/$type]`, `…/components/$type/series`, `…/statistics`, `…/visualisation[/$dashboard[/cards/$card]]`, `…/versions`, `…/solve` | The network's other tabs, one URL segment each; `versions` is History |
+| `…/versions/$version/<tab>` | The same tabs, except Solve and History, on an earlier version |
+| Any other URL | `_shell/$`, which reaches the not-found page |
 
-A route file holds no logic: its loader calls a load function from `src/features`, and its component renders a feature's page. Every page route sets its own `pendingComponent`, `errorComponent` and `notFoundComponent`, because the router draws those in place of the route that set them; set on `_shell` alone they would replace the rail and header (`src/routes/CLAUDE.md`).
+Names are unique only within a project, so no URL names a network without its project. `VITE_BASE_PATH` is Vite's `base`, and is stripped before a route sees `location`.
 
 ### How a page gets its data
 
@@ -91,94 +96,69 @@ This diagram follows one page from its route to the API and back, including the 
 
 ```mermaid
 flowchart LR
-  R["Route loader"] -->|"ensureQueryData with suspense query options"| QC["QueryClient<br/>staleTime 30 s, no retry on 4xx"]
+  R["Route beforeLoad and loader"] -->|"queryAgainIfCancelled with staleTime static"| QC["QueryClient<br/>staleTime 30 s, no retry on 4xx"]
   R --> P["Feature page"]
-  P -->|"useSuspenseQuery, same options"| QC
-  P --> UI["src/ui and the wrappers"]
+  P -->|"useQuery with the same options"| QC
+  P --> UI["src/ui and src/components"]
   P -->|"generated mutation hook"| GEN["SDK generated code"]
   QC --> GEN
   GEN --> CF["customFetch"]
   CF -->|"fetch under /api"| API["Backend"]
   CF -->|"non-2xx"| ERR["ApiError with the problem document"]
-  ERR --> MP["mapProblem, toastProblem, notFoundFrom"]
+  ERR --> LE["isApiNotFound, problemOf in src/lib/errors.ts"]
   P --> IDB["Draft in IndexedDB"]
 ```
 
-- **Loaders prefetch, components read the cache.** A loader calls `ensureQueryData(getXSuspenseQueryOptions(...))` for what the page cannot render without and `void prefetchQuery(...)` for the rest. The component calls `useSuspenseQuery` with the same options. Nobody writes a hook around a generated builder.
-- **A write invalidates by the generated query key.** The rail and the pages read the same queries, so one invalidation refreshes both.
-- **A long job is polled outside React.** An import or export is followed with `settleJob` (`src/lib/settle-job.ts`), not `useQuery`, so the wait survives its dialog closing; one toast (`progressToast`) then follows the job.
-- **Edits are a draft.** Component and series edits for a network are one IndexedDB record, kept in step across tabs (`src/features/components/draft/`), with one Save, one Discard and an undo history 20 drafts deep.
+- **A route and its component read through one query-options call,** so both use the same query key. A route hook reads through `queryAgainIfCancelled(queryClient, { ...options, staleTime: "static" })` from `@/lib/query-client`. `beforeLoad` reads what the page cannot render without, and the rest loads in `loader`, with a `pendingComponent` drawn while it does.
+- **A write invalidates what it changed where it lands,** with the SDK's `get…QueryKey`.
+- **A desktop-bridge call goes through TanStack Query,** under a `["desktop", <group>]` key, with `skipToken` when `window.desktop` is absent.
+- **Edits are a draft.** A network's unsaved edits are kept in IndexedDB (`src/features/drafts/store.ts`). A write on a network runs through `holdHandover`, `holdNetwork` or `holdProject` from `src/features/drafts/draft-lock.ts`, which uses the browser's Web Locks, and a surface that edits a network reads `useDraftAccess` and offers no edit in a reader.
+- **Shared overlays are mounted once.** An overlay opened from more than one place is mounted in `_shell.tsx` and opened through a Zustand store in its feature, as `use-make-copy.ts` does. Server data stays in TanStack Query.
 - **Calls are same-origin.** In development Vite proxies `/api` to `VITE_API_PROXY_TARGET` (default `http://localhost:8080`); otherwise `tz_ps_app` serves the build and the API from one process.
 
 ### Problem documents
 
-The server refuses a request with a problem document: a `type` URL ending in a slug, a `detail` sentence, and for a validation failure an `errors` list of `location` and `message`. `src/features/forms/problem.ts` is the only reader:
-
-| Function | Use |
-| --- | --- |
-| `readProblem` | Checks that an error is an `ApiError` whose body has the document's shape |
-| `mapProblem(error, fields)` | For a form. A validation error goes to the field its `location` names; otherwise the slug picks a field (`project-exists` and `network-exists` go to `name`, `unknown-framework` to `framework`, `unknown-file-format` to `format`, `file-too-large` to `file`); anything else is a message for the whole form |
-| `toastProblem` | For a write with no form, such as an edit in place or a confirmed delete |
-| `notFoundFrom` (`src/features/shell/shell-not-found.tsx`) | In a loader, turns a 404 into the page's not-found |
-
-A form is made with `useAppForm` (`src/features/forms/app-form.ts`). Server refusals are held beside the form by `useRefusal`, not in its error map, and a field's refusal clears when that field is edited. The slug is matched as a fixed value; the `detail` text is shown as the server wrote it.
+The server refuses a request with a problem document: a `type` that is the relative reference `/problems/<slug>`, a `detail` sentence, and on some problems, such as `validation-failed`, an `errors` list whose items have a `location` and a `message`. `src/lib/errors.ts` reads the `ApiError`: `isApiNotFound` for a 404, `isClientError` for any 4xx, and `problemOf` for the body. A route hook turns a 404 into the page's not-found with `if (isApiNotFound(error)) throw notFound(); throw error;`, and `_shell`'s one `notFoundComponent` draws it. Text the backend writes, such as a problem's `detail`, is shown as received.
 
 ### Capabilities
 
-The app learns what the server can do from `GET /api/capabilities`, never from the shape of another response; the capability model is on [HTTP API and contracts](Architecture-HTTP-API-and-Contracts). The readers are in `src/features/capabilities/capabilities.ts`. A loader that depends on a capability calls `loadCapabilities`, which reads it again on every navigation, so an open tab notices a server restarted onto other storage. A component reading from the cache goes through a helper such as `keepsHistory`, which counts a pending or failed read as available.
+The app learns what the server can do from `GET /api/capabilities`, never from the shape of another response; the capability model is on [HTTP API and contracts](Architecture-HTTP-API-and-Contracts). The features read it through the SDK's generated query options. A reader such as `keepsNetworkHistory` in `src/features/shell/keeps-history.ts` counts a pending or failed read as available.
 
 ### Where each feature lives
 
 All paths are under `frontend/src/features`.
 
-| Area | Directory or files |
+| Area | Directory |
 | --- | --- |
-| Shell, breadcrumbs, window file drop | `shell/` |
-| Explorer rail | `explorer/` |
+| Shell frame, top bar, breadcrumbs, network tabs, activity tray, window file drop | `shell/` |
+| Home | `home/` |
 | Projects | `projects/` |
-| Networks: page, list, create, copy, rename, delete, time axis, snapshot weightings | `networks/` |
-| Network file import and export, folder import | `networks/network-import.ts`, `folder-imports.ts`, `import-networks-dialog.tsx`, `network-export.ts` |
-| Run dialog | `networks/run-network.tsx`, `runs/run-method-field.tsx`, `runs/solve-options-fields.tsx` |
-| Runs, results, solver log, comparison | `runs/` |
-| Component grid, add, delete, CSV import, draft, save, rebase | `components/` |
-| Series editing, CSV fitting, statistics tiles | `series/` |
-| Custom constraints and the expression editor | `networks/constraint-*.tsx`, `networks/expression-*`, `src/lib/expressions/` |
-| Statistics page | `statistics/` |
-| Version history, compare, restore | `versions/` |
-| Workflow runs | `workflow-runs/` |
-| Cost calculator | `costs/` |
-| Update banner and the desktop bridge | `updates/` |
-| Product tips (Userpilot), feedback | `product-tips/`, `feedback/` |
-
-`frontend/CLAUDE.md` carries a long "Shared pieces" table naming the one component or function to use for each recurring need; a second copy of any of them is a review finding. Read it before writing a new helper.
+| Networks: list, create, copy, delete, time axis, Overview cards, import and export | `networks/` |
+| Component grid and column views | `components/` |
+| Component form panel and inspector | `component-panel/`, `inspector/` |
+| Series editing | `series/` |
+| Drafts: storage, the lock between tabs, save, discard, rebase | `drafts/` |
+| History and version comparison | `history/` |
+| Map | `map/` |
+| Custom constraints and the expression editor | `constraints/`, `expressions/` |
+| Statistics | `statistics/` |
+| Visualisation dashboards and cards | `visualisation/` |
+| Solve tab, run controls and run notifications | `solve/`, `runs/` |
+| Command palette and search | `palette/` |
+| Form helpers | `forms/` |
+| Welcome dialog, product tips (Userpilot) | `welcome/`, `product-tips/` |
+| The chart view that `mcp-chart.html` loads, built by the second `vite build` | `mcp-chart/` |
 
 ### Design system and copy
 
-Components are added with `pnpm dlx shadcn@latest add <component>` and land flat in `src/ui/components/`. The primitives are Base UI and the icons Phosphor; Radix and Lucide are banned by import rule. The app has light and dark themes. Text is inline British English in sentence case, and dates go through `formatDate` in `src/lib/format-date.ts`; the redesign moves both to Lingui, as [the next section](#what-the-redesign-adds) describes.
-
-The test suites are described on [Testing philosophy](Testing-Philosophy) and [Testing review](Testing-Review).
-
-### What the redesign adds
-
-The redesign is built in `frontend-next/` and is merged into `frontend/` once it reaches feature parity. The design team's prototype decides what the modeller sees and does, and the sections above remain the reference for behaviour: routes, state, validation, errors, and every option the API offers. These are the improvements it brings to the frontend. Each is in place in `frontend-next/` today, and a path in this section is relative to that folder until the merge.
-
-| Area | What improves |
-| --- | --- |
-| Text | Every string goes through Lingui, so the app can be translated |
-| Rules | A rule a tool can enforce is a lint rule with a test, not prose |
-| URLs | One segment for each tab of a network, and the same tabs on an earlier version |
-| Must-have data | Loaded in `beforeLoad`, so a page never renders without it |
-| Overlays | One Zustand store for each shared overlay, mounted once in `_shell.tsx` |
-| Imports | The `@/` alias only. `../` is banned, which closes the layer gap noted under [Layers](#layers) |
-| Layout | Physical Tailwind classes are banned outside `src/ui`, so a right-to-left locale flips |
-| Devtools | Opt-in with `VITE_TANSTACK_DEVTOOLS=true`, and only in `src/devtools.tsx` |
+Components are added with `pnpm dlx shadcn@latest add <component>` and land flat in `src/ui/`. The first epic to need a shadcn primitive adds it, restyled to the tokens. The primitives are Base UI, the icons Lucide and the typeface Figtree. The app has light and dark themes. `src/styles.css` holds shadcn's variables plus a token only for a themed value or one used across features; an arbitrary Tailwind value is allowed only inside `src/ui`. A button takes the nearest of four sizes (`xs`, `sm`, `default`, `lg`), not the design's pixel height.
 
 **Text goes through Lingui.** The spec is `docs/specs/2026-11-06-frontend-next-i18n-design.md`.
 
 - Write `` t`Run solve` `` from `useLingui()` in `@lingui/react/macro`. The English text is the message's id, so there are no keys, and editing the English orphans its translations.
 - Numbers and dates go through `i18n.number()` and `i18n.date()`.
 - The only locale is `en-GB`, in `src/locales/en-GB/messages.po`, loaded by `src/i18n.ts`.
-- Run `make -C frontend-next extract` after changing a string. `make lint` runs `lingui check sync`, so a stale catalogue fails.
+- Run `make -C frontend extract` after changing a string. `make lint` runs `lingui check sync`, so a stale catalogue fails.
 - Text the backend writes, such as a problem's `detail`, is shown as received.
 
 **Rules are lint.** A rule that Biome, `tsc` or a test can enforce lives in `biome.json` or as a GritQL plugin in `lint/`, with a case in `scripts/biome-lint.test.ts`. An exception needs a person's approval.
@@ -190,21 +170,24 @@ The redesign is built in `frontend-next/` and is merged into `frontend/` once it
 | `logical-classes` | No physical Tailwind classes (`ml-`, `pr-`, `left-`) outside `src/ui` |
 | `no-intl` | No `Intl` at run time |
 | `no-lucide` | Lucide is imported only by `src/ui/icons.tsx` |
+| `no-charts-library` | `@tanstack/charts` and D3 are imported only by the chart renderer |
 | `no-cn-package` | `cn` comes from `@/lib/utils` |
 | `no-devtools` | TanStack devtools only in `src/devtools.tsx` |
 | `no-bare-render` | Tests never use Testing Library's bare `render` |
+| `no-wait-timeout` | No test wait passes its own timeout |
+| `act-async` | An awaited `act` takes an async callback, and no test imports `act` from `react` |
 | `hook-file-name` | An exported hook lives in `use-<name>.ts(x)` |
 | `no-use-client` | No `"use client"` or `"use server"` directive |
 
-Built-in Biome rules add `noJsxLiterals`, kebab-case file names, no arbitrary Tailwind values or raw colours, and a ban on the `fetch` global.
+Built-in Biome rules add `noJsxLiterals`, kebab-case file names, no arbitrary Tailwind values or raw colours, and a ban on the `fetch` and `XMLHttpRequest` globals.
 
-**URLs follow the tabs.** A network's tabs are Overview, `map`, `components[/$type]`, `visualisation`, `versions` and `solve`, one URL segment each. An earlier version is `versions/$version/<tab>`, so every tab can show any version.
+**The devtools are opt-in.** Set `VITE_TANSTACK_DEVTOOLS=true` in `.env.local`; `src/devtools.tsx` renders them only in development. `@tanstack/devtools-vite` is not used, because its dev server takes unauthenticated install commands.
 
-**A page's must-have data loads before it renders.** `beforeLoad` awaits `queryClient.query({ ...options, staleTime: "static" })` for what the page cannot render without, and the rest loads in `loader`. A 404 is read with `isApiNotFound` from `@/lib/errors`, then `throw notFound()`.
+**A visual change is shown against the design.** A pull request that changes what the app looks like shows the design and the build side by side, light and dark, at 1440x900, before it leaves draft. These screenshots stand in for Playwright visual baselines.
 
-**A visual change is shown against the design.** A pull request that changes what the app looks like shows the design and the build side by side, light and dark, at 1440x900, before it leaves draft.
+The designs are `docs/specs/2026-11-06-frontend-next-foundation-design.md` and the later app shell, `home`, `projects-overview`, `network-overview` and chart system specs, and the rules are in `frontend/CLAUDE.md`.
 
-Its designs are `docs/specs/2026-11-06-frontend-next-foundation-design.md` and the later `frontend-next`, `home`, `projects-overview` and `network-overview` specs, and its rules are in `frontend-next/CLAUDE.md`. The redesign also changes the icon set to Lucide and the typeface to Figtree, and keeps its source in a flatter layout: `ui`, `components`, `hooks`, `lib`, `features`, `routes`.
+The test suites are described on [Testing philosophy](Testing-Philosophy) and [Testing review](Testing-Review).
 
 ## `desktop/`: the Electron shell
 
@@ -214,16 +197,21 @@ The desktop app is the same backend and the same web app in a window, with its o
 
 | File in `desktop/src` | Role |
 | --- | --- |
-| `main.ts` | Electron wiring: the window, the menu, the single-instance lock, status pages, quitting |
+| `main.ts` | Electron wiring: the window, the menu, the single-instance lock, status pages, the updater, quitting |
 | `supervisor.ts` | `BackendSupervisor`: starts the backend, waits for it, restarts it, stops it |
 | `settings.ts` | Builds the backend's command and environment, finds the bundled Python, reads the login shell's PATH on macOS |
 | `config-document.ts`, `settings-apply.ts`, `settings-window/` | The Settings window, which edits the backend's config document |
-| `updates.ts`, `update-providers.ts`, `release-channels.ts` | The update controller, the feed providers, and version ordering |
-| `user-data.ts`, `root-move.ts` | One-off moves of the data folders after the product's rename |
-| `preferences.ts`, `port-memory.ts`, `path-cache.ts` | Small files in Electron's `userData` folder |
+| `updates.ts`, `update-providers.ts`, `release-channels.ts`, `signed-build.ts` | The update controller, the feed provider, version ordering, and whether a release signed this build |
+| `quitting.ts` | `QuitSequence`: what a quit does with a downloaded update and the backend |
+| `status-page.ts` | The status pages, as `data:` URLs that load before the backend serves anything |
+| `gurobi.ts`, `mcp.ts` | The Gurobi solver install under `userData/solvers`, and whether the backend serves MCP |
+| `welcome.ts`, `notifications.ts`, `product-tips.ts` | `window.desktop.welcome`, `.notifications` and `.productTips`, which the web app reads |
+| `desktop-log.ts` | Log helpers, and the logger the updater writes through |
+| `user-data.ts` | `USER_DATA_FOLDER`, the name of Electron's `userData` folder |
+| `preferences.ts`, `port-memory.ts`, `path-cache.ts` | Small files in the `userData` folder |
 | `preload.cts` | Exposes `window.desktop` to the web app |
 
-`supervisor.ts`, `settings.ts`, `updates.ts`, `user-data.ts` and `root-move.ts` import nothing from Electron, so their tests run in plain Node; `main.ts` passes in what they need. Keep it that way.
+`supervisor.ts`, `settings.ts`, `updates.ts`, `gurobi.ts` and `desktop-log.ts` import nothing from Electron, so their tests run in plain Node; `main.ts` passes in what they need. Keep it that way.
 
 ### The supervisor and the backend's contract
 
@@ -236,7 +224,7 @@ The supervisor depends on a contract that `backend/libs/tz_ps_app/src/tz_ps_app/
 - One stdout line `{"event": "listening", "url": …}` says the backend is serving. The supervisor remembers the port and loads the URL in the window. A `startup-failed` event carries the reason shown when start-up fails.
 - Exit 2 (config or flags refused) and exit 4 (another Conductor holds the storage root) are refusals: the app reports them and does not restart, since the same start would fail again.
 - Exit 3 after a bind error on stderr means the remembered port is taken, and the supervisor starts once more on any free port.
-- Any other exit after start-up is a crash. The supervisor restarts after 1, 2, 4, 8 then 16 seconds and then gives up; 60 seconds of uptime resets the count.
+- Any other exit is a crash, whether or not the backend was listening. During a trial start from Settings, any exit before listening is a refusal instead, and the supervisor does not restart it. The supervisor restarts after 1, 2, 4, 8 then 16 seconds and then gives up; 60 seconds of uptime resets the count.
 
 To stop the backend the supervisor closes its standard input and waits up to 15 seconds before killing it. A backend that does not report listening within 180 seconds is killed.
 
@@ -260,7 +248,7 @@ sequenceDiagram
   M->>W: show the Restarting status page
   S->>B: spawn again after the delay
   Note over M: the modeller quits
-  M->>B: ask whether a run is queued or running
+  M->>B: if an update was downloaded, ask whether a run is queued or running
   M->>S: close
   S->>B: close standard input
   B-->>S: clean exit
@@ -277,9 +265,10 @@ The main process prints `Backend <pid> listening at <url>` when the backend is r
 
 `make -C desktop package` builds the installer for the current OS; electron-builder cannot cross-build, so each OS builds its own.
 
-- **The payload.** `scripts/payload.ts` downloads a pinned python-build-standalone CPython 3.13 (URL and SHA-256 per platform), builds the release wheel with it, installs the locked third-party packages with `--require-hashes`, installs the wheel, and compiles bytecode. It needs the frontend bundled into the backend first (the root `make bundle`). The result goes beside the app as `extraResources`.
+- **The payload.** `scripts/payload.ts` downloads a pinned python-build-standalone CPython 3.13 (URL and SHA-256 per platform), builds the release wheel with it, installs the locked third-party packages with `--require-hashes`, installs the wheel, replaces HiGHS with pinned TZ-HiGHS wheels, installs DuckDB's postgres extension, writes `THIRD_PARTY_NOTICES.txt`, and compiles bytecode. It needs the frontend bundled into the backend first (the root `make bundle`). The result goes beside the app as `extraResources`.
 - **Left out.** Calliope, as in the wheel, and git: the app uses the git the modeller has installed, and without one each network keeps a single version.
-- **Targets** (`electron-builder.yml`). A one-click per-user NSIS installer for Windows x64, an AppImage for Linux x64, and a DMG for Apple silicon on macOS 14 or later. All are unsigned; the Mac bundle is signed ad hoc.
+- **Targets** (`electron-builder.yml`). A one-click per-user NSIS installer for Windows x64, an AppImage for Linux x64, and a DMG and a zip for Apple silicon on macOS 14 or later. A person installs the DMG; the updater downloads the zip.
+- **Signing** (`.github/actions/desktop-build/action.yml`). When the release workflows run from `main`, `desktop.yml` signs the Windows app and installer with Azure Artifact Signing, with the publisher `TransitionZero`. On the self-hosted Mac it signs the macOS app with a Developer ID certificate, with the hardened runtime, and has Apple notarise it. Both jobs run in the `release` environment, which holds the signing secrets and admits only `main`. A signed build stamps `signed: true` into the packaged `package.json`. The AppImage is never signed. Any other build signs the Mac bundle ad hoc.
 - **Version.** `desktop/package.json` stays at `0.0.0`. The release workflows stamp the real version at packaging; never commit one.
 
 ### Updates and channels
@@ -295,27 +284,29 @@ The update feed is the repository's GitHub releases. The release workflows that 
 
 - A channel never takes another label's pre-releases. For one `X.Y.Z` the order is nightly, beta, rc, then the release (`release-channels.ts`), the same order PEP 440 gives the wheel's versions.
 - The app checks at start and every 4 hours. A pre-release build starts on its own channel.
-- Windows and an AppImage download the update in the background. `autoInstallOnAppQuit` is off: on quit the app installs only if the backend has no run queued or running.
-- macOS cannot update an unsigned app in place, so the app links to the page of the new `.dmg`.
-- At each check the app asks the GitHub CLI for a token (`readGhToken`) and never stores it. With a token it reads the feed through `PrivateChannelProvider`; with no `gh` or no login it falls back to `PublicChannelProvider`, which finds nothing while the repository is private. The app does not fail then: **Help → Releases Page** opens the releases.
-- The web app sees all of this through `window.desktop.updates`. `frontend/src/features/updates/desktop-bridge.ts` mirrors the `DesktopUpdates` interface of `desktop/src/updates.ts`; change both together.
+- The feed is public, and the app reads it with no token. `PublicChannelProvider` (`update-providers.ts`) lists the repository's releases, picks the newest on the app's channel, and points electron-updater at that label's metadata file.
+- `createUpdater` in `main.ts` chooses electron-updater's updater: `NsisUpdater` for a packaged Windows app, `AppImageUpdater` for an AppImage, and `MacUpdater` for a Mac build that `isSignedBuild` finds signed. Each downloads the update in the background. `autoInstallOnAppQuit` is off: on quit the app installs only if the backend has no run queued or running.
+- A signed Mac build updates in place. A copy outside Applications that it cannot write to, such as one run from the disk image, cannot replace itself, so the app offers to move it to Applications first (`cannotInstallInPlace` in `updates.ts`). A version macOS refuses to install is remembered and not offered again.
+- A Mac build that a release did not sign cannot install an update. It reads the release list from GitHub's API, and links to the page of the newest release on its channel that carries a `.dmg`. A Linux build that is not an AppImage, or a Windows app run from source, cannot update itself and says so.
+- **Help → Releases Page** opens the releases.
+- The preload exposes the update controller as `window.desktop.updates`, with the `DesktopUpdates` interface of `desktop/src/updates.ts`. The web app does not read it. It reads `window.desktop.productTips`, `.welcome` and `.notifications`, each typed in a `desktop-bridge.ts` in its feature (`product-tips/`, `welcome/`, `runs/`); change the desktop module and its bridge together.
 
 ### Traps
 
-From `desktop/CLAUDE.md`:
+From `desktop/CLAUDE.md`, `desktop/Makefile` and `desktop/electron-builder.yml`:
 
-- `make -C desktop smoke` tests one of two things. By default it runs the app from source against the workspace backend, which needs the frontend bundled (`make bundle`) and `backend/.venv` synced with every package: `make dev` syncs only the API member, which uninstalls `tz-ps-app`, and the smoke tests then skip. Run `uv sync --all-packages --all-extras` in `backend/` first. With `DESKTOP_APP_EXECUTABLE` set it tests that packaged app instead.
+- `make -C desktop smoke` tests one of two things. By default it runs the app from source against the workspace backend, which needs the frontend bundled (`make bundle`) and `backend/.venv` synced with every package. Without `tz-ps-app` and its `tz-ps-conductor` script the smoke tests skip, and fail under `CI`. Run `uv sync --all-packages --all-extras` in `backend/` first. With `DESKTOP_APP_EXECUTABLE` set it tests that packaged app instead.
 - `productName` is in both `package.json` and `electron-builder.yml`. Change both together.
 - Never change `USER_DATA_FOLDER` in `user-data.ts`: every user would lose their preferences, port and browser storage.
 - Never change the NSIS `guid` in `electron-builder.yml`: the installer finds an installed app by it.
-- Call `dialog.showMessageBox(…)` on the `dialog` object, never through a destructured copy, or the tests cannot replace it.
+- Call `dialog` and `shell` methods on their objects, as `dialog.showMessageBox(…)`, never through a destructured copy, or the tests cannot replace them.
+- On macOS the backend gets the login shell's PATH. A test that needs a PATH without git sets `SHELL` to a stand-in that prints that PATH, as `app.spec.ts` does.
+- The main process logs through `main.ts`'s `log` and `logError`, and the updater through `updaterLogger`, to `desktop.log`. Never log a token, a password or the updater's proxy path.
 - Every package is pinned exactly, and `electron-updater` is the only runtime dependency. Ask before adding another.
 
 ## Known gaps and debt
 
-- **The redesign is not merged yet.** Each feature added to `frontend/` grows what `frontend-next/` must reach before the merge, and the repository holds no dated plan for it.
-- **`frontend/vite.config.ts` loads `@tanstack/devtools-vite`**, whose dev server takes unauthenticated install commands.
-- **`frontend/package.json` pins five TanStack packages to `latest`**, so only the lockfile fixes their versions.
-- **Desktop installers are unsigned.** Windows warns on first open, macOS cannot update in place, and updates from the private repository need the GitHub CLI.
-- **The rename to Conductor stops at the artefact names.** `electron-builder.yml` still names the installers and the Linux executable after the former name.
+- **Only a release build is signed.** The AppImage is never signed, and a Mac build that a release did not sign cannot update in place.
+- **The Linux executable keeps the product's former name.** `electron-builder.yml` names it `tz-ps-composer-desktop`.
+- **A docstring names a file that does not exist.** `DesktopUpdates` in `desktop/src/updates.ts` says the frontend mirrors it in `features/updates/desktop-bridge.ts`; the frontend has no such file.
 - **Some screens still assume PyPSA.** [Adding a framework](Adding-a-Framework#frontend-impact) lists them.

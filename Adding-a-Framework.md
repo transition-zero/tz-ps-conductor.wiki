@@ -2,7 +2,7 @@
 
 [Home](Home) · [Architecture](Architecture)
 
-Written against [d5aad1f44](https://github.com/transition-zero/tz-ps-conductor/commit/d5aad1f44) on 19 Nov 2026.
+Written against [d5aad1f44](https://github.com/transition-zero/tz-ps-conductor/commit/d5aad1f44) on 19 Nov 2026. The sections on the frontend, the desktop app, CI and releases were checked again against [4334c18e5](https://github.com/transition-zero/tz-ps-conductor/commit/4334c18e5) on 8 Dec 2026.
 
 ## In short
 
@@ -775,20 +775,19 @@ The API describes each framework, component URLs use the declared `url_token`, a
 expression grammar in `frontend-sdk` is generic, so a backend-only framework works in the UI
 without a frontend change. These places assume PyPSA; each was opened and confirmed.
 [Architecture-Frontends-and-Desktop](Architecture-Frontends-and-Desktop) describes the frontend.
-A row under `frontend-next/` is in the redesign, which is merged into `frontend/` at feature
-parity.
+All paths are under `frontend/src/features/`.
 
 | File | What it does |
 | --- | --- |
-| `frontend-next/src/features/runs/solve-form.tsx` | Requests run methods for the literal `"PyPSA"`, whatever the network's framework. Fix this first. |
-| `frontend-next/src/features/networks/installed-capacity.tsx` | Shows the card only when the framework is `pypsa` |
-| `frontend-next/src/features/networks/network-card.tsx`, `networks-table.tsx`, `import-network-dialog.tsx` | Read counts by the tokens `buses`, `lines`, `links`, `transformers`, `generators` |
-| `frontend-next/src/features/networks/constraints-card.tsx` | Reads `global_constraints` |
-| `frontend-next/src/features/networks/utils.ts` | `typeLabel` has translated labels for PyPSA and Calliope tokens; another token gets a readable fallback, untranslated |
-| `frontend-next/src/features/networks/component-glyph.tsx` | A map over `TypeGlyph`, falling back to `generic` |
-| `frontend-next/src/features/networks/use-network-destination.ts`, `frontend/src/features/networks/network-import.ts` | Preselect `pypsa` |
-| `frontend/src/features/networks/constraint-editor.tsx` | Example placeholders keyed `pypsa` and `calliope` |
-| `frontend/src/features/components/grid/statistic-columns.ts`, `add/sense-warning.ts`, `frontend/src/features/costs/cost-calculator-helper.tsx` | PyPSA type and attribute names |
+| `networks/installed-capacity.tsx` | Shows the card only when the framework is `pypsa` |
+| `networks/network-card.tsx`, `networks-table.tsx` | Read counts by the tokens `buses`, `lines`, `links`, `transformers`, `generators` |
+| `networks/utils.ts` | `typeLabel` has translated labels for PyPSA and Calliope tokens; another token gets a readable fallback, untranslated |
+| `networks/component-glyph.tsx` | Draws a glyph from `GLYPHS`, falling back to the generic glyph |
+| `networks/use-network-destination.ts` | Preselects `pypsa` |
+| `map/map-table.tsx`, `map/use-map-inspect.ts` | Read component types and open the inspector with the framework fixed to `pypsa` |
+| `visualisation/filters.ts`, `visualisation-tab.tsx`, `table-settings.tsx`, `cards.ts` | Chart filters work only on a PyPSA network |
+| `visualisation/starting-layouts.json` | Starting dashboards keyed `pypsa` and `calliope`; another framework gets none |
+| `expressions/names-check.ts` | Names only PyPSA and Calliope in its messages, and gives the message for an attribute that is not a quantity only on a PyPSA network |
 
 `docs/specs/2026-11-18-framework-type-display-design.md` moved glyph, order and visibility to
 each framework's `type_display.py`, and leaves the node and branch roles and Home's count
@@ -858,8 +857,6 @@ whose file is on `main`, so it holds the manual trigger alone, and the image bui
 
 ## Known gaps and debt
 
-- **The run dialog asks for PyPSA's methods on every network**
-  (`frontend-next/src/features/runs/solve-form.tsx`), which is already wrong for Calliope.
 - **The measures catalogue is keyed by framework name in shared code**
   (`tz_ps_expressions/measures.py`). Nothing on the `Framework` contract declares measures.
 - **`LogSource` names PyPSA's libraries and not Calliope's** (`tz_ps_models/run_log.py`), and

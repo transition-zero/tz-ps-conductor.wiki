@@ -2,7 +2,7 @@
 
 [Home](Home) · [Architecture](Architecture)
 
-Written against [d5aad1f44](https://github.com/transition-zero/tz-ps-conductor/commit/d5aad1f44) on 19 Nov 2026.
+Written against [d5aad1f44](https://github.com/transition-zero/tz-ps-conductor/commit/d5aad1f44) on 19 Nov 2026. The sections on the frontend, the desktop app, CI and releases were checked again against [4334c18e5](https://github.com/transition-zero/tz-ps-conductor/commit/4334c18e5) on 8 Dec 2026.
 
 **In short**
 
@@ -26,8 +26,7 @@ flowchart TB
         MU["Mutation tests, weekly, which run the suites on mutants"]
     end
     subgraph E2E["End to end, real backend"]
-        FE["frontend Playwright journeys and visual baselines"]
-        FN["frontend-next Playwright journeys"]
+        FE["frontend Playwright journeys"]
         DA["desktop app and update specs"]
         A11["Lighthouse accessibility audit, daily"]
     end
@@ -46,7 +45,7 @@ flowchart TB
     subgraph Unit["Unit and contract suites"]
         LIBS["libs/*/tests"]
         WH["Warehouse contracts across JSON, git and PostgreSQL"]
-        FU["frontend and frontend-next Vitest"]
+        FU["frontend Vitest"]
         DN["desktop node specs"]
         SDK["frontend-sdk Vitest"]
     end
@@ -61,7 +60,7 @@ flowchart TB
 
 ### A test must be shown to fail
 
-Written in `backend/CLAUDE.md` ("Tests") and [`.claude/skills/nightly/prove-the-test.md`](https://github.com/transition-zero/tz-ps-conductor/blob/main/.claude/skills/nightly/prove-the-test.md).
+Written in `backend/CLAUDE.md` ("Tests") and [`backend/prove-the-test.md`](https://github.com/transition-zero/tz-ps-conductor/blob/main/backend/prove-the-test.md).
 
 Name the one change to production code that should break the test. Make it, watch that test fail, then restore the code with the inverse edit. If the test stays green, fix the test, not the code.
 
@@ -142,7 +141,7 @@ assert info.authoring_run_id == (RUN if keeps_every_version else None)
 | Generated artefacts | `make registry-check`, `calliope-registry-check`, `models-check`, `grammar-check`, `release-manifest-check`; `make -C frontend-sdk drift` | That committed generated code matches its source |
 | Narrowing | `make registry-narrowing-check`, `calliope-registry-narrowing-check` | That a bump does not make an attribute accept less, which would leave stored networks unreadable |
 | Shards | `backend/tests/test_shards.py` | That the primary CI selectors, plus the mutation-kit selector, collect each test id once. Other jobs repeat scenarios on purpose |
-| Frontend layers | `frontend/biome.json`; `frontend-next/lint/*.grit` with `frontend-next/scripts/biome-lint.test.ts` | Which layer may import which |
+| Frontend layers | `frontend/biome.json`; `frontend/lint/*.grit` with `frontend/scripts/biome-lint.test.ts` | Which layer may import which |
 | Maintainability | `backend/ci_scripts/maintainability_report.py` | Each in-scope source file at radon grade A. The generated parser is left out |
 
 [Architecture-Build-CI-and-Release](Architecture-Build-CI-and-Release) covers the workflows that run these.
@@ -153,11 +152,11 @@ assert info.authoring_run_id == (RUN if keeps_every_version else None)
 
 ### The frontends are tested through what the user sees
 
-Written in `frontend/CLAUDE.md` ("Testing"), `frontend/src/test/CLAUDE.md` and `frontend/e2e/CLAUDE.md`.
+Written in `frontend/CLAUDE.md` ("Testing" and "Pull requests") and the lint plugins in `frontend/lint/`.
 
-- **Unit tests** use Vitest, Testing Library and the MSW handlers that Orval generates into `frontend-sdk`. No backend runs. Render through `renderWithRouter` or `renderWithQuery` from `src/test/render.tsx`, never the bare `render`.
-- **Journeys** use Playwright against the real backend. In `frontend/`, each worker starts its own `tz-ps-conductor serve` on a fresh git warehouse, serving the bundled app from the same origin. Data is seeded over HTTP through `e2e/support/seed.ts`.
-- **Visual baselines** are taken through `expectScreen` in a pinned Docker image, because glyphs differ between operating systems.
+- **Unit tests** use Vitest, Testing Library, axe-core and the MSW handlers that Orval generates into `frontend-sdk`. No backend runs. Render through `renderWithRouter` or `renderWithQuery` from `src/test/render.tsx`, never the bare `render` (`no-bare-render`). A wait never passes its own timeout (`no-wait-timeout`).
+- **Journeys** use Playwright against a real backend (`frontend/playwright.config.ts`). One worker runs them against one `tz-ps-conductor serve` on a git warehouse in a temporary folder, through `vite preview` of the built app. Specs seed data over HTTP with Playwright's `request`.
+- **Visual changes** have no Playwright baselines. A pull request that changes what the app looks like shows the design and the build side by side, light and dark, at 1440x900.
 - **Accessibility** is audited daily by Lighthouse (`frontend/scripts/a11y-audit.ts`).
 
 The desktop shell keeps its logic in modules that import nothing from Electron, so `desktop/tests` can run them in plain Node. `app.spec.ts` drives the packaged shape. See [Architecture-Frontends-and-Desktop](Architecture-Frontends-and-Desktop).
@@ -181,8 +180,8 @@ A walkthrough builds an upstream example in the app's UI, checks the answer and 
 | Anything that needs Calliope | The same kind of test, marked as a Calliope test | A file whose path holds `calliope`, or `@pytest.mark.calliope`, or `@calliope` on the feature |
 | The OpenAPI contract | Nothing new: the conformance feature and `make -C frontend-sdk drift` must pass | `contracts/openapi/core-api.yaml` |
 | A screen or component | A Vitest test through `renderWithRouter` | Beside the code, as `*.test.tsx` |
-| A flow that needs the real API, routing or layout | A Playwright journey | `frontend/e2e/` or `frontend-next/e2e/` |
-| What a screen looks like | An `expectScreen` baseline | `frontend/e2e/`, updated with `make -C frontend e2e-update-snapshots` |
+| A flow that needs the real API, routing or layout | A Playwright journey | `frontend/e2e/` |
+| What a screen looks like | Screenshots of the design and the build side by side, light and dark, at 1440x900 | The pull request (`frontend/CLAUDE.md`, "Pull requests") |
 | Desktop logic | A `node` project spec | `desktop/tests/` |
 | A CI script or workflow | A plain pytest test that reads the file | `backend/tests/` |
 
@@ -201,10 +200,8 @@ Run everything through `make` or `uv run`, never a bare `pytest`.
 | `make -C backend coverage` | Everything, with coverage |
 | `make -C backend mutation-check` | Lists tests that fail only under mutmut |
 | `make -C backend lint` and `make -C backend maintainability` | The static gates |
-| `make -C frontend test`, `make -C frontend-next test`, `make -C frontend-sdk test` | The Vitest suites |
-| `make e2e` (root) | Builds, bundles and runs the `frontend` journeys |
-| `make -C frontend e2e-visual` | The journeys in the pinned image, with screenshots compared |
-| `make -C frontend-next e2e` | The `frontend-next` journeys |
+| `make -C frontend test`, `make -C frontend-sdk test` | The Vitest suites |
+| `make e2e` (root) | Builds the frontend and runs its journeys against `vite preview` and a real backend |
 | `make -C desktop test` | The desktop `node` specs |
 | `make -C desktop smoke` | The desktop `app` specs, against a real backend. Needs the root `make bundle` and a fully synced `backend/.venv` |
 | `make check` (root) | Lint, every unit suite, drift checks, typecheck and build. Not the journeys |
@@ -252,7 +249,6 @@ A scenario that fails on PostgreSQL until a later part of that warehouse is buil
 - **OpenTelemetry.** Never reset a global provider in the test process. Use `backend/tests/support/telemetry_child.py`.
 - **Log records.** Never assert an exact count of exported log records. Find the record by its body.
 - **Faker values.** Never assert on a name or `total` from a generated faker body. They are random.
-- **Grid tests.** Keep jsdom grid fixtures to ten rows or fewer.
 - **Staging.** Stage a new file before `make lint`. It checks tracked files only.
 
 ## Known gaps and debt
@@ -261,4 +257,4 @@ A scenario that fails on PostgreSQL until a later part of that warehouse is buil
 - **Skips in contract suites.** `backend/libs/tz_ps_datawarehouse/tests/` holds 14 `pytest.skip("this backend ...")` calls. Eight skip a guarantee PostgreSQL does not keep (run values, rename), which the rule says to assert. The rest have a premise that needs a particular backend.
 - **Fixed sleeps.** `backend/tests/steps/run_cancellations.py` and `steps/api_lifecycle.py` still sleep a fixed time, against the waits rule. The rule itself covers `backend/tests/` only, not `libs/*/tests`.
 - **Mutation testing gates nothing and no run has finished whole.** It publishes partial results. See [Testing review](Testing-Review).
-- **`frontend-next` journeys.** They share one backend and warehouse and have no visual baselines (`frontend-next/playwright.config.ts`).
+- **Frontend journeys.** They share one backend and warehouse and have no visual baselines (`frontend/playwright.config.ts`).
