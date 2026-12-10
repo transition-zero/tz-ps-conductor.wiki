@@ -11,7 +11,7 @@
 
 ### 1. Turn MCP on
 
-In the desktop app:
+In the Conductor desktop app:
 
 During setup
 1. Turn on Let AI agents connect.
