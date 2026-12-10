@@ -8,12 +8,22 @@ PyPSA's [Quickstart 2 - Power Flow](https://github.com/PyPSA/PyPSA/blob/v1.4.0/d
 Three zones on 11 kV, joined in a triangle by three lines. Zone 1 has two cheap
 generators; zones 2 and 3 have one each.
 
-| Zone | Load (MW) | Generator | P Nom (MW) | Marginal Cost |
-|---|---|---|---|---|
-| zone_1 | 50 | gen_A | 140 | 7.5 |
-| | | gen_B | 285 | 6 |
-| zone_2 | 60 | gen_C | 90 | 14 |
-| zone_3 | 300 | gen_D | 85 | 10 |
+Loads:
+
+| Name | Bus | p_set (MW) |
+|---|---|---|
+| load_1 | zone_1 | 50 |
+| load_2 | zone_2 | 60 |
+| load_3 | zone_3 | 300 |
+
+Generators:
+
+| Name | Bus | p_nom (MW) | marginal_cost |
+|---|---|---|---|
+| gen_A | zone_1 | 140 | 7.5 |
+| gen_B | zone_1 | 285 | 6 |
+| gen_C | zone_2 | 90 | 14 |
+| gen_D | zone_3 | 85 | 10 |
 
 The question has two halves. First, the least-cost dispatch with the linear power flow
 (reactance only): the price in each zone and the flow on each line. Then, with that
@@ -22,7 +32,7 @@ and the voltage at each bus. The slack generator, gen_A, covers the losses.
 
 **Files to download**
 
-- [`generators.csv`](walkthroughs/pypsa-quickstart-2/inputs/generators.csv): the four generators, for step 4.
+- [`generators.csv`](https://raw.githubusercontent.com/wiki/transition-zero/tz-ps-conductor/walkthroughs/pypsa-quickstart-2/inputs/generators.csv): the four generators, for step 4.
 
 ## Steps
 
@@ -54,7 +64,7 @@ Open **Loads**, then **▾ → Add in a panel…**. Name `load_1`, and **Add ano
 
 ### 4. Import the generators from a CSV file
 
-Four generators with different buses and costs are quicker as a file. Download [`generators.csv`](walkthroughs/pypsa-quickstart-2/inputs/generators.csv). Open **Generators**, then **▾ → Import CSV…**, and choose it. The review lists 4 new rows. Click **Import**.
+Four generators with different buses and costs are quicker as a file. Download [`generators.csv`](https://raw.githubusercontent.com/wiki/transition-zero/tz-ps-conductor/walkthroughs/pypsa-quickstart-2/inputs/generators.csv). Open **Generators**, then **▾ → Import CSV…**, and choose it. The review lists 4 new rows. Click **Import**.
 
 `generators.csv`:
 
@@ -90,15 +100,15 @@ The version chip reads **V1 · Draft · 13 changes**. Click **Save version**, gi
 
 ### 7. Optimise
 
-Click **Solve** in the header. Keep **Method: Optimize** and the other defaults, and click **Solve**. The Solve page follows the run until it succeeds, with objective 2,835.
+Click **Solve** in the header. Keep **Method: Optimize**, and under **After the solve** tick **Fix optimal dispatch**, so the run also fixes the dispatch it finds. Click **Solve**. The run writes v3. The Solve page follows the run until it succeeds, with objective 2,835.
 
-![Solve dialog with the Method help open](images/walkthroughs/pypsa-quickstart-2/09-solve-dialog.png)
+![Solve dialog with Fix optimal dispatch ticked](images/walkthroughs/pypsa-quickstart-2/09-solve-dialog.png)
 
 ![Solve succeeded](images/walkthroughs/pypsa-quickstart-2/10-solve-succeeded.png)
 
 ### 8. Read the prices, dispatch and flows
 
-Click **View results**: the Components tab opens on the version the solve wrote, with **Results** on. On Buses, **Columns**, search `v_ang` and tick it. Generators show p, and Lines p0 and p1. line_1 is at its 126 MW limit.
+Click **View results**: the Components tab opens on v3, the version the solve wrote, with a **Results** group of columns. On Buses, **Columns**, search `v_ang` and tick it. Generators show p, and Lines p0 and p1. line_1 is at its 126 MW limit.
 
 ![Bus prices and angles](images/walkthroughs/pypsa-quickstart-2/11-bus-prices.png)
 
@@ -106,55 +116,70 @@ Click **View results**: the Components tab opens on the version the solve wrote,
 
 ![Line flows](images/walkthroughs/pypsa-quickstart-2/13-line-flows.png)
 
-### 9. Fix the optimal dispatch
+### 9. Run the AC power flow
 
-Click **Solve** again. Choose **Method → Fix optimal dispatch** and click **Solve**. The run writes v4, whose generator set-points are the dispatch just found.
+Click **Solve** again. The run starts from v3, the version the first run wrote with the dispatch fixed. Choose **Method → Power flow** and click **Solve**.
 
 ![Method menu](images/walkthroughs/pypsa-quickstart-2/14-method-menu.png)
 
-![Fix optimal dispatch](images/walkthroughs/pypsa-quickstart-2/15-fix-dispatch.png)
+![Power flow options](images/walkthroughs/pypsa-quickstart-2/15-power-flow.png)
 
-![Fix run succeeded](images/walkthroughs/pypsa-quickstart-2/16-fix-succeeded.png)
+![Power flow succeeded](images/walkthroughs/pypsa-quickstart-2/16-pf-succeeded.png)
 
-### 10. Run the AC power flow
-
-Click **Solve** again. The dialog names v4, the version the fix wrote. Choose **Method → Power flow** and click **Solve**.
-
-![Power flow options](images/walkthroughs/pypsa-quickstart-2/17-power-flow.png)
-
-![Power flow succeeded](images/walkthroughs/pypsa-quickstart-2/18-pf-succeeded.png)
-
-### 11. Read the losses, reactive power and voltages
+### 10. Read the losses, reactive power and voltages
 
 Click **View results**. Generators: gen_A, the slack, now makes 53.861 MW, covering the losses; **Columns** adds q. Lines: p0 + p1 is no longer 0, and **Columns** adds q0 and q1. Buses: **Columns** adds v_mag_pu beside v_ang.
 
-![Generators after the power flow](images/walkthroughs/pypsa-quickstart-2/19-pf-generators.png)
+![Generators after the power flow](images/walkthroughs/pypsa-quickstart-2/17-pf-generators.png)
 
-![Lines after the power flow](images/walkthroughs/pypsa-quickstart-2/20-pf-lines.png)
+![Lines after the power flow](images/walkthroughs/pypsa-quickstart-2/18-pf-lines.png)
 
-![Buses after the power flow](images/walkthroughs/pypsa-quickstart-2/21-pf-buses.png)
+![Buses after the power flow](images/walkthroughs/pypsa-quickstart-2/19-pf-buses.png)
 
 ## Results
 
-| Quantity | Value |
-|---|---|
-| Objective | 2,835 |
-| marginal_price zone_1 / zone_2 / zone_3 | 7.5 / 11.25 / 10 |
-| p gen_A / gen_B / gen_C / gen_D (MW) | 50 / 285 / 0 / 75 |
-| p0 line_1 / line_2 / line_3 (MW) | 126 / 159 / 66 |
-| p1 line_1 / line_2 / line_3 (MW) | -126 / -159 / -66 |
-| v_ang zone_1 / zone_2 / zone_3, linear (radians) | 0.015702 / -0.005124 / -0.010579 |
-| **AC power flow** | |
-| p gen_A, the slack (MW) | 53.860705 |
-| p gen_B / gen_D (MW) | 285 / 75 |
-| q gen_A (MVar) | 7.379326 |
-| p0 line_1 / line_2 / line_3 (MW) | 124.843189 / 164.017515 / 63.554834 |
-| p1 line_1 / line_2 / line_3 (MW) | -123.554834 / -161.787249 / -63.212751 |
-| q0 line_1 / line_2 / line_3 (MVar) | -1.811567 / 9.190894 / -4.388279 |
-| q1 line_1 / line_2 / line_3 (MVar) | 4.388279 / -4.730362 / 4.730362 |
-| Losses, sum of p0 + p1 (MW) | 3.860704 |
-| v_mag_pu zone_1 / zone_2 / zone_3 | 1 / 0.9902 / 0.985278 |
-| v_ang zone_1 / zone_2 / zone_3, AC (radians) | 0 / -0.020992 / -0.026748 |
+| Quantity | Conductor | Upstream | Match |
+|---|---|---|---|
+| Objective | 2,835 | 2835 | yes |
+| zone_1 marginal_price | 7.5 | 7.5 | yes |
+| zone_2 marginal_price | 11.25 | 11.25 | yes |
+| zone_3 marginal_price | 10 | 10 | yes |
+| zone_1 v_ang after optimising (radians) | 0.015702 | 0.0157024793 | yes |
+| zone_2 v_ang after optimising (radians) | -0.005124 | -0.005123966899 | yes |
+| zone_3 v_ang after optimising (radians) | -0.010579 | -0.0105785124 | yes |
+| gen_A p after optimising | 50 | 50 | yes |
+| gen_B p after optimising | 285 | 285 | yes |
+| gen_C p after optimising | 0 | 0 | yes |
+| gen_D p after optimising | 75 | 75 | yes |
+| line_1 p0 after optimising | 126 | 126 | yes |
+| line_1 p1 after optimising | -126 | -126 | yes |
+| line_2 p0 after optimising | 159 | 159 | yes |
+| line_2 p1 after optimising | -159 | -159 | yes |
+| line_3 p0 after optimising | 66 | 66 | yes |
+| line_3 p1 after optimising | -66 | -66 | yes |
+| gen_A p after power flow | 53.860705 | 53.86070466 | yes |
+| gen_A q after power flow | 7.379326 | 7.379326281 | yes |
+| gen_B p after power flow | 285 | 285 | yes |
+| gen_D p after power flow | 75 | 75 | yes |
+| line_1 p0 after power flow | 124.843189 | 124.8431893 | yes |
+| line_1 p1 after power flow | -123.554834 | -123.5548337 | yes |
+| line_1 q0 after power flow | -1.811567 | -1.811567274 | yes |
+| line_1 q1 after power flow | 4.388279 | 4.38827863 | yes |
+| line_2 p0 after power flow | 164.017515 | 164.0175153 | yes |
+| line_2 p1 after power flow | -161.787249 | -161.7872494 | yes |
+| line_2 q0 after power flow | 9.190894 | 9.190893556 | yes |
+| line_2 q1 after power flow | -4.730362 | -4.730361679 | yes |
+| line_3 p0 after power flow | 63.554834 | 63.55483367 | yes |
+| line_3 p1 after power flow | -63.212751 | -63.21275062 | yes |
+| line_3 q0 after power flow | -4.388279 | -4.388278629 | yes |
+| line_3 q1 after power flow | 4.730362 | 4.730361679 | yes |
+| Losses, sum of p0 + p1 (MW) | 3.860704 | 3.860704666 | yes |
+| zone_1 v_mag_pu after power flow | 1 | 1 | yes |
+| zone_1 v_ang after power flow (radians) | 0 | 0 | yes |
+| zone_2 v_mag_pu after power flow | 0.9902 | 0.9901999827 | yes |
+| zone_2 v_ang after power flow (radians) | -0.020992 | -0.0209922048 | yes |
+| zone_3 v_mag_pu after power flow | 0.985278 | 0.9852781092 | yes |
+| zone_3 v_ang after power flow (radians) | -0.026748 | -0.0267476738 | yes |
 
 > **💡 Key learnings**
 >
@@ -170,17 +195,3 @@ Click **View results**. Generators: gen_A, the slack, now makes 53.861 MW, cover
 >   and running an AC power flow shows what it left out: 3.86 MW of losses, about 1% of the
 >   load, covered by the slack generator, reactive power, and voltages that sag towards
 >   the zone with the most load.
-
-## Bugs
-
-- [#2744](https://github.com/transition-zero/tz-ps-conductor/issues/2744) After a Fix optimal dispatch run, the Solve page's Solver card keeps that method and shows "This version holds no results…" (open)
-- [#2745](https://github.com/transition-zero/tz-ps-conductor/issues/2745) A power flow or Fix run's Outcome reads "Solve time: None for this method" (open)
-
-## Missing features
-
-- [#1803](https://github.com/transition-zero/tz-ps-conductor/issues/1803) No view of the optimisation model (open)
-
-## Hard to do
-
-- [#2741](https://github.com/transition-zero/tz-ps-conductor/issues/2741) With Results on, output columns come after every input, with no Outputs only view, so p, p0 and p1 are off screen (open)
-- [#2742](https://github.com/transition-zero/tz-ps-conductor/issues/2742) Bus voltage results v_ang and v_mag_pu are not among the Results columns (open)

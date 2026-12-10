@@ -65,6 +65,9 @@ export default async function (w: Walk) {
 	await page.addInitScript(skipScrollDriven);
 	await page.evaluate(skipScrollDriven);
 
+	// A first visit opens a welcome dialog over Home.
+	await page.getByRole("dialog", { name: "Welcome to Conductor" }).getByRole("button", { name: "Go to Home" }).click();
+
 	// 1. Create the project and the network
 	w.step(
 		"Create the project and the network",
@@ -236,14 +239,14 @@ export default async function (w: Walk) {
 	// 7. Solve
 	w.step(
 		"Optimise",
-		"Click **Solve** in the header. Keep **Method: Optimize** and the other defaults, and click **Solve**. The Solve page follows the run until it succeeds, with objective 2,835.",
+		"Click **Solve** in the header. Keep **Method: Optimize**, and under **After the solve** tick **Fix optimal dispatch**, so the run also fixes the dispatch it finds. Click **Solve**. The run writes v3. The Solve page follows the run until it succeeds, with objective 2,835.",
 		{ clip: true },
 	);
 	await main.getByRole("button", { name: "Solve", exact: true }).click();
 	const solveDialog = page.getByRole("dialog", { name: `Solve ${NETWORK}?` });
 	await expect(solveDialog.getByRole("combobox", { name: "Method" })).toHaveText(/Optimize/);
-	await solveDialog.getByRole("button", { name: "About Method" }).click();
-	await expect(page.getByRole("dialog", { name: "Method" })).toBeVisible();
+	await solveDialog.getByRole("checkbox", { name: "Fix optimal dispatch" }).click();
+	await expect(solveDialog.getByRole("checkbox", { name: "Fix optimal dispatch" })).toBeChecked();
 	await w.shot("09-solve-dialog", solveDialog.getByRole("button", { name: "Solve", exact: true }));
 	await solveDialog.getByRole("button", { name: "Solve", exact: true }).click();
 	await expect(solveDialog).toBeHidden();
@@ -278,10 +281,9 @@ export default async function (w: Walk) {
 	// 8. Read the optimisation results
 	w.step(
 		"Read the prices, dispatch and flows",
-		"Click **View results**: the Components tab opens on the version the solve wrote, with **Results** on. On Buses, **Columns**, search `v_ang` and tick it. Generators show p, and Lines p0 and p1. line_1 is at its 126 MW limit.",
+		"Click **View results**: the Components tab opens on v3, the version the solve wrote, with a **Results** group of columns. On Buses, **Columns**, search `v_ang` and tick it. Generators show p, and Lines p0 and p1. line_1 is at its 126 MW limit.",
 	);
 	await run.getByRole("link", { name: "View results" }).click();
-	await expect(main.getByRole("switch", { name: "Results" })).toBeChecked();
 	await expect(cellOf("Buses", "zone_1", "marginal_price")).toContainText(/\d/);
 	await w.finding(
 		"#2742",
@@ -366,42 +368,17 @@ export default async function (w: Walk) {
 		await expect(run.getByText(/^Succeeded/).first()).toBeVisible();
 	}
 
-	// 9. Fix the optimal dispatch
-	w.step(
-		"Fix the optimal dispatch",
-		"Click **Solve** again. Choose **Method → Fix optimal dispatch** and click **Solve**. The run writes v4, whose generator set-points are the dispatch just found.",
-		{ clip: true },
-	);
-	let dialog = await openSolve();
-	await chooseMethod(dialog, "Fix optimal dispatch", "14-method-menu");
-	await w.shot("15-fix-dispatch", dialog.getByRole("button", { name: "Solve", exact: true }));
-	await solve(dialog);
-	await w.shot("16-fix-succeeded", run.getByText(/^Succeeded/).first());
-	await w.finding(
-		"#2744",
-		"After a Fix optimal dispatch run succeeds, the Solve page's Solver card still holds that method and shows an error",
-		async () =>
-			/This version holds no results/.test(
-				await main.getByRole("region", { name: "Solver" }).innerText(),
-			),
-	);
-
-	// 10. Run the power flow
+	// 9. Run the power flow
 	w.step(
 		"Run the AC power flow",
-		"Click **Solve** again. The dialog names v4, the version the fix wrote. Choose **Method → Power flow** and click **Solve**.",
+		"Click **Solve** again. The run starts from v3, the version the first run wrote with the dispatch fixed. Choose **Method → Power flow** and click **Solve**.",
 		{ clip: true },
 	);
-	dialog = await openSolve();
-	await chooseMethod(dialog, "Power flow");
-	await w.finding(
-		"#1777",
-		"After a Fix optimal dispatch run, the Solve dialog still names the version before it",
-		async () => !/This solves v4\b/.test(await dialog.innerText()),
-	);
-	await w.shot("17-power-flow", dialog.getByRole("button", { name: "Solve", exact: true }));
+	const dialog = await openSolve();
+	await chooseMethod(dialog, "Power flow", "14-method-menu");
+	await w.shot("15-power-flow", dialog.getByRole("button", { name: "Solve", exact: true }));
 	await solve(dialog);
-	await w.shot("18-pf-succeeded", run.getByRole("region", { name: "Outcome" }));
+	await w.shot("16-pf-succeeded", run.getByRole("region", { name: "Outcome" }));
 	await w.finding(
 		"#2745",
 		"A power flow run's Solve time reads \"None for this method\" though the run took seconds",
@@ -416,13 +393,13 @@ export default async function (w: Walk) {
 		async () => !/converged/.test(await run.getByRole("log", { name: "Solver log" }).innerText()),
 	);
 
-	// 11. Read the power flow results
+	// 10. Read the power flow results
 	w.step(
 		"Read the losses, reactive power and voltages",
 		"Click **View results**. Generators: gen_A, the slack, now makes 53.861 MW, covering the losses; **Columns** adds q. Lines: p0 + p1 is no longer 0, and **Columns** adds q0 and q1. Buses: **Columns** adds v_mag_pu beside v_ang.",
 	);
 	await run.getByRole("link", { name: "View results" }).click();
-	await expect(banner.getByRole("button", { name: /^V5/ })).toBeVisible();
+	await expect(banner.getByRole("button", { name: /^V4/ })).toBeVisible();
 	await openType(/^Generators/);
 	await expect(cellOf("Generators", "gen_A", "p")).toContainText(/\d/);
 	await showColumns("q");
@@ -430,7 +407,7 @@ export default async function (w: Walk) {
 	w.result("gen_A q after power flow", await read("Generators", "gen_A", "q"), 7.3793262813, 1e-4);
 	w.result("gen_B p after power flow", await read("Generators", "gen_B", "p"), 285, 1e-4);
 	w.result("gen_D p after power flow", await read("Generators", "gen_D", "p"), 75, 1e-4);
-	await w.shot("19-pf-generators", cellOf("Generators", "gen_A", "p"));
+	await w.shot("17-pf-generators", cellOf("Generators", "gen_A", "p"));
 	await openType(/^Lines/);
 	await expect(cellOf("Lines", "line_1", "p0")).toContainText(/\d/);
 	await showColumns("q0", "q1");
@@ -449,7 +426,7 @@ export default async function (w: Walk) {
 		losses += Number(shownP0.replaceAll(",", "")) + Number(shownP1.replaceAll(",", ""));
 	}
 	w.result("Losses, sum of p0 + p1 (MW)", losses.toFixed(6), 3.860704666, 1e-4);
-	await w.shot("20-pf-lines", cellOf("Lines", "line_1", "p0"));
+	await w.shot("18-pf-lines", cellOf("Lines", "line_1", "p0"));
 	await openType(/^Buses/);
 	await expect(cellOf("Buses", "zone_1", "v_nom")).toContainText(/\d/);
 	await showColumns("v_mag_pu", "v_ang");
@@ -466,5 +443,5 @@ export default async function (w: Walk) {
 			1e-5,
 		);
 	}
-	await w.shot("21-pf-buses", cellOf("Buses", "zone_2", "v_mag_pu"));
+	await w.shot("19-pf-buses", cellOf("Buses", "zone_2", "v_mag_pu"));
 }

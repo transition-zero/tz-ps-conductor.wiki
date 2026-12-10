@@ -18,7 +18,7 @@ the congestion rent.
 
 ### 1. Create the project
 
-On **Home**, click **New project**. Name: `Quickstart 1`. Click **Create project**.
+Close the welcome dialog with **Go to Home**. On **Home**, click **New project**. Name: `Quickstart 1`. Click **Create project**.
 
 ![Home](images/walkthroughs/pypsa-quickstart-1/01-home.png)
 
@@ -28,7 +28,7 @@ On **Home**, click **New project**. Name: `Quickstart 1`. Click **Create project
 
 Click **New network**. Name: `Two-zone market`. Under **Time axis**, choose **Define**, start at 1 Jan 2026 00:00 for 1 hour, hourly, then click **Create network**.
 
-The dialog has no framework choice; the network is a PyPSA network.
+The Framework is PyPSA, the default.
 
 ![New network with one hourly timestep](images/walkthroughs/pypsa-quickstart-1/03-new-network.png)
 
@@ -94,7 +94,7 @@ Click **Solve** in the header, keep the defaults (Method: Optimize, Solver: HiGH
 
 ### 9. Read the prices, dispatch and flow
 
-Click **View results**. Components opens with **Results** on, which adds the outputs as columns after the inputs. Read marginal_price on Buses, p on Generators, and p0 and p1 on Lines.
+Click **View results**. Components opens with the run's outputs in a **Results** group of columns after the inputs. Read marginal_price on Buses, p on Generators, and p0 and p1 on Lines.
 
 On Generators and Lines the output columns are past the right edge at 1440 px: click a row's name and press the right arrow key to scroll to them.
 
@@ -108,31 +108,31 @@ On Generators and Lines the output columns are past the right edge at 1440 px: c
 
 ### 10. Show the congestion rent
 
-On Lines, open **Columns** and, under **Statistics**, tick **Congestion rent**. The column shows the line's congestion rent for the run.
+Open **Statistics** and, beside **Group by**, choose **Component**. Read congestion_rent on the line_1 row.
 
-![Columns, Statistics](images/walkthroughs/pypsa-quickstart-1/19-columns-statistics.png)
+![Statistics](images/walkthroughs/pypsa-quickstart-1/19-statistics.png)
 
 ![Congestion rent](images/walkthroughs/pypsa-quickstart-1/20-congestion-rent.png)
 
-### 11. Check the run summary
+### 11. Check the results dashboard
 
-Open **Visualisation**. The run summary at the top shows the objective and the peak line loading of 100 %, since the line is congested.
+Open **Visualisation**, then the **Results** dashboard. The Objective card shows 39,450, and the Line loading card shows line_1 at 1, a loading of 100 %, since the line is congested.
 
-![Run summary](images/walkthroughs/pypsa-quickstart-1/21-run-summary.png)
+![Line loading](images/walkthroughs/pypsa-quickstart-1/21-line-loading.png)
 
 ## Results
 
-| Quantity | Value |
-|---|---|
-| Objective | 39,450 |
-| gen_1 p (MW) | 900 |
-| gen_2 p (MW) | 1,100 |
-| zone_1 marginal_price | 19.00009 |
-| zone_2 marginal_price | 35.00011 |
-| line_1 p0 (MW) | 400 |
-| line_1 p1 (MW) | -400 |
-| Congestion rent (currency) | 6,400.008 |
-| Peak line loading (%) | 100 |
+| Quantity | Conductor | Upstream | Match |
+|---|---|---|---|
+| Objective | 39,450 | 39450 | yes |
+| gen_1 p (MW) | 900 | 900 | yes |
+| gen_2 p (MW) | 1,100 | 1100 | yes |
+| zone_1 marginal_price | 19.00009 | 19.00009 | yes |
+| zone_2 marginal_price | 35.00011 | 35.00011 | yes |
+| line_1 p0 (MW) | 400 | 400 | yes |
+| line_1 p1 (MW) | -400 | -400 | yes |
+| Congestion rent (currency) | 6,400 | 6400.008 | yes |
+| line_1 loading (fraction) | 1 | 1 | yes |
 
 > **💡 Key learnings**
 >
@@ -145,13 +145,3 @@ Open **Visualisation**. The run summary at the top shows the objective and the p
 > - **Congestion rent is the value of the bottleneck.** The line moves 400 MW from a price
 >   of 19 to a price of 35, worth 400 × 16 = 6,400 an hour. It is a first measure of what
 >   more transmission between the zones would be worth.
-
-## Bugs
-
-- [#2747](https://github.com/transition-zero/tz-ps-conductor/issues/2747) The run summary counts unused capacity of non-variable generators as curtailment (open)
-- [#2748](https://github.com/transition-zero/tz-ps-conductor/issues/2748) The solver log shows the server's temporary file paths (open)
-
-## Hard to do
-
-- [#2741](https://github.com/transition-zero/tz-ps-conductor/issues/2741) With Results on, output columns come after every input, with no Outputs only view, so p, p0 and p1 are off screen (open)
-- [#2746](https://github.com/transition-zero/tz-ps-conductor/issues/2746) The network's Overview ignores the open draft: "No buses yet" and 0 of each type (open)

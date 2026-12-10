@@ -27,7 +27,7 @@ of it, 8,760 hours of 2011, as the Python version
 
 **Files to download**
 
-- [`example_3_solar.csv`](walkthroughs/pypsa-quickstart-3/inputs/example_3_solar.csv): the
+- [`example_3_solar.csv`](https://raw.githubusercontent.com/wiki/transition-zero/tz-ps-conductor/walkthroughs/pypsa-quickstart-3/inputs/example_3_solar.csv): the
   time axis and the hourly solar availability, for steps 2 and 5.
 
 ## Steps
@@ -43,7 +43,7 @@ On **Home**, click **New project**. Name: `Quickstart 3`. Click **Create project
 
 Click **New network**. Name: `Seville data centre`. Under **Time axis**, click **Upload CSV**, choose `example_3_solar.csv` and keep the `snapshot` column: it reads 8,760 steps. Click **Create network**.
 
-The dialog has no Framework choice: a blank network is PyPSA. **Create network** is below
+The dialog's Framework is PyPSA. **Create network** is below
 the bottom of the screen once the CSV is read; scroll the dialog to reach it.
 
 ![Time axis from the CSV](images/walkthroughs/pypsa-quickstart-3/03-time-axis-from-csv.png)
@@ -60,11 +60,23 @@ Open **Components → Carriers**, then **More ways to add carriers → Add in a 
 
 In the same way, add a Bus `seville`; a Load `demand` on `seville` with p_set 100 MW; and a Generator `grid` on `seville`, carrier `grid`, with p_nom 100 MW and marginal_cost 120.
 
-| Type | Name | bus | carrier | Values |
+Bus:
+
+| name |
+|---|
+| seville |
+
+Load:
+
+| name | bus | p_set (MW) |
+|---|---|---|
+| demand | seville | 100 |
+
+Generator:
+
+| name | bus | carrier | p_nom (MW) | marginal_cost (currency/MWh) |
 |---|---|---|---|---|
-| Bus | seville | | | |
-| Load | demand | seville | | p_set 100 |
-| Generator | grid | seville | grid | p_nom 100, marginal_cost 120 |
+| grid | seville | grid | 100 | 120 |
 
 ![Add the load](images/walkthroughs/pypsa-quickstart-3/07-add-load.png)
 ![Add the grid supply](images/walkthroughs/pypsa-quickstart-3/08-add-grid.png)
@@ -73,16 +85,12 @@ In the same way, add a Bus `seville`; a Load `demand` on `seville` with p_set 10
 
 Add a Generator `solar` on `seville`, carrier `solar`, with the values in the table. Open **Costs** and **Capacity** for all their fields. Next to **Availability**, click **Load CSV**, choose `example_3_solar.csv`, and click **Load into the form**.
 
-| Field | Value |
-|---|---|
-| p_nom_extendable | on |
-| overnight_cost (Costs) | 400000 currency/MW |
-| discount_rate (Costs) | 0.05 |
-| lifetime (Capacity) | 25 |
-| p_max_pu (Availability) | Load CSV: `example_3_solar.csv`, value column `solar` |
+| name | bus | carrier | p_nom_extendable | overnight_cost (currency/MW) | discount_rate | lifetime (years) |
+|---|---|---|---|---|---|---|
+| solar | seville | solar | on | 400000 | 0.05 | 25 |
 
-There is no cost calculator any more; overnight_cost, discount_rate and lifetime take its
-place.
+For p_max_pu, load the value column `solar` of the CSV. There is no cost calculator any
+more; overnight_cost, discount_rate and lifetime take its place.
 
 ![Solar costs](images/walkthroughs/pypsa-quickstart-3/09-solar-costs.png)
 ![Load from CSV](images/walkthroughs/pypsa-quickstart-3/10-load-series-csv.png)
@@ -92,15 +100,9 @@ place.
 
 Add a StorageUnit `battery` on `seville`, carrier `battery`, with the values in the table. Its overnight_cost is the inverter's 170 EUR/kW plus 4 hours of storage at 150 EUR/kWh.
 
-| Field | Value |
-|---|---|
-| p_nom_extendable | on |
-| max_hours | 4 |
-| efficiency_store | 0.9486832980505138 |
-| efficiency_dispatch | 0.9486832980505138 |
-| overnight_cost (Costs) | 770000 currency/MW |
-| discount_rate (Costs) | 0.05 |
-| lifetime (Capacity) | 25 |
+| name | bus | carrier | p_nom_extendable | max_hours (hours) | efficiency_store | efficiency_dispatch | overnight_cost (currency/MW) | discount_rate | lifetime (years) |
+|---|---|---|---|---|---|---|---|---|---|
+| battery | seville | battery | on | 4 | 0.9486832980505138 | 0.9486832980505138 | 770000 | 0.05 | 25 |
 
 ![Add the battery](images/walkthroughs/pypsa-quickstart-3/12-add-battery.png)
 
@@ -136,54 +138,51 @@ Click **View results**. In **Generators**, p_nom_opt for `solar` is the solar si
 
 ### 11. Read the costs and the energy
 
-Open **Visualisation**. On **Investment cost by carrier**, **Operating cost by carrier** and **Generation share by carrier**, click **Show data**.
+Open **Statistics**, grouped by **Carrier**. The `capex` column gives the solar and battery capex, `opex` the grid's running cost and `supply` the energy each carrier delivers.
 
-![Visualisation](images/walkthroughs/pypsa-quickstart-3/23-visualisation.png)
-![Investment cost](images/walkthroughs/pypsa-quickstart-3/24-investment-cost.png)
-![Generation share](images/walkthroughs/pypsa-quickstart-3/25-generation-share.png)
+Statistics counts the battery too, so its capex is in the same table as the solar's.
 
-### 12. Chart the battery capex and the average cost
+![Statistics](images/walkthroughs/pypsa-quickstart-3/23-statistics.png)
+![Grid opex](images/walkthroughs/pypsa-quickstart-3/24-grid-opex.png)
 
-Click **Add chart**, choose Component **Storage units** and Value **Capex**, and click **Show data**. Add another chart on **Loads**: in **Value**, click **Write a formula…**, name it `average_cost`, type `objective() / sum(withdrawal(Load))` and click **Apply**.
+### 12. Add the average cost as a custom statistic
 
-| Chart | Component | Value |
+Under **Custom statistics**, click **Add custom statistic**. Name `average_cost`, unit `currency/MWh`, expression `objective() / sum(withdrawal(Load))`. The panel shows the value. Click **Save**.
+
+| name | expression | unit |
 |---|---|---|
-| Battery capex | Storage units | Capex · currency |
-| average_cost | Loads | Formula `objective() / sum(withdrawal(Load))` |
+| average_cost | objective() / sum(withdrawal(Load)) | currency/MWh |
 
-Investment cost by carrier counts generators only, so the battery's capex needs its own
-chart. A written formula takes no unit.
+The panel shows the value with its unit before you save.
 
-![Capex option](images/walkthroughs/pypsa-quickstart-3/26-storage-capex-option.png)
-![Battery capex](images/walkthroughs/pypsa-quickstart-3/27-battery-capex.png)
-![Average cost formula](images/walkthroughs/pypsa-quickstart-3/28-average-cost-formula.png)
-![Average cost](images/walkthroughs/pypsa-quickstart-3/29-average-cost.png)
+![Add custom statistic](images/walkthroughs/pypsa-quickstart-3/25-add-custom-statistic.png)
+![Average cost](images/walkthroughs/pypsa-quickstart-3/26-custom-statistic.png)
 
 ### 13. See when the grid is used and how the battery runs
 
-**Dispatch over time by carrier** shows grid supply in winter. In the results' **Generators**, click the series in the `grid` row's p column for its mean; in **Storage units**, open the `battery` row's state_of_charge for its most.
+Open **Visualisation → Results**: **Dispatch over time by carrier** shows grid supply in winter. In the results' **Generators**, click the series in the `grid` row's p column for its mean; in **Storage units**, open the `battery` row's state_of_charge for its most.
 
-![Dispatch over time](images/walkthroughs/pypsa-quickstart-3/30-dispatch-over-time.png)
-![Grid dispatch series](images/walkthroughs/pypsa-quickstart-3/31-grid-dispatch-chip.png)
-![Grid dispatch](images/walkthroughs/pypsa-quickstart-3/32-grid-dispatch.png)
-![Battery state of charge](images/walkthroughs/pypsa-quickstart-3/33-battery-state-of-charge.png)
-![Network menu](images/walkthroughs/pypsa-quickstart-3/34-network-menu.png)
+![Dispatch over time](images/walkthroughs/pypsa-quickstart-3/27-dispatch-over-time.png)
+![Grid dispatch series](images/walkthroughs/pypsa-quickstart-3/28-grid-dispatch-chip.png)
+![Grid dispatch](images/walkthroughs/pypsa-quickstart-3/29-grid-dispatch.png)
+![Battery state of charge](images/walkthroughs/pypsa-quickstart-3/30-battery-state-of-charge.png)
+![Network menu](images/walkthroughs/pypsa-quickstart-3/31-network-menu.png)
 
 ## Results
 
-| Quantity | Value |
-|---|---|
-| Objective (Outcome) | 4.129 × 10⁷ |
-| Objective (solver log) | 4.1292841859e+07 |
-| Solar p_nom_opt | 709.685014 MW |
-| Battery p_nom_opt | 342.58008 MW |
-| Solar capex | 20,141,558.267 currency |
-| Battery capex | 18,716,311.835 currency |
-| Grid opex | 2,434,971.757 currency |
-| Grid energy | 20,291.431 MWh |
-| Average cost | 47.138 |
-| Grid mean dispatch | 2.316373 MW |
-| Battery state of charge, most | 1,370.320319 MWh |
+| Quantity | Conductor | Upstream | Match |
+|---|---|---|---|
+| Objective (Outcome) | 4.129 × 10⁷ | 41292841.86 | yes |
+| Objective (solver log) | 4.1292841859e+07 | 41292841.86 | yes |
+| Solar p_nom_opt (MW) | 709.685014 | 709.685014 | yes |
+| Battery p_nom_opt (MW) | 342.58008 | 342.58008 | yes |
+| Solar capex (currency) | 20,141,558 | 20141558.26 | yes |
+| Battery capex (currency) | 18,716,312 | 18716311.84 | yes |
+| Grid opex (currency) | 2,434,972 | 2434971.72 | yes |
+| Grid energy (MWh) | 20,291 | 20291.43 | yes |
+| Average cost (currency/MWh) | 47.137947 | 47.137947 | yes |
+| Grid mean dispatch (MW) | 2.316 | 2.316373 | yes |
+| Battery state of charge, most (MWh) | 1,370 | 1370.32032 | yes |
 
 Curtailed solar costs nothing, so more than one dispatch reaches the same cost, and the
 solar energy can differ from one solve to another.
@@ -201,23 +200,3 @@ solar energy can differ from one solve to another.
 > - **Investment and running costs are compared over the same year.** An overnight cost
 >   is spread over the lifetime at the discount rate, an annuity, so one year of capacity
 >   can be weighed against one year of grid purchases.
-
-## Bugs
-
-- [#2757](https://github.com/transition-zero/tz-ps-conductor/issues/2757) A component costed by overnight_cost reads capital_cost 0 in the results grid and Capital cost by carrier (open)
-- [#2758](https://github.com/transition-zero/tz-ps-conductor/issues/2758) With no lines, Peak line loading explains its dash with "The two sides share no component…" (open)
-- [#2759](https://github.com/transition-zero/tz-ps-conductor/issues/2759) Dispatch charts run the axis below zero when no value is negative (open)
-
-## Missing features
-
-- [#1801](https://github.com/transition-zero/tz-ps-conductor/issues/1801) No energy balance chart, and no sum of one attribute across components over time (open)
-- [#2749](https://github.com/transition-zero/tz-ps-conductor/issues/2749) There is no capital cost calculator; a cost with several parts must be summed by hand (open)
-- [#2751](https://github.com/transition-zero/tz-ps-conductor/issues/2751) A written formula takes no unit (open)
-
-## Hard to do
-
-- [#2369](https://github.com/transition-zero/tz-ps-conductor/issues/2369) A run can give another optimum than PyPSA where the answer is not unique, with nothing to say so (open)
-- [#2761](https://github.com/transition-zero/tz-ps-conductor/issues/2761) Create network is below the dialog's fold once a CSV time axis is read (open)
-- [#2754](https://github.com/transition-zero/tz-ps-conductor/issues/2754) The objective is shown to four significant figures only (open)
-- [#2760](https://github.com/transition-zero/tz-ps-conductor/issues/2760) Investment cost by carrier counts generators only, leaving out storage (open)
-- [#2752](https://github.com/transition-zero/tz-ps-conductor/issues/2752) The series panel cuts off its Min, Max and Mean tiles, and prints float noise at full precision (open)

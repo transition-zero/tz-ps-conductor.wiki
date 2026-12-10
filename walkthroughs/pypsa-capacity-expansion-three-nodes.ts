@@ -39,17 +39,11 @@ export default async function (w: Walk) {
 		await (await chooser).setFiles(file);
 	}
 
-	// Links and Stores are advanced types: the type list shows them once Advanced fields
-	// is open.
 	async function openType(label: string) {
 		await tabs("Components").click();
 		await expect(types.getByRole("link", { name: /^Buses\b/ })).toBeVisible();
-		const link = types.getByRole("link", { name: new RegExp(`^${label}\\b`) });
-		if ((await link.count()) === 0) {
-			await types.getByRole("button", { name: "Advanced fields" }).click();
-		}
-		await link.click();
-		await expect(main.getByRole("button", { name: new RegExp(`^${label}\\b`) }).first()).toBeVisible();
+		await types.getByRole("link", { name: new RegExp(`^${label}\\b`) }).click();
+		await expect(main.getByRole("heading", { name: label, level: 1 })).toBeVisible();
 	}
 
 	async function importRows(label: string, plural: string, file: string, rows: number, shot?: string) {
@@ -100,9 +94,20 @@ export default async function (w: Walk) {
 
 	// The grid renders cells either side of its viewport and pins its actions over the
 	// right edge, so this asks what is on top at the cell's centre.
-	const cellOf = (row: string, column: string) => main.locator(`[row-id="${row}"] [col-id="${column}"]`).first();
+	// A row added in the draft has a generated grid id until it is saved, so a row is found by its name.
+	const rowIds = new Map<string, string>();
+	const resolve = async (row: string) => {
+		const name = main
+			.locator('[col-id="name"]')
+			.and(main.getByRole("gridcell", { name: new RegExp(`^(Added in your draft )?${row}$`) }))
+			.first();
+		await expect(name).toBeVisible({ timeout: 60_000 });
+		rowIds.set(row, (await name.evaluate((el) => el.closest("[row-id]")?.getAttribute("row-id"))) ?? row);
+	};
+	const cellOf = (row: string, column: string) =>
+		main.locator(`[row-id="${rowIds.get(row) ?? row}"] [col-id="${column}"]`).first();
 	const inView = async (row: string, column: string) => {
-		const cell = main.locator(`[row-id="${row}"] [col-id="${column}"]`);
+		const cell = main.locator(`[row-id="${rowIds.get(row) ?? row}"] [col-id="${column}"]`);
 		return (
 			(await cell.count()) > 0 &&
 			cell.first().evaluate((el) => {
@@ -113,7 +118,7 @@ export default async function (w: Walk) {
 		);
 	};
 	const reveal = async (row: string, column: string) => {
-		await expect(cellOf(row, "name")).toBeVisible({ timeout: 60_000 });
+		await resolve(row);
 		if (!(await inView(row, column))) {
 			await cellOf(row, "name").click();
 			for (let i = 0; i < 80 && !(await inView(row, column)); i++) {
@@ -129,55 +134,40 @@ export default async function (w: Walk) {
 	};
 	async function results(label: string) {
 		await openType(label);
-		const toggle = main.getByRole("switch", { name: "Results" });
-		await expect(toggle).toBeEnabled({ timeout: 60_000 });
-		if (!(await toggle.isChecked())) await toggle.click();
-		await expect(toggle).toBeChecked();
 	}
 
-	// A formula chart's single bar, read from its Show data table.
-	async function chartValue(name: string) {
-		await tabs("Visualisation").click();
-		const card = page.locator("[data-chart-id]").filter({ hasText: name }).last();
+	async function statCell(component: string, column: string) {
+		const grid = main.getByRole("region", { name: "Built-in statistics" });
+		const header = grid.getByRole("columnheader", { name: new RegExp(`^${column}\\b`) });
+		await expect(header).toBeVisible();
+		const index = await header.getAttribute("aria-colindex");
+		const target = grid.getByRole("gridcell", { name: component, exact: true });
+		await grid.hover();
+		for (let i = 0; i < 30 && (await target.count()) === 0; i++) {
+			await page.mouse.wheel(0, 300);
+			await target.waitFor({ timeout: 500 }).catch(() => {});
+		}
+		const row = grid.getByRole("row").filter({ has: page.getByRole("gridcell", { name: component, exact: true }) });
+		return row.locator(`[aria-colindex="${index}"]`).first();
+	}
+
+	async function customValue(name: string) {
+		await tabs("Statistics").click();
+		await expect(main.getByRole("heading", { name: "Statistics", level: 1 })).toBeVisible();
+		const card = main.getByRole("article", { name });
 		await card.scrollIntoViewIfNeeded();
-		const show = card.getByRole("button", { name: "Show data" });
-		if (await show.isVisible()) await show.click();
-		const cell = card.getByRole("cell").or(card.getByRole("gridcell")).filter({ hasText: /\d/ }).last();
-		await expect(cell).toBeVisible({ timeout: 60_000 });
-		return { card, value: (await cell.innerText()).trim() };
+		const value = card.locator("p").first();
+		await expect(value).toHaveText(/\d/, { timeout: 60_000 });
+		return { card, value: (await value.innerText()).trim() };
 	}
 
-	async function addFormulaChart(name: string, expression: string, shot?: string) {
-		await tabs("Visualisation").click();
-		await page.getByRole("button", { name: "Add chart" }).click();
-		const options = page.getByRole("dialog", { name: "Customise" });
-		await options.getByLabel("Value", { exact: true }).click();
-		await page.getByRole("button", { name: "Write a formula…" }).click();
-		const formula = page.getByRole("dialog", { name: "Write a formula" });
-		await formula.getByRole("textbox", { name: "Name" }).fill(name);
-		await formula.getByRole("textbox", { name: "Expression" }).fill(expression);
-		await expect(formula.getByText("Checks out")).toBeVisible({ timeout: 30_000 });
-		const apply = formula.getByRole("button", { name: "Apply" });
-		if (shot !== undefined) await w.shot(shot, apply);
-		await apply.click();
-		await expect(options.getByLabel("Value", { exact: true })).toContainText(name);
-		await page.keyboard.press("Escape");
-		await expect(options).toBeHidden();
-	}
-
-	// A constraint's row is keyed by an id, not its name.
-	async function constraintRow(name: string) {
-		const nameCell = main.locator('[row-id] [col-id="name"]').filter({ hasText: name }).first();
-		await expect(nameCell).toBeVisible({ timeout: 60_000 });
-		return (await nameCell.locator("xpath=ancestor::*[@row-id][1]").getAttribute("row-id")) ?? name;
-	}
-	async function dual(name: string) {
-		return read(await constraintRow(name), "dual");
-	}
+	const dual = (name: string) => read(name, "result:dual");
 
 	// 1. Create the project
-	w.step("Create the project", "On **Home**, click **New project**. Name: `Capacity expansion, three nodes`. Click **Create project**.");
-	const newProject = page.getByRole("button", { name: "New project" });
+	w.step("Create the project", "Close the welcome dialog with **Go to Home**. On **Home**, click **New project**. Name: `Capacity expansion, three nodes`. Click **Create project**.");
+	await page.goto(new URL("/", page.url()).href);
+	await page.getByRole("dialog", { name: "Welcome to Conductor" }).getByRole("button", { name: "Go to Home" }).click();
+	const newProject = main.getByRole("button", { name: "New project" });
 	await expect(newProject).toBeVisible();
 	await newProject.click();
 	const projectDialog = page.getByRole("dialog", { name: "New project" });
@@ -185,19 +175,20 @@ export default async function (w: Walk) {
 	const createProject = projectDialog.getByRole("button", { name: "Create project" });
 	await w.shot("01-new-project", createProject);
 	await createProject.click();
-	await expect(main.getByRole("heading", { name: PROJECT })).toBeVisible();
+	await expect(main.getByRole("heading", { name: PROJECT })).toBeVisible({ timeout: 30_000 });
 
 	// 2. Create the network
 	w.step(
 		"Create the network with the time axis from the load file",
-		"Click **New network**. Name: `Australia`. Under **Time axis**, choose **Upload CSV** and pick `australia-p_set-3h.csv`: 2,920 steps. Click **Create network**.",
+		"Click **New network**. Name: `Australia`. Under **Time axis**, choose **Upload CSV**, click **Choose CSV** and pick `australia-p_set-3h.csv`: it reads 2,920 steps. Click **Create network**.",
 	);
 	await main.getByRole("button", { name: "New network" }).first().click();
 	const networkDialog = page.getByRole("dialog", { name: "New network" });
 	await networkDialog.getByLabel("Name").fill(NETWORK);
-	await networkDialog.getByRole("radio", { name: "Upload CSV" }).or(networkDialog.getByRole("tab", { name: "Upload CSV" })).or(networkDialog.getByRole("button", { name: "Upload CSV" })).first().click();
-	await networkDialog.getByLabel("Timestep labels file").setInputFiles(input("australia-p_set-3h.csv"));
-	await expect(networkDialog.getByText(/2,920 steps/)).toBeVisible();
+	const axis = networkDialog.getByRole("group", { name: "Time axis" });
+	await axis.getByRole("button", { name: "Upload CSV" }).click();
+	await choose(axis, "Choose CSV", input("australia-p_set-3h.csv"));
+	await expect(axis.getByRole("status")).toContainText("2,920 steps");
 	const create = networkDialog.getByRole("button", { name: "Create network" });
 	await w.shot("02-new-network", create);
 	await create.click();
@@ -216,7 +207,7 @@ export default async function (w: Walk) {
 	// 3. Weightings
 	w.step(
 		"Weight each timestep 3 hours",
-		"On **Overview**, click **Weightings** (1 at every snapshot), then **Weight by spacing**. Weightings now read 3 at every snapshot, as upstream sets them.",
+		"In the facts on the **Overview**, click **Weightings** (1 at every snapshot), then **Weight by spacing**. Weightings now read 3 at every snapshot, as upstream sets them.",
 	);
 	const weightings = main.getByRole("button", { name: /^Weightings/ });
 	await w.shot("03-weightings-row", weightings);
@@ -269,13 +260,13 @@ export default async function (w: Walk) {
 	);
 	await addGenerators.click();
 	await expect(generatorDialog).toBeHidden();
-	await expect(cellOf("VIC wind", "name")).toBeVisible();
+	await resolve("VIC wind");
 	await w.finding(
 		"#1095",
 		"Series cannot be added to a component that is only in the draft",
 		async () => {
 			await openType("Loads");
-			await cellOf("VIC load", "p_set").hover();
+			await (await reveal("VIC load", "p_set")).hover();
 			const add = main.getByRole("button", { name: "Add series for p_set of VIC load" });
 			return (await add.count()) === 0 || (await add.isDisabled());
 		},
@@ -292,7 +283,7 @@ export default async function (w: Walk) {
 	// 6. Series
 	w.step(
 		"Import the series as sheets",
-		"On **Loads**, hover VIC load's p_set cell and click **Add series**, then **Open in editor**. Click **Import a sheet** and choose `australia-p_set-3h.csv`: its three columns match the loads by name. Click **Import 3 series**, then **Discard edits** to drop the series added by hand. Do the same on **Generators**, p_max_pu, with `australia-p_max_pu-3h.csv` and **Import 6 series**.",
+		"On **Loads**, hover VIC load's p_set cell and click **Add series**, then **Open**. Click **Import a sheet** and choose `australia-p_set-3h.csv`: its three columns match the loads by name. Click **Import 3 series**, then **Discard edits** to drop the series added by hand. Do the same on **Generators**, p_max_pu, with `australia-p_max_pu-3h.csv` and **Import 6 series**.",
 	);
 	await openType("Loads");
 	await w.finding(
@@ -300,11 +291,11 @@ export default async function (w: Walk) {
 		"The Series page, and so Import a sheet, can be reached only once a series exists: a series must first be added by hand to one cell",
 		async () => (await main.getByRole("link", { name: /\d+ series/ }).count()) === 0,
 	);
-	await cellOf("VIC load", "p_set").hover();
+	await (await reveal("VIC load", "p_set")).hover();
 	const addSeries = main.getByRole("button", { name: "Add series for p_set of VIC load" });
 	await w.shot("10-add-series", addSeries);
 	await addSeries.click();
-	const openEditor = main.getByRole("link", { name: "Open in editor" });
+	const openEditor = page.getByRole("link", { name: /^Open( in editor)?$/ }).or(page.getByRole("button", { name: /^Open( in editor)?$/ }));
 	await w.shot("11-open-in-editor", openEditor);
 	await openEditor.click();
 	const attribute = main.getByRole("combobox", { name: "Attribute" });
@@ -353,11 +344,9 @@ export default async function (w: Walk) {
 	await expect(sheet).toBeHidden({ timeout: 60_000 });
 
 	await openType("Generators");
-	await cellOf("VIC wind", "p_max_pu").scrollIntoViewIfNeeded();
-	await reveal("VIC wind", "p_max_pu");
-	await cellOf("VIC wind", "p_max_pu").hover();
+	await (await reveal("VIC wind", "p_max_pu")).hover();
 	await main.getByRole("button", { name: "Add series for p_max_pu of VIC wind" }).click();
-	await main.getByRole("link", { name: "Open in editor" }).click();
+	await page.getByRole("link", { name: /^Open( in editor)?$/ }).or(page.getByRole("button", { name: /^Open( in editor)?$/ })).click();
 	await expect(attribute).toContainText("p_max_pu");
 	await main.getByRole("button", { name: "Import a sheet" }).click();
 	sheet = page.getByRole("dialog", { name: "Import p_max_pu" });
@@ -378,7 +367,7 @@ export default async function (w: Walk) {
 	guard = page.getByRole("alertdialog", { name: /^Unsaved edits/ });
 	await guard.getByRole("button", { name: "Discard edits" }).click();
 	await expect(sheet).toBeHidden({ timeout: 60_000 });
-	await expect(main.getByText(/p_max_pu · 6 series/)).toBeVisible({ timeout: 30_000 });
+	await expect(main.getByText("6 series", { exact: true })).toBeVisible({ timeout: 30_000 });
 	await w.shot("17-series-page");
 
 	// 7. Run stage 1
@@ -403,7 +392,7 @@ export default async function (w: Walk) {
 
 	w.step(
 		"Read the stage 1 capacities",
-		"Open **Components → Generators** with **Results** on. p_nom_opt holds each generator's size.",
+		"Open **Components → Generators**. p_nom_opt holds each generator's size.",
 	);
 	await results("Generators");
 	for (const [region, mw] of [
@@ -425,79 +414,97 @@ export default async function (w: Walk) {
 
 	// 9. Average cost and VIC price
 	w.step(
-		"Chart the average cost and the VIC price",
-		"Open **Visualisation**, click **Add chart**, then **Value → Write a formula…**: Name `average_cost`, Expression `objective() / sum(withdrawal(Load))`, **Apply**. Add a second: `VIC_price`, `mean(Bus[name=\"VIC\"].marginal_price)`. Each chart draws one bar; **Show data** gives its value.",
+		"Add the average cost and the VIC price as custom statistics",
+		"Open **Statistics**. Under **Custom statistics**, click **Add custom statistic**. Name: `average_cost`. Expression: `objective() / sum(withdrawal(Load))`. The value reads 226.572105. Click **Save**. Add a second: `VIC_price`, `mean(Bus[name=\"VIC\"].marginal_price)`, which reads 250.439589.",
 	);
+	await tabs("Statistics").click();
+	await expect(main.getByRole("heading", { name: "Statistics", level: 1 })).toBeVisible();
+	const addStatistic = main.getByRole("button", { name: "Add custom statistic" });
 	await w.finding(
 		"#2750",
-		"A custom statistic has nowhere to show as one number: it is drawn as a one-bar chart, and read from Show data",
-		async () => true,
+		"A custom statistic cannot be saved with the network or shown as one number",
+		async () => (await addStatistic.count()) === 0,
 	);
-	await addFormulaChart("average_cost", "objective() / sum(withdrawal(Load))", "21-average-cost-formula");
-	await addFormulaChart("VIC_price", 'mean(Bus[name="VIC"].marginal_price)');
-	const avg1 = await chartValue("average_cost");
-	w.result("Stage 1 average cost", avg1.value, 226.572105, 1e-5);
-	await w.shot("22-average-cost-chart", avg1.card);
-	const price1 = await chartValue("VIC_price");
-	w.result("Stage 1 VIC mean price", price1.value, 250.439589, 1e-5);
-	await w.shot("23-vic-price-chart", price1.card);
-	const charts = await main.innerText();
+	async function addStatisticNamed(name: string, expression: string, expected: number, shot?: string) {
+		await addStatistic.scrollIntoViewIfNeeded();
+		await addStatistic.click();
+		const statistic = page.getByRole("dialog", { name: "Add custom statistic" });
+		await statistic.getByRole("textbox", { name: "name", exact: true }).fill(name);
+		await statistic.getByRole("textbox", { name: "expression", exact: true }).fill(expression);
+		const value = statistic.getByRole("region", { name: "Value" }).getByRole("status");
+		await expect(value).toHaveText(/\d/, { timeout: 60_000 });
+		w.result(`Stage 1 ${name}`, await value.innerText(), expected, 1e-5);
+		const save = statistic.getByRole("button", { name: "Save", exact: true });
+		if (shot !== undefined) await w.shot(shot, save);
+		await save.click();
+		await expect(statistic).toBeHidden({ timeout: 60_000 });
+	}
+	await addStatisticNamed("average_cost", "objective() / sum(withdrawal(Load))", 226.572105, "21-average-cost-statistic");
+	await addStatisticNamed("VIC_price", 'mean(Bus[name="VIC"].marginal_price)', 250.439589);
+	const cards = await customValue("average_cost");
+	await w.shot("22-custom-statistics", cards.card);
+	await tabs("Visualisation").click();
+	await expect(main.getByRole("heading", { name: "Visualisation", level: 1 })).toBeVisible();
 	await w.finding(
 		"#1801",
 		"No energy balance chart, and no sum of one attribute across components over time",
-		async () => !/energy balance/i.test(charts),
+		async () => !/balance/i.test(await main.innerText()),
 	);
 
 	// 10. Stage 2
 	w.step(
 		"Add the storage",
-		"Under **Components**, click **Advanced fields** to list Links and Stores. Import `cem3-buses-2.csv` on **Buses** (6 buses), `cem3-links-2.csv` on **Links** (12 links: electrolysis, turbine, battery charger and discharger in each region) and `cem3-stores.csv` on **Stores** (6 stores).",
+		"Import `cem3-buses-2.csv` on **Buses** (6 buses), `cem3-links-2.csv` on **Links** (12 links: electrolysis, turbine, battery charger and discharger in each region) and `cem3-stores.csv` on **Stores** (6 stores).",
 	);
 	await importRows("Buses", "buses", "cem3-buses-2.csv", 6);
 	await tabs("Components").click();
 	await expect(types.getByRole("link", { name: /^Buses\b/ })).toBeVisible();
-	const advanced = types.getByRole("button", { name: "Advanced fields" });
+	const linksType = types.getByRole("link", { name: /^Links\b/ });
 	await w.finding(
 		"#2753",
 		"Links and Stores are hidden behind a button labelled Advanced fields, which reveals types, not fields",
-		async () => (await types.getByRole("link", { name: /^Links\b/ }).count()) === 0 && (await advanced.isVisible()),
+		async () => (await linksType.count()) === 0,
 	);
-	await w.shot("24-advanced-fields", advanced);
+	await w.shot("24-links-and-stores", linksType);
 	await importRows("Links", "links", "cem3-links-2.csv", 12, "25-import-links");
 	await importRows("Stores", "stores", "cem3-stores.csv", 6);
 
 	w.step(
 		"Tie each charger to its discharger",
-		"Upstream adds one constraint for all chargers; here it takes one per region. On **Custom constraints**, click **Add a constraint**: Name `VIC charger ratio`, Expression `sum(Link[name=\"VIC battery charger\"].p_nom) - 0.95 * sum(Link[name=\"VIC battery discharger\"].p_nom) == 0`, **Apply to draft**. Do the same for SA and NSW, then **Save version** as `Stage 2: hydrogen and battery storage`.",
+		"Upstream adds one constraint for all chargers; here it takes one per region. On **Custom constraints**, open the menu beside **Add custom constraint** and choose **Add in a panel…**: Name `VIC charger ratio`, Expression `sum(Link[name=\"VIC battery charger\"].p_nom) - 0.95 * sum(Link[name=\"VIC battery discharger\"].p_nom) == 0`, **Add to draft**. Do the same for SA and NSW, then **Save version** as `Stage 2: hydrogen and battery storage`.",
 	);
 	await openType("Custom constraints");
 	for (const region of REGIONS) {
-		await main.getByRole("button", { name: "Add a constraint", exact: true }).click();
-		const panel = page.getByRole("region", { name: "New custom constraint" });
-		const editor = panel.getByRole("textbox", { name: "Expression" });
+		await main.getByRole("button", { name: "More ways to add custom constraints" }).click();
+		await page.getByRole("menuitem", { name: "Add in a panel…" }).click();
+		const panel = page.getByRole("form", { name: "Add custom constraints" });
+		await expect(panel).toBeVisible();
+
+		const editor = panel.getByRole("textbox", { name: "expression", exact: true });
 		if (region === "VIC") {
 			await editor.fill('Link[carrier="battery charger"].p_nom - 0.95 * Link[carrier="battery discharger"].p_nom == 0');
-			const verdict = panel.getByText("Checks out").or(panel.getByText(/^Error/)).first();
-			await expect(verdict).toBeVisible({ timeout: 30_000 });
+			const refusal = panel.getByText(/The two sides share no component/);
+			await expect(refusal).toBeVisible({ timeout: 30_000 });
 			await w.shot("26-one-constraint-for-all", editor);
 			await w.finding(
 				"#1796",
 				"A constraint covers one pair of components: one constraint per region",
-				async () => !(await panel.getByText("Checks out").isVisible()),
+				async () => refusal.isVisible(),
 			);
 			await editor.fill("");
 		}
-		await panel.getByLabel("Name").fill(`${region} charger ratio`);
+		await panel.getByRole("textbox", { name: "Name", exact: true }).fill(`${region} charger ratio`);
 		await editor.fill(
 			`sum(Link[name="${region} battery charger"].p_nom) - 0.95 * sum(Link[name="${region} battery discharger"].p_nom) == 0`,
 		);
-		await expect(panel.getByText("Checks out")).toBeVisible({ timeout: 30_000 });
-		const apply = panel.getByRole("button", { name: "Apply to draft" });
+		const apply = panel.getByRole("button", { name: "Add to draft" });
+		await expect(apply).toBeEnabled({ timeout: 30_000 });
 		if (region === "VIC") await w.shot("27-add-constraint", apply);
 		await apply.click();
 		await expect(panel).toBeHidden({ timeout: 30_000 });
 	}
-	const nswRow = cellOf(await constraintRow("NSW charger ratio"), "name");
+	await resolve("NSW charger ratio");
+	const nswRow = cellOf("NSW charger ratio", "name");
 	// The new row slides in; the shot waits until it has stopped moving.
 	let lastY = -1;
 	await expect
@@ -512,7 +519,7 @@ export default async function (w: Walk) {
 	await w.finding(
 		"#2764",
 		"With three constraints in the draft, the type picker above the grid still reads Custom constraints 0",
-		async () => /^Custom constraints\s*0$/.test((await main.getByRole("button", { name: /^Custom constraints/ }).first().innerText()).trim()),
+		async () => /^Custom constraints\s*0$/.test((await types.getByRole("link", { name: /^Custom constraints/ }).innerText()).trim()),
 	);
 	await saveVersion("Stage 2: hydrogen and battery storage");
 
@@ -522,7 +529,7 @@ export default async function (w: Walk) {
 
 	w.step(
 		"Read the stage 2 sizes and duals",
-		"With **Results** on, **Links** p_nom_opt holds each link's size and **Stores** e_nom_opt each store's: VIC hydrogen storage holds 3,022,369.7 MWh. On **Custom constraints**, Dual holds each constraint's dual.",
+		"**Links** p_nom_opt holds each link's size and **Stores** e_nom_opt each store's: VIC hydrogen storage holds 3,022,369.7 MWh. On **Statistics**, grouped by **Component**, its optimal_energy_capacity reads 3,022,370. On **Custom constraints**, dual holds each constraint's dual. The two custom statistics now read 100.512549 and 97.886648.",
 	);
 	await results("Links");
 	w.result("Stage 2 NSW battery charger", await read("NSW battery charger", "p_nom_opt"), 11425.153, 1e-7);
@@ -530,43 +537,31 @@ export default async function (w: Walk) {
 	await results("Stores");
 	w.result("Stage 2 VIC hydrogen store", await read("VIC hydrogen storage", "e_nom_opt"), 3022369.743849, 1e-7);
 	await w.shot("31-stage-2-stores", cellOf("VIC hydrogen storage", "e_nom_opt"));
-	// The built-in statistics are columns of each grid, under Columns → Statistics.
-	await main.getByRole("button", { name: "Columns" }).click();
-	const chooser = page.getByRole("dialog", { name: "Columns" });
-	const statsGroup = chooser.getByRole("checkbox", { name: "Show all Statistics columns" });
-	await expect(statsGroup).toBeVisible();
-	const chooserText = await chooser.innerText();
-	await w.finding(
-		"#2117",
-		"Built-in statistics show Optimal Energy Capacity in TWh and Installed Energy Capacity in MWh",
-		async () => {
-			const unit = (name: string) => chooserText.match(new RegExp(`${name}\\s+(\\S+)`))?.[1];
-			return unit("Optimal energy capacity") !== unit("Installed energy capacity");
-		},
-	);
-	await statsGroup.click();
-	await page.keyboard.press("Escape");
-	const statCells = main.locator('[col-id^="measure:"]');
-	await expect(statCells.filter({ hasText: /\d/ }).first()).toBeVisible({ timeout: 120_000 });
-	const firstStat =
-		(await main.locator('.ag-header-cell[col-id^="measure:"]').first().getAttribute("col-id")) ?? "";
-	const statCell = await reveal("VIC hydrogen storage", firstStat);
-	await w.shot("32-stage-2-store-statistics", statCell);
+	await tabs("Statistics").click();
+	await expect(main.getByRole("heading", { name: "Statistics", level: 1 })).toBeVisible();
+	await main.getByRole("button", { name: "Component", exact: true }).click();
+	const builtIn = main.getByRole("region", { name: "Built-in statistics" });
+	await expect(builtIn.getByRole("columnheader", { name: /^component\b/ })).toBeVisible();
+	const storeEnergy = await statCell("VIC hydrogen storage", "optimal_energy_capacity");
+	await expect(storeEnergy).toContainText(/\d/, { timeout: 60_000 });
+	w.result("Stage 2 VIC hydrogen store optimal_energy_capacity", await storeEnergy.innerText(), 3022369.743849, 1e-6);
+	await storeEnergy.scrollIntoViewIfNeeded();
+	await w.shot("32-stage-2-store-statistics", storeEnergy);
 	await w.finding(
 		"#2104",
 		"Built-in statistics cut off their headers at 1440 px",
 		async () =>
-			main.locator('.ag-header-cell[col-id^="measure:"] .ag-header-cell-text').evaluateAll((els) =>
-				els.some((e) => e.scrollWidth > e.clientWidth + 1),
-			),
+			builtIn
+				.locator(".ag-header-cell, .ag-header-cell *")
+				.evaluateAll((els) => els.some((e) => e.scrollWidth > e.clientWidth + 1)),
 	);
 	await w.finding(
 		"#2370",
 		"Built-in statistics cut off their values at 1440 px",
 		async () =>
-			main.locator('[row-id] [col-id^="measure:"]').evaluateAll((els) =>
-				els.some((e) => [e, ...e.querySelectorAll("*")].some((c) => c.scrollWidth > c.clientWidth + 1)),
-			),
+			builtIn
+				.locator(".ag-cell, .ag-cell *")
+				.evaluateAll((els) => els.some((e) => e.scrollWidth > e.clientWidth + 1)),
 	);
 	await results("Custom constraints");
 	for (const [region, value] of [
@@ -576,10 +571,10 @@ export default async function (w: Walk) {
 	] as const) {
 		w.result(`Stage 2 ${region} charger dual`, await dual(`${region} charger ratio`), value, 1e-6);
 	}
-	await w.shot("33-stage-2-duals", cellOf(await constraintRow("SA charger ratio"), "dual"));
-	const avg2 = await chartValue("average_cost");
+	await w.shot("33-stage-2-duals", cellOf("SA charger ratio", "result:dual"));
+	const avg2 = await customValue("average_cost");
 	w.result("Stage 2 average cost", avg2.value, 100.512549, 1e-5);
-	const price2 = await chartValue("VIC_price");
+	const price2 = await customValue("VIC_price");
 	w.result("Stage 2 VIC mean price", price2.value, 97.886648, 1e-5);
 
 	// 14. Stage 3
@@ -605,7 +600,7 @@ export default async function (w: Walk) {
 
 	w.step(
 		"Read the HVDC sizes and the duals",
-		"With **Results** on, **Links** p_nom_opt holds each HVDC link's size; the duals are on **Custom constraints** and the two values on **Visualisation**.",
+		"**Links** p_nom_opt holds each HVDC link's size; the duals are on **Custom constraints** and the two custom statistics on **Statistics**.",
 	);
 	await results("Links");
 	for (const [link, mw] of [
@@ -624,16 +619,18 @@ export default async function (w: Walk) {
 	] as const) {
 		w.result(`Stage 3 ${region} charger dual`, await dual(`${region} charger ratio`), value, 1e-6);
 	}
-	await w.shot("38-stage-3-duals", cellOf(await constraintRow("VIC charger ratio"), "dual"));
-	const avg3 = await chartValue("average_cost");
+	await w.shot("38-stage-3-duals", cellOf("VIC charger ratio", "result:dual"));
+	const avg3 = await customValue("average_cost");
 	w.result("Stage 3 average cost", avg3.value, 92.999186, 1e-5);
+	await avg3.card.scrollIntoViewIfNeeded();
+	await expect(avg3.card.locator("p").first()).toHaveText(/\d/);
 	await w.shot("39-stage-3-average-cost", avg3.card);
-	const price3 = await chartValue("VIC_price");
+	const price3 = await customValue("VIC_price");
 	w.result("Stage 3 VIC mean price", price3.value, 89.725646, 1e-5);
 
 	w.step(
 		"Flows between regions",
-		"On **Links** with **Results** on, click the VIC-NSW row's p0 series. A negative p0 is flow from NSW to VIC. Upstream shows the season with a 7-day rolling mean; the chart here draws all 2,920 values.",
+		"On **Links**, click the VIC-NSW row's p0 series. A negative p0 is flow from NSW to VIC. Upstream shows the season with a 7-day rolling mean; the chart here draws all 2,920 values.",
 	);
 	await results("Links");
 	const p0 = await reveal("VIC-NSW", "p0");
@@ -642,8 +639,9 @@ export default async function (w: Walk) {
 	const chip = p0.getByRole("button").first();
 	if ((await chip.count()) > 0) await chip.click();
 	else await p0.click();
-	const flowPanel = main.getByRole("region", { name: "VIC-NSW" });
+	const flowPanel = page.getByRole("region", { name: "VIC-NSW" });
 	await expect(flowPanel).toContainText("2,920", { timeout: 60_000 });
+	await expect(flowPanel.getByRole("img", { name: /^p0 of VIC-NSW/ })).toBeVisible({ timeout: 60_000 });
 	await w.shot("41-vic-nsw-flow", flowPanel);
 	await w.finding(
 		"#1802",

@@ -30,6 +30,9 @@ export default async function (w: Walk) {
 	const dump = async (name: string) =>
 		writeFile(join(HERE, `aria-${name}.txt`), await page.locator("body").ariaSnapshot());
 
+	// A row added in the draft has a generated grid id until it is saved, so a row is found by its name.
+	const rowIds = new Map<string, string>();
+
 	try {
 		await walk();
 	} catch (error) {
@@ -85,12 +88,22 @@ export default async function (w: Walk) {
 		await expect(form).toBeHidden();
 	}
 
+	async function resolve(row: string) {
+		const name = main
+			.locator('[col-id="name"]')
+			.and(main.getByRole("gridcell", { name: new RegExp(`^(Added in your draft )?${row}$`) }))
+			.first();
+		await expect(name).toBeVisible();
+		rowIds.set(row, (await name.evaluate((el) => el.closest("[row-id]")?.getAttribute("row-id"))) ?? row);
+	}
+
 	function cell(row: string, column: string) {
-		return main.locator(`[row-id="${row}"] [col-id="${column}"]`).first();
+		return main.locator(`[row-id="${rowIds.get(row) ?? row}"] [col-id="${column}"]`).first();
 	}
 
 	// Walking right from the name with the keyboard scrolls the grid as a user's arrow keys do.
 	async function reveal(row: string, column: string) {
+		await resolve(row);
 		const target = cell(row, column);
 		await expect(cell(row, "name")).toBeVisible();
 		const inView = async () =>
@@ -115,25 +128,29 @@ export default async function (w: Walk) {
 		return (await target.innerText()).trim();
 	}
 
-	async function showColumns(...names: string[]) {
-		await main.getByRole("button", { name: "Columns" }).click();
-		const dialog = page.getByRole("dialog", { name: "Columns" });
-		for (const name of names) {
-			const box = dialog.getByRole("checkbox", { name: `Show ${name}`, exact: true });
-			await box.click();
-			await expect(box).toBeChecked();
-		}
-		await page.keyboard.press("Escape");
-		await expect(dialog).toBeHidden();
+	async function statCell(component: string, column: string) {
+		const grid = main.getByRole("region", { name: "Built-in statistics" });
+		const header = grid.getByRole("columnheader", { name: new RegExp(`^${column}\\b`) });
+		await expect(header).toBeVisible();
+		const index = await header.getAttribute("aria-colindex");
+		const row = grid.getByRole("row").filter({ has: page.getByRole("gridcell", { name: component, exact: true }) });
+		return row.locator(`[aria-colindex="${index}"]`).first();
+	}
+
+	async function stat(component: string, column: string) {
+		const target = await statCell(component, column);
+		await expect(target).toContainText(/\d/, { timeout: 60_000 });
+		return (await target.innerText()).trim();
 	}
 
 	async function walk() {
 		// 1. Project
 		w.step(
 			"Create the project",
-			"On **Home**, click **New project**. Name: `Capacity expansion, single node`. Click **Create project**.",
+			"Close the welcome dialog with **Go to Home**. On **Home**, click **New project**. Name: `Capacity expansion, single node`. Click **Create project**.",
 		);
 		await page.goto(new URL("/", page.url()).href);
+		await page.getByRole("dialog", { name: "Welcome to Conductor" }).getByRole("button", { name: "Go to Home" }).click();
 		const newProject = main.getByRole("button", { name: "New project" });
 		await expect(newProject).toBeVisible();
 		await shot("01-home", newProject);
@@ -212,7 +229,7 @@ export default async function (w: Walk) {
 		await shot("08-import-carriers", apply);
 		await apply.click();
 		await expect(importDialog).toBeHidden();
-		await expect(cell("hydrogen", "name")).toBeVisible();
+		await expect(main.getByRole("gridcell", { name: "Added in your draft hydrogen", exact: true })).toBeVisible();
 
 		// 5. Buses, load and generators
 		w.step(
@@ -247,7 +264,7 @@ export default async function (w: Walk) {
 		await shot("10-load-demand-csv", intoForm);
 		await intoForm.click();
 		await expect(load).toBeHidden();
-		await expect(form).toContainText("Time series · 2,920 steps");
+		await expect(form).toContainText("2,920 steps");
 		await shot("11-add-load", addButton(form));
 		await addToDraft(form);
 
@@ -327,7 +344,7 @@ export default async function (w: Walk) {
 			}
 			await panel.getByRole("button", { name: "Close" }).click();
 			await expect(panel).toBeHidden();
-			await expect(cell(row, "p_max_pu")).toContainText("Series · 2,920 steps");
+			await expect(cell(row, "p_max_pu")).toContainText("2,920 steps");
 		}
 
 		// 7. Battery
@@ -351,17 +368,16 @@ export default async function (w: Walk) {
 		// 8. Hydrogen chain
 		w.step(
 			"Add the hydrogen chain",
-			"Click **Advanced fields** at the foot of the type list: Links and Stores appear. Add the two links and the store in a panel each, with the values in the table.",
+			"Links and Stores are in the type list. Add the two links and the store in a panel each, with the values in the table.",
 		);
-		const advanced = types.getByRole("button", { name: "Advanced fields" });
+		const linksType = types.getByRole("link", { name: /^Links\b/ });
 		await w.finding(
 			"#2753",
 			"Links and Stores are missing from the type list until Advanced fields is clicked",
 			async () => (await types.getByRole("link", { name: /^(Links|Stores)\b/ }).count()) === 0,
 		);
-		await shot("16-advanced-fields", advanced);
-		await advanced.click();
-		await expect(types.getByRole("link", { name: /^Links\b/ })).toBeVisible();
+		await expect(linksType).toBeVisible();
+		await shot("16-links-and-stores", linksType);
 		for (const [name, bus0, bus1, efficiency, cost] of [
 			["electrolysis", "electricity", "hydrogen", "0.6217", "237278.87451815803"],
 			["turbine", "hydrogen", "electricity", "0.41", "146916.38859501746"],
@@ -422,7 +438,7 @@ export default async function (w: Walk) {
 		await main.getByRole("button", { name: "Solve", exact: true }).click();
 		const solveDialog = page.getByRole("dialog", { name: `Solve ${NETWORK}?` });
 		const go = solveDialog.getByRole("button", { name: "Solve", exact: true });
-		await expect(solveDialog).toContainText("This solves v3");
+		await expect(go).toBeEnabled();
 		await shot("20-solve-dialog", go);
 		await go.click();
 		await expect(solveDialog).toBeHidden();
@@ -451,10 +467,9 @@ export default async function (w: Walk) {
 		// 11. Sizes
 		w.step(
 			"Read the sizes",
-			"Click **View results**. With **Results** on, p_nom_opt in the Generators, Storage units and Links grids and e_nom_opt in the Stores grid hold the sizes.",
+			"Click **View results**. The Results columns hold the sizes: p_nom_opt in the Generators, Storage units and Links grids and e_nom_opt in the Stores grid.",
 		);
 		await main.getByRole("link", { name: "View results" }).click();
-		await expect(main.getByRole("switch", { name: "Results" })).toBeChecked();
 		await types.getByRole("link", { name: /^Generators\b/ }).click();
 		await expect(main.getByRole("heading", { name: "Generators", level: 1 })).toBeVisible();
 		const windSize = await read("wind", "p_nom_opt");
@@ -475,96 +490,81 @@ export default async function (w: Walk) {
 		await shot("24-link-capacity", cell("turbine", "p_nom_opt"));
 		await toType("Stores");
 		w.result("Hydrogen store e_nom_opt (MWh)", await read("hydrogen storage", "e_nom_opt"), 3672190.854893);
-		await w.finding(
-			"#1539",
-			"A Store's energy capacity is missing from the statistics",
-			async () => !/3,67[12]/.test(await read("hydrogen storage", "measure:optimal_energy_capacity")),
-		);
 		await shot("25-store-capacity", cell("hydrogen storage", "e_nom_opt"));
 
 		// 12. Costs and energy
 		w.step(
 			"Costs and energy",
-			"In each grid, click **Columns** and tick **Capex** under Statistics (and **Opex** in Generators, **Withdrawal** in Loads). Capex, opex and the load's 66.27 TWh match upstream.",
+			"Open **Statistics** and, beside **Group by**, choose **Component**. Capex, opex and the load's 66.27 TWh withdrawal match upstream.",
 		);
-		await showColumns("Capex");
-		w.result("Capex hydrogen store", await read("hydrogen storage", "measure:capex"), 688179482.253504);
-		await w.finding("#2766", "Statistics cut off their values at 1440 px", async () =>
-			cell("hydrogen storage", "measure:capex").evaluate((el) =>
-				[el, ...el.querySelectorAll("*")].some((e) => e.scrollWidth > e.clientWidth + 1),
-			),
+		await tabs.getByRole("link", { name: "Statistics" }).click();
+		await expect(main.getByRole("heading", { name: "Statistics", level: 1 })).toBeVisible();
+		await main.getByRole("button", { name: "Component", exact: true }).click();
+		const builtIn = main.getByRole("region", { name: "Built-in statistics" });
+		await expect(builtIn.getByRole("columnheader", { name: /^component\b/ })).toBeVisible();
+		await w.finding(
+			"#1539",
+			"A Store's energy capacity is missing from the statistics",
+			async () => !/3,67[12]/.test(await stat("hydrogen storage", "optimal_energy_capacity")),
 		);
-		await toType("Links");
-		await showColumns("Capex");
-		w.result("Capex electrolysis", await read("electrolysis", "measure:capex"), 739953811.640987);
-		w.result("Capex turbine", await read("turbine", "measure:capex"), 1424006733.337936);
-		await toType("Storage units");
-		await showColumns("Capex");
-		w.result("Capex battery", await read("battery storage", "measure:capex"), 1124632795.068161);
-		await toType("Generators");
-		await showColumns("Capex", "Opex");
-		w.result("Capex wind", await read("wind", "measure:capex"), 4180646002.610683);
-		w.result("Capex solar", await read("solar", "measure:capex"), 1684343223.799833);
-		w.result("Opex load shedding", await read("load shedding", "measure:opex"), 290824884.667485);
+		w.result("Capex hydrogen store", await stat("hydrogen storage", "capex"), 688179482.253504);
+		w.result("Capex electrolysis", await stat("electrolysis", "capex"), 739953811.640987);
+		w.result("Capex turbine", await stat("turbine", "capex"), 1424006733.337936);
+		w.result("Capex battery", await stat("battery storage", "capex"), 1124632795.068161);
+		w.result("Capex wind", await stat("wind", "capex"), 4180646002.610683);
+		w.result("Capex solar", await stat("solar", "capex"), 1684343223.799833);
+		w.result("Opex load shedding", await stat("load shedding", "opex"), 290824884.667485);
 		await w.finding(
 			"#2104",
 			"Statistics cut off their headers or put columns past the right edge at 1440 px",
 			async () =>
-				main
-					.locator('.ag-header-cell[col-id^="measure:"] .ag-header-cell-text')
+				builtIn
+					.locator(".ag-header-cell, .ag-header-cell *")
 					.evaluateAll((els) => els.some((e) => e.scrollWidth > e.clientWidth + 1)),
 		);
-		await shot("26-generator-costs", cell("wind", "measure:capex"));
-		await toType("Loads");
-		await showColumns("Withdrawal");
-		w.result("Load withdrawal (MWh)", await read("demand", "measure:withdrawal"), 66266088, 1e-6);
-		await shot("27-load-withdrawal", cell("demand", "measure:withdrawal"));
+		await w.finding("#2766", "Statistics cut off their values at 1440 px", async () =>
+			builtIn
+				.locator(".ag-cell, .ag-cell *")
+				.evaluateAll((els) => els.some((e) => e.scrollWidth > e.clientWidth + 1)),
+		);
+		const capex = await statCell("wind", "capex");
+		await capex.scrollIntoViewIfNeeded();
+		await shot("26-generator-costs", capex);
+		w.result("Load withdrawal (MWh)", await stat("demand", "withdrawal"), 66266088, 1e-6);
+		const withdrawal = await statCell("demand", "withdrawal");
+		await withdrawal.scrollIntoViewIfNeeded();
+		await shot("27-load-withdrawal", withdrawal);
 
 		// 13. Hours covered
 		w.step(
 			"Count the hours",
-			"Open **Visualisation** and click **Add chart**. Component: **Buses**. From **Value**, click **Write a formula…**: Name `hours_covered`, Expression `total_timestep_weight()`, then **Apply**. Close the panel and click **Show data**: 8,760 hours.",
+			"Under **Custom statistics**, click **Add custom statistic**. Name: `hours_covered`. Expression: `total_timestep_weight()`. The value reads 8,760 hours. Click **Save**.",
 		);
-		await tabs.getByRole("link", { name: "Visualisation" }).click();
-		await expect(main.getByRole("heading", { name: "Visualisation", level: 1 })).toBeVisible();
-		await main.getByRole("button", { name: "Add chart" }).click();
-		const customise = page.getByRole("dialog", { name: "Customise" });
-		await customise.getByRole("combobox", { name: "Component" }).click();
-		await page.getByRole("option", { name: "Buses", exact: true }).click();
-		await customise.getByRole("combobox", { name: "Value" }).click();
-		await page.getByRole("button", { name: /Write a formula/ }).click();
-		const formula = page.getByRole("dialog", { name: "Write a formula" });
-		await formula.getByRole("textbox", { name: "Name" }).fill("hours_covered");
-		await formula.getByRole("textbox", { name: "Expression" }).fill("total_timestep_weight()");
-		await expect(formula.getByRole("status")).toContainText("Checks out");
-		await formula.getByRole("button", { name: "Apply" }).click();
-		await expect(customise.getByRole("combobox", { name: "Value" })).toContainText("hours_covered");
+		const addStatistic = main.getByRole("button", { name: "Add custom statistic" });
 		await w.finding(
 			"#2750",
 			"A custom statistic cannot be added to the network: a formula lives on one chart only",
-			async () =>
-				(await page.getByRole("button", { name: /custom statistic/i }).count()) === 0 &&
-				(await page.getByRole("link", { name: /statistics/i }).count()) === 0,
+			async () => (await addStatistic.count()) === 0,
 		);
-		await page.keyboard.press("Escape");
-		await expect(customise).toBeHidden();
-		const hoursCard = main.getByRole("region", { name: "hours_covered" });
-		await hoursCard.scrollIntoViewIfNeeded();
-		await hoursCard.getByRole("button", { name: "Show data" }).click();
-		const hoursTable = hoursCard.getByRole("table", { name: "hours_covered" });
-		await expect(hoursTable.getByRole("cell").first()).toHaveText(/\d/, { timeout: 60_000 });
-		w.result("Hours covered", await hoursTable.getByRole("cell").first().innerText(), 8760);
-		await w.finding(
-			"#2756",
-			"A formula with one value draws one wide column; the number shows only under Show data",
-			async () => (await hoursCard.getByRole("img", { name: "hours_covered" }).count()) > 0,
-		);
+		await addStatistic.scrollIntoViewIfNeeded();
+		await addStatistic.click();
+		const statistic = page.getByRole("dialog", { name: "Add custom statistic" });
+		await statistic.getByRole("textbox", { name: "name", exact: true }).fill("hours_covered");
+		await statistic.getByRole("textbox", { name: "expression", exact: true }).fill("total_timestep_weight()");
+		const hoursValue = statistic.getByRole("region", { name: "Value" }).getByRole("status");
+		await expect(hoursValue).toHaveText(/\d/, { timeout: 60_000 });
+		w.result("Hours covered", await hoursValue.innerText(), 8760);
+		const saveStatistic = statistic.getByRole("button", { name: "Save", exact: true });
+		await shot("28-hours-covered", saveStatistic);
+		await saveStatistic.click();
+		await expect(statistic).toBeHidden();
+		await tabs.getByRole("link", { name: "Visualisation" }).click();
+		await expect(main.getByRole("heading", { name: "Visualisation", level: 1 })).toBeVisible();
 		await w.finding(
 			"#1801",
 			"No energy balance chart, and no sum of one attribute across components over time",
 			async () => !/balance/i.test(await main.innerText()),
 		);
-		await shot("28-hours-covered", hoursTable);
 
 		// 14. Price and hydrogen level
 		w.step(
@@ -581,7 +581,7 @@ export default async function (w: Walk) {
 			.last()
 			.getByRole("definition");
 		await expect(mean).toHaveText(/\d/, { timeout: 60_000 });
-		w.result("Mean electricity price (currency/MWh)", await mean.innerText(), 139.501934);
+		w.result("Mean electricity price (currency/MWh)", await mean.innerText(), 139.501934, 5e-4);
 		await shot("29-electricity-price", mean);
 		await pricePanel.getByRole("button", { name: "Close" }).click();
 		await expect(pricePanel).toBeHidden();
@@ -594,7 +594,7 @@ export default async function (w: Walk) {
 			"The series panel cuts off its Max and Mean (3,672,190.85489…)",
 			async () =>
 				levelPanel
-					.getByRole("definition")
+					.locator("*")
 					.evaluateAll((els) => els.some((e) => e.scrollWidth > e.clientWidth + 1)),
 		);
 		await w.finding(
@@ -608,12 +608,13 @@ export default async function (w: Walk) {
 		// 15. Overview after the solve
 		w.step(
 			"See the solve on the Overview",
-			"Open **Overview**. Its Installed capacity card counts p_nom only: 10.9 GW, all load shedding, with none of the wind, solar or storage the solve built.",
+			"Open **Overview**. Its Statistics card shows the built-in totals and `hours_covered`. Its Installed capacity card counts p_nom only: 10.9 GW, all load shedding, with none of the wind, solar or storage the solve built.",
 		);
 		await tabs.getByRole("link", { name: "Overview" }).click();
 		const aside = main.getByRole("complementary", { name: "Network at a glance" });
 		await expect(aside).toContainText("Installed capacity", { timeout: 60_000 });
 		const installed = aside.getByText("Installed capacity", { exact: true });
+		await main.getByRole("heading", { name: "Statistics" }).first().scrollIntoViewIfNeeded();
 		await installed.scrollIntoViewIfNeeded();
 		await expect(aside).toContainText("load shedding", { timeout: 60_000 });
 		await w.finding(

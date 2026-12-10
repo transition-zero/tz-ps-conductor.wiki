@@ -57,7 +57,7 @@ export default async function (w: Walk) {
 		await expect(banner.getByRole("button", { name: `Network ${name}, switch network` })).toBeVisible();
 	}
 
-	async function toTab(tab: "Overview" | "Components" | "Visualisation") {
+	async function toTab(tab: "Overview" | "Components" | "Statistics" | "Visualisation") {
 		await main.getByRole("navigation", { name: "Network" }).getByRole("link", { name: tab, exact: true }).click();
 	}
 
@@ -75,6 +75,17 @@ export default async function (w: Walk) {
 
 	const grid = (type: Plural) => main.getByRole("grid", { name: TYPE_LINK[type] });
 	const cellOf = (scope: Locator, row: string, column: string) => scope.locator(`[row-id="${row}"] [col-id="${column}"]`);
+
+	// A row added in a draft has a generated grid id, so a component's row is found by its name.
+	async function rowCell(scope: Locator, row: string, column: string) {
+		const name = scope
+			.locator('[col-id="name"]')
+			.and(scope.getByRole("gridcell", { name: new RegExp(`(^|\\s)${escape(row)}$`) }))
+			.first();
+		await expect(name).toBeVisible();
+		const id = await name.evaluate((el) => el.closest("[row-id]")?.getAttribute("row-id"));
+		return cellOf(scope, id ?? row, column).first();
+	}
 
 	// The form's sections open collapsed, and a collapsed one holds no fields.
 	async function openSections(form: Locator) {
@@ -106,21 +117,27 @@ export default async function (w: Walk) {
 		const form = page.getByRole("form", { name: `Add ${component.type}` });
 		await form.getByRole("textbox", { name: "Name", exact: true }).fill(component.name);
 		if (component.type !== "buses") {
-			await form.getByRole("combobox", { name: /^bus\b/ }).fill("bus");
-			await page.getByRole("option", { name: "bus", exact: true }).click();
+			// The form picks the only bus itself.
+			const bus = form.getByRole("combobox", { name: /^bus\b/ });
+			await expect(bus).toBeVisible();
+			const shown = await bus.evaluate((el) => (el instanceof HTMLInputElement ? el.value : (el.textContent ?? "")).trim());
+			if (shown !== "bus") {
+				await bus.fill("bus");
+				await page.getByRole("option", { name: "bus", exact: true }).click();
+			}
 		}
 		await fill(form, component.values, component.switches);
 		await hooks.afterFill?.(form);
 		await form.getByRole("button", { name: "Add to draft" }).click();
 		await expect(form).toBeHidden();
-		await expect(cellOf(grid(component.type), component.name, "name")).toBeVisible();
+		await rowCell(grid(component.type), component.name, "name");
 	}
 
 	async function edit(type: Plural, name: string, values: Values, switches: string[] = [], shot?: string) {
 		await toType(type);
-		await cellOf(grid(type), name, "name").click({ button: "right" });
+		await (await rowCell(grid(type), name, "name")).click({ button: "right" });
 		await page.getByRole("menuitem", { name: "Edit…" }).click();
-		const form = page.getByRole("form", { name: `Edit ${name}` });
+		const form = page.getByRole("form", { name, exact: true });
 		await fill(form, values, switches);
 		const apply = form.getByRole("button", { name: "Apply to draft" });
 		if (shot !== undefined) {
@@ -191,8 +208,8 @@ export default async function (w: Walk) {
 	// keys walk to the cell from the name, as a user scrolls.
 	async function openPanel(type: Plural, component: string, attribute: string, shot?: string) {
 		await toType(type);
-		const cell = cellOf(grid(type), component, attribute);
-		await cellOf(grid(type), component, "name").click();
+		const cell = await rowCell(grid(type), component, attribute);
+		await (await rowCell(grid(type), component, "name")).click();
 		const focused = () => page.evaluate(() => document.activeElement?.closest("[col-id]")?.getAttribute("col-id") ?? null);
 		for (let step = 0; step < 60 && (await focused()) !== attribute; step++) {
 			await page.keyboard.press("ArrowRight");
@@ -292,21 +309,36 @@ export default async function (w: Walk) {
 	async function chooseAttribute(attribute: string) {
 		const picker = main.getByRole("combobox", { name: "Attribute" });
 		await expect(picker).toBeVisible();
-		if (!(await picker.innerText()).startsWith(`${attribute} ·`)) {
+		// The trigger's text ends in its arrow, ▼.
+		if ((await picker.innerText()).replace(/\W+$/, "") !== attribute) {
 			await picker.click();
-			await page.getByRole("option", { name: new RegExp(`^${attribute} · `) }).click();
+			await page.getByRole("option", { name: attribute, exact: true }).click();
 		}
-		await expect(picker).toHaveText(new RegExp(`^${attribute} · `));
+		await expect(picker).toHaveText(new RegExp(`^${attribute}\\W*$`));
 		await expect(values().getByRole("gridcell").nth(1)).toContainText(/\d/);
 	}
 
 	const values = () => main.getByRole("grid", { name: "Values" });
 
+	async function statCell(component: string, column: string) {
+		const table = main.getByRole("region", { name: "Built-in statistics" });
+		const header = table.getByRole("columnheader", { name: new RegExp(`^${column}\\b`) });
+		await expect(header).toBeVisible();
+		const index = await header.getAttribute("aria-colindex");
+		const row = table.getByRole("row").filter({ has: page.getByRole("gridcell", { name: component, exact: true }) });
+		return row.locator(`[aria-colindex="${index}"]`).first();
+	}
+
+	async function stat(component: string, column: string) {
+		const target = await statCell(component, column);
+		await expect(target).toContainText(/\d/, { timeout: 60_000 });
+		return (await target.innerText()).trim();
+	}
+
 	async function download(): Promise<Record<string, number[]>> {
-		await main.getByRole("button", { name: "Download", exact: true }).click();
 		const [file] = await Promise.all([
 			page.waitForEvent("download"),
-			page.getByRole("menuitem", { name: /^CSV of the/ }).click(),
+			main.getByRole("button", { name: "Download CSV", exact: true }).click(),
 		]);
 		const text = await readFile(await file.path(), "utf8");
 		const [header, ...rows] = text.trim().split(/\r?\n/).map((line) => line.split(","));
@@ -361,8 +393,12 @@ export default async function (w: Walk) {
 		);
 
 	// 1. Create the project
-	w.step("Create the project", "On **Home**, click **New project**. Name: `Unit commitment`. Click **Create project**.");
+	w.step(
+		"Create the project",
+		"Close the welcome dialog with **Go to Home**. On **Home**, click **New project**. Name: `Unit commitment`. Click **Create project**.",
+	);
 	await page.goto(new URL("/", page.url()).href);
+	await page.getByRole("dialog", { name: "Welcome to Conductor" }).getByRole("button", { name: "Go to Home" }).click();
 	await main.getByRole("button", { name: "New project" }).click();
 	const projectDialog = page.getByRole("dialog", { name: "New project" });
 	await projectDialog.getByLabel("Name").fill(PROJECT);
@@ -492,7 +528,8 @@ export default async function (w: Walk) {
 			return copyBox.y > idBox.y + idBox.height / 2;
 		});
 		const log = main.getByRole("log", { name: "Solver log" });
-		await expect(log).toContainText("objective");
+		// The solving report's last lines end the log.
+		await expect(log).toContainText("(objective)", { timeout: 60_000 });
 		await w.finding(
 			"#2762",
 			"The Default algorithm passes solver=hipo, and a unit commitment solve logs that HiGHS ignores it",
@@ -503,7 +540,7 @@ export default async function (w: Walk) {
 	// 7. Read the commitment
 	w.step(
 		"Read the commitment",
-		"Click **View results**, open **Generators**, and in **Columns** tick status, start_up and shut_down. Click the p column's **2 series** link: the series page shows each generator's output over time, and its **Attribute** picker switches to status and start_up.",
+		"Click **View results**, open **Generators**, open the columns menu (it reads **Default**) and tick status, start_up and shut_down. Click the p column's **2 series** link: the series page shows each generator's output over time, and the attribute in its breadcrumb, **p**, is a picker that switches to status and start_up.",
 	);
 	await toResults();
 	{
@@ -515,6 +552,7 @@ export default async function (w: Walk) {
 			"Status, Start-up and Shut-down are off in the default columns",
 			async () => !(await status.isChecked()),
 		);
+		await status.scrollIntoViewIfNeeded();
 		await w.shot("12-columns", status);
 		for (const name of ["Show Status", "Show Start-up", "Show Shut-down"]) {
 			await page.getByRole("checkbox", { name, exact: true }).check();
@@ -615,7 +653,7 @@ export default async function (w: Walk) {
 	// 10. Start-up and shut-down costs
 	w.step(
 		"Start-up and shut-down costs",
-		"**Make a copy…** of `Minimum down time`, named `Start-up and shut-down costs`. Edit coal: down_time_before 0, start_up_cost 5000; gas: shut_down_cost 25. Solve: objective 491,025. In the results' **Columns**, tick Opex, Start-up opex and Shut-down opex under Statistics.",
+		"**Make a copy…** of `Minimum down time`, named `Start-up and shut-down costs`. Edit coal: down_time_before 0, start_up_cost 5000; gas: shut_down_cost 25. Solve: objective 491,025. Open **Statistics** and, beside **Group by**, choose **Component**.",
 	);
 	await makeCopy("Minimum down time", "Start-up and shut-down costs");
 	await edit("generators", "coal", { down_time_before: "0", start_up_cost: "5000" });
@@ -626,69 +664,57 @@ export default async function (w: Walk) {
 	await compare("start_up", { coal: [0, 0, 1, 0] });
 	await compare("shut_down", { coal: [1, 0, 0, 0], gas: [0, 0, 1, 0] });
 	{
-		await main.getByRole("navigation", { name: /breadcrumb/i }).getByRole("link", { name: "Generators" }).click();
-		await expect(grid("generators")).toBeVisible();
-		await main.getByRole("button", { name: "Columns" }).click();
-		const statistics = page.getByRole("group", { name: "Statistics" });
+		await toTab("Statistics");
+		await expect(main.getByRole("heading", { name: "Statistics", level: 1 })).toBeVisible();
+		await main.getByRole("button", { name: "Component", exact: true }).click();
+		const builtIn = main.getByRole("region", { name: "Built-in statistics" });
+		await expect(builtIn.getByRole("columnheader", { name: /^component\b/ })).toBeVisible();
 		await w.finding("#1804", "Built-in opex mixes start-up and shut-down costs with fuel cost", async () =>
-			(await statistics.getByRole("checkbox", { name: "Show Start-up opex", exact: true }).count()) === 0,
+			(await builtIn.getByRole("columnheader", { name: /^start_up_opex\b/ }).count()) === 0,
 		);
-		for (const name of ["Show Opex", "Show Start-up opex", "Show Shut-down opex"]) {
-			await statistics.getByRole("checkbox", { name, exact: true }).check();
-		}
-		await w.shot("21-statistics-columns", statistics);
-		await page.keyboard.press("Escape");
-		const measure = async (component: string, id: string) => {
-			const cell = cellOf(grid("generators"), component, `measure:${id}`);
-			await cell.scrollIntoViewIfNeeded();
-			await expect(cell).toContainText(/\d/, { timeout: 30_000 });
-			return (await cell.innerText()).trim();
-		};
-		const coalStartUp = await measure("coal", "start_up_opex");
-		const gasShutDown = await measure("gas", "shut_down_opex");
-		const coalOpex = await measure("coal", "opex");
-		const gasOpex = await measure("gas", "opex");
+		const coalStartUp = await stat("coal", "start_up_opex");
+		const gasShutDown = await stat("gas", "shut_down_opex");
+		const coalOpex = await stat("coal", "opex");
+		const gasOpex = await stat("gas", "opex");
 		await w.finding("#2104", "Statistics cut off their headers", async () =>
-			main.locator('.ag-header-cell[col-id^="measure:"] .ag-header-cell-text').evaluateAll((labels) =>
-				labels.some((label) => label.scrollWidth > label.clientWidth + 1),
-			),
+			builtIn
+				.locator(".ag-header-cell, .ag-header-cell *")
+				.evaluateAll((els) => els.some((e) => e.scrollWidth > e.clientWidth + 1)),
 		);
-		await w.shot("22-statistics", cellOf(grid("generators"), "coal", "measure:start_up_opex"));
+		const startUpCell = await statCell("coal", "start_up_opex");
+		await startUpCell.scrollIntoViewIfNeeded();
+		await w.shot("21-statistics", startUpCell);
 		w.result("Start-up and shut-down costs: coal start-up opex", coalStartUp, 5000);
 		w.result("Start-up and shut-down costs: gas shut-down opex", gasShutDown, 25);
 		w.result("Start-up and shut-down costs: coal opex", coalOpex, 225000);
 		w.result("Start-up and shut-down costs: gas opex", gasOpex, 266025);
 	}
 
-	// 10b. Count the start-ups with a formula
+	// 11. Count the start-ups with a custom statistic
 	w.step(
 		"Count coal's start-ups",
-		"Open **Visualisation** and click **Add chart**. Component: Generators. In **Value**, click **Write a formula…**, name it `coal_start_ups`, type `sum(Generator[\"coal\"].start_up)` and click **Apply**. **Show data** on the new chart reads 1.",
+		"Under **Custom statistics**, click **Add custom statistic**. Name: `coal_start_ups`. Expression: `sum(Generator[\"coal\"].start_up)`. The value reads 1. Click **Save**.",
 	);
 	{
-		await toTab("Visualisation");
-		await main.getByRole("button", { name: "Add chart" }).click();
-		const options = page.getByRole("dialog", { name: "Customise" });
-		await options.getByLabel("Component", { exact: true }).click();
-		await page.getByRole("option", { name: "Generators", exact: true }).click();
-		await options.getByLabel("Value", { exact: true }).click();
-		await page.getByRole("button", { name: "Write a formula…" }).click();
-		const formula = page.getByRole("dialog", { name: "Write a formula" });
-		await formula.getByRole("textbox", { name: "Name" }).fill("coal_start_ups");
-		await formula.getByRole("textbox", { name: "Expression" }).fill('sum(Generator["coal"].start_up)');
-		await expect(formula.getByText("Checks out")).toBeVisible();
-		const apply = formula.getByRole("button", { name: "Apply" });
-		await w.shot("23-formula", apply);
-		await apply.click();
-		await page.keyboard.press("Escape");
-		await expect(page.getByRole("dialog", { name: "Customise" })).toBeHidden();
-		const chart = main.getByRole("region", { name: "coal_start_ups" });
-		await chart.scrollIntoViewIfNeeded();
-		await chart.getByRole("button", { name: "Show data" }).click();
-		const table = chart.getByRole("table", { name: "coal_start_ups" });
-		await expect(table.getByRole("cell").first()).toContainText(/\d/);
-		await w.shot("24-start-ups", table);
-		w.result("Start-up and shut-down costs: coal_start_ups", await table.getByRole("cell").first().innerText(), 1);
+		const before = await banner.innerText();
+		const addStatistic = main.getByRole("button", { name: "Add custom statistic" });
+		await addStatistic.scrollIntoViewIfNeeded();
+		await w.shot("22-add-custom-statistic", addStatistic);
+		await addStatistic.click();
+		const statistic = page.getByRole("dialog", { name: "Add custom statistic" });
+		await statistic.getByRole("textbox", { name: "name", exact: true }).fill("coal_start_ups");
+		await statistic.getByRole("textbox", { name: "expression", exact: true }).fill('sum(Generator["coal"].start_up)');
+		const value = statistic.getByRole("region", { name: "Value" }).getByRole("status");
+		await expect(value).toHaveText(/\d/, { timeout: 60_000 });
+		w.result("Start-up and shut-down costs: coal_start_ups", await value.innerText(), 1);
+		const save = statistic.getByRole("button", { name: "Save", exact: true });
+		await w.shot("23-coal-start-ups", save);
+		await save.click();
+		await expect(statistic).toBeHidden();
+		const saved = main.getByText("coal_start_ups", { exact: true }).first();
+		await expect(saved).toBeVisible();
+		await saved.evaluate((el) => el.scrollIntoView({ block: "center" }));
+		await w.shot("24-custom-statistics", saved);
 		await w.finding("#2106", "Adding a statistic saves a version titled replace derived values", async () =>
 			/replace derived values/.test(await banner.innerText()),
 		);
@@ -765,7 +791,7 @@ export default async function (w: Walk) {
 	await solve(1675000);
 	{
 		await toResults();
-		const cell = cellOf(grid("generators"), "coal", "p_nom_opt");
+		const cell = await rowCell(grid("generators"), "coal", "p_nom_opt");
 		await expect(cell).toContainText(/\d/);
 		await w.shot("29-p-nom-opt", cell);
 		w.result("Ramp limits with expansion: coal p_nom_opt", await cell.innerText(), 5000);

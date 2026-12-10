@@ -32,7 +32,7 @@ here they are hours from 1 January 2026, which does not change the answer.
 
 ### 1. Create the project
 
-On **Home**, click **New project**. Name: `Unit commitment`. Click **Create project**.
+Close the welcome dialog with **Go to Home**. On **Home**, click **New project**. Name: `Unit commitment`. Click **Create project**.
 
 ![New project](images/walkthroughs/pypsa-unit-commitment/01-new-project.png)
 
@@ -40,7 +40,7 @@ On **Home**, click **New project**. Name: `Unit commitment`. Click **Create proj
 
 On the project page, click **New network**. Name: `Minimum part load`. Under **Time axis**, choose **Define**: from 1 Jan 2026 00:00, for 4 hours, hourly. Click **Create network**.
 
-The dialog offers no framework choice; a new network is PyPSA.
+The dialog's **Framework** is PyPSA already.
 
 ![New network](images/walkthroughs/pypsa-unit-commitment/02-new-network.png)
 
@@ -48,15 +48,27 @@ The dialog offers no framework choice; a new network is PyPSA.
 
 Open **Components**. For each type, **More ways to add → Add in a panel…** opens a form; fill in the values in the table and click **Add to draft**. **committable** is a switch in the form's **Unit commitment** section.
 
-| Type | Name | Bus | Values |
-|---|---|---|---|
-| Bus | bus | | |
-| Load | load | bus | (series in step 5) |
-| Generator | coal | bus | p_nom 10000, marginal_cost 20, p_min_pu 0.3, committable on |
-| Generator | gas | bus | p_nom 1000, marginal_cost 70, p_min_pu 0.1, committable on |
+The form picks the network's only bus itself. The unit commitment fields give their unit
+as timesteps, and the form has no initial_status field.
 
-The form's sections open collapsed. The unit commitment fields give their unit as
-timesteps, and the form has no initial_status field.
+Bus:
+
+| Name |
+|---|
+| bus |
+
+Load (its p_set series comes in step 5):
+
+| Name |
+|---|
+| load |
+
+Generators:
+
+| Name | p_nom (MW) | marginal_cost (currency/MWh) | p_min_pu | committable |
+|---|---|---|---|---|
+| coal | 10000 | 20 | 0.3 | on |
+| gas | 1000 | 70 | 0.1 | on |
 
 ![Add coal](images/walkthroughs/pypsa-unit-commitment/03-add-coal.png)
 
@@ -85,9 +97,10 @@ selected cell replaces its value, and Escape cancels an edit without closing the
 
 Click **Solve**. The Method is **Optimize**, the Solver HiGHS and the Algorithm Default. Click **Solve**: the Solve page follows the run, which succeeds with objective 356,000.
 
-The Method list holds Optimize, Power flow, Fix optimal capacities and Fix optimal
-dispatch. None is a rolling horizon. The log shows that the Default algorithm passes
-`solver: hipo`, which HiGHS ignores for a mixed-integer problem with a warning.
+The Method list holds Optimize and Power flow; Fix optimal capacities and Fix optimal
+dispatch are ticks under **After the solve**. None is a rolling horizon. The log shows
+that the Default algorithm passes `solver: hipo`, which HiGHS ignores for a
+mixed-integer problem with a warning.
 
 ![Solve methods](images/walkthroughs/pypsa-unit-commitment/09-solve-methods.png)
 
@@ -97,10 +110,10 @@ dispatch. None is a rolling horizon. The log shows that the Default algorithm pa
 
 ### 7. Read the commitment
 
-Click **View results**, open **Generators**, and in **Columns** tick status, start_up and shut_down. Click the p column's **2 series** link: the series page shows each generator's output over time, and its **Attribute** picker switches to status and start_up.
+Click **View results**, open **Generators**, open the columns menu (it reads **Default**) and tick status, start_up and shut_down. Click the p column's **2 series** link: the series page shows each generator's output over time, and the attribute in its breadcrumb, **p**, is a picker that switches to status and start_up.
 
-status, start_up and shut_down are off in the default columns; only p is shown of the
-time-series outputs. Each value is read with the series page's **Download → CSV**.
+status, start_up and shut_down are off in the default columns. Each value is read with
+the series page's **Download CSV**.
 
 ![Columns](images/walkthroughs/pypsa-unit-commitment/12-columns.png)
 
@@ -140,40 +153,47 @@ together (Draft · 2 changes), and one **Save version** saves both.
 
 ### 10. Start-up and shut-down costs
 
-**Make a copy…** of `Minimum down time`, named `Start-up and shut-down costs`. Edit coal: down_time_before 0, start_up_cost 5000; gas: shut_down_cost 25. Solve: objective 491,025. In the results' **Columns**, tick Opex, Start-up opex and Shut-down opex under Statistics.
+**Make a copy…** of `Minimum down time`, named `Start-up and shut-down costs`. Edit coal: down_time_before 0, start_up_cost 5000; gas: shut_down_cost 25. Solve: objective 491,025. Open **Statistics** and, beside **Group by**, choose **Component**.
 
 Now start_up and shut_down are the events: coal start_up 0, 0, 1, 0; gas shut_down 0, 0,
-1, 0. **Start-up opex** and **Shut-down opex** split those costs out of Opex: coal's
+1, 0. **start_up_opex** and **shut_down_opex** split those costs out of opex: coal's
 opex, 225,000, is 220,000 of fuel plus the 5,000 start-up.
 
-![Statistics columns](images/walkthroughs/pypsa-unit-commitment/21-statistics-columns.png)
-
-![Statistics](images/walkthroughs/pypsa-unit-commitment/22-statistics.png)
+![Statistics](images/walkthroughs/pypsa-unit-commitment/21-statistics.png)
 
 ### 11. Count coal's start-ups
 
-Open **Visualisation** and click **Add chart**. Component: Generators. In **Value**, click **Write a formula…**, name it `coal_start_ups`, type `sum(Generator["coal"].start_up)` and click **Apply**. **Show data** on the new chart reads 1.
+Under **Custom statistics**, click **Add custom statistic**. Name: `coal_start_ups`. Expression: `sum(Generator["coal"].start_up)`. The value reads 1. Click **Save**.
 
-Adding the chart saves no new version.
+Saving the statistic saves a new version, `Add custom statistic coal_start_ups`, and keeps
+the results.
 
-![Formula](images/walkthroughs/pypsa-unit-commitment/23-formula.png)
+![Add custom statistic](images/walkthroughs/pypsa-unit-commitment/22-add-custom-statistic.png)
 
-![Start-ups](images/walkthroughs/pypsa-unit-commitment/24-start-ups.png)
+![coal_start_ups](images/walkthroughs/pypsa-unit-commitment/23-coal-start-ups.png)
+
+![Custom statistics](images/walkthroughs/pypsa-unit-commitment/24-custom-statistics.png)
 
 ### 12. Time-varying start-up and shut-down costs
 
 New network `Time-varying start-up costs`, 5 hours, with a bus, a load and two committable generators. Add series for the load's p_set and for cheap-committable's start_up_cost and shut_down_cost, and type them in. Solve: objective 40. cheap-committable starts where starting is free.
 
-| Name | Values |
-|---|---|
-| cheap-committable | committable, p_nom 10, marginal_cost 0, p_min_pu 0.01, stand_by_cost 10, up_time_before 0, down_time_before 0 |
-| expensive-fallback | committable, p_nom 10, marginal_cost 100, start_up_cost 0.1, shut_down_cost 0.1 |
+Generators:
 
-| Series | Values |
-|---|---|
-| load p_set | 0, 0.1, 10, 0.1, 0.1 |
-| cheap-committable start_up_cost | 0, 0, 100, 100, 100 |
-| cheap-committable shut_down_cost | 100, 100, 100, 100, 0 |
+| Name | committable | p_nom (MW) | marginal_cost (currency/MWh) | p_min_pu | stand_by_cost (currency/h) | up_time_before | down_time_before | start_up_cost (currency) | shut_down_cost (currency) |
+|---|---|---|---|---|---|---|---|---|---|
+| cheap-committable | on | 10 | 0 | 0.01 | 10 | 0 | 0 | | |
+| expensive-fallback | on | 10 | 100 | | | | | 0.1 | 0.1 |
+
+Series:
+
+| Timestep | load p_set (MW) | cheap-committable start_up_cost (currency) | cheap-committable shut_down_cost (currency) |
+|---|---|---|---|
+| 2026-01-01 00:00 | 0 | 0 | 100 |
+| 2026-01-01 01:00 | 0.1 | 0 | 100 |
+| 2026-01-01 02:00 | 10 | 100 | 100 |
+| 2026-01-01 03:00 | 0.1 | 100 | 100 |
+| 2026-01-01 04:00 | 0.1 | 100 | 0 |
 
 The grid draws only the columns near its view; moving right from the name cell with the
 arrow keys brings start_up_cost into view, where **Add series** appears.
@@ -186,12 +206,19 @@ arrow keys brings start_up_cost into view, where **Add series** appears.
 
 New network `Ramp limits`, 6 hours. Neither generator is committable; coal has ramp_limit_up 0.1 and ramp_limit_down 0.2, in the form's **Operation** section. Type the load and solve: objective 950,000. Coal climbs 1,000 MW a timestep and falls 2,000 MW.
 
-| Name | Values |
-|---|---|
-| coal | p_nom 10000, marginal_cost 20, ramp_limit_up 0.1, ramp_limit_down 0.2 |
-| gas | p_nom 4000, marginal_cost 70 |
+| Name | p_nom (MW) | marginal_cost (currency/MWh) | ramp_limit_up | ramp_limit_down |
+|---|---|---|---|---|
+| coal | 10000 | 20 | 0.1 | 0.2 |
+| gas | 4000 | 70 | | |
 
-Load p_set: 4000, 7000, 7000, 7000, 7000, 3000.
+| Timestep | load p_set (MW) |
+|---|---|
+| 2026-01-01 00:00 | 4000 |
+| 2026-01-01 01:00 | 7000 |
+| 2026-01-01 02:00 | 7000 |
+| 2026-01-01 03:00 | 7000 |
+| 2026-01-01 04:00 | 7000 |
+| 2026-01-01 05:00 | 3000 |
 
 ![Coal dispatch with ramp limits](images/walkthroughs/pypsa-unit-commitment/27-ramp-coal-p.png)
 
@@ -211,14 +238,24 @@ significant figures only; the exact value, 1,675,000, is in the solver log.
 
 New network `Ramp limits at start-up and shut-down`, 7 hours. Coal is committable, with ramp_limit_start_up 0.1 and ramp_limit_shut_down 0.15. Type the load and solve: the objective reads 1.149 × 10⁶. Coal starts at 1,000 MW and holds 1,500 MW before it shuts down.
 
-| Name | Values |
-|---|---|
-| coal | committable, p_nom 10000, marginal_cost 20, p_min_pu 0.05, ramp_limit_up 0.2, ramp_limit_down 0.25, ramp_limit_start_up 0.1, ramp_limit_shut_down 0.15 |
-| gas | p_nom 10000, marginal_cost 70 |
+| Name | committable | p_nom (MW) | marginal_cost (currency/MWh) | p_min_pu | ramp_limit_up | ramp_limit_down | ramp_limit_start_up | ramp_limit_shut_down |
+|---|---|---|---|---|---|---|---|---|
+| coal | on | 10000 | 20 | 0.05 | 0.2 | 0.25 | 0.1 | 0.15 |
+| gas | | 10000 | 70 | | | | | |
 
-Load p_set: 0, 200, 7000, 7000, 7000, 2000, 0. Upstream also sets `initial_status=0` on
-coal. PyPSA 1.4.0 has no such attribute and ignores it, so the answer is the same without
-it; up_time_before and down_time_before set the state before the first timestep.
+| Timestep | load p_set (MW) |
+|---|---|
+| 2026-01-01 00:00 | 0 |
+| 2026-01-01 01:00 | 200 |
+| 2026-01-01 02:00 | 7000 |
+| 2026-01-01 03:00 | 7000 |
+| 2026-01-01 04:00 | 7000 |
+| 2026-01-01 05:00 | 2000 |
+| 2026-01-01 06:00 | 0 |
+
+Upstream also sets `initial_status=0` on coal. PyPSA 1.4.0 has no such attribute and
+ignores it, so the answer is the same without it; up_time_before and down_time_before set
+the state before the first timestep.
 
 ![Coal dispatch with start-up ramps](images/walkthroughs/pypsa-unit-commitment/30-start-up-ramp-p.png)
 
@@ -226,10 +263,10 @@ it; up_time_before and down_time_before set the state before the first timestep.
 
 New network `Rolling horizon`, 30 hours, with committable coal and gas as in the table. Type the load, 4000, 5000, 700, 800, 4000 six times, and solve: the objective reads 2.227 × 10⁶. The UI solves all 30 timesteps as one problem; upstream solves six overlapping windows.
 
-| Name | Values |
-|---|---|
-| coal | committable, p_nom 10000, marginal_cost 20, p_min_pu 0.3, min_up_time 3, min_down_time 2, up_time_before 1, ramp_limit_up 1, ramp_limit_down 1, ramp_limit_start_up 1, ramp_limit_shut_down 1, start_up_cost 200, shut_down_cost 150 |
-| gas | committable, p_nom 1000, marginal_cost 70, p_min_pu 0.1, min_up_time 3, up_time_before 2, start_up_cost 50, shut_down_cost 20 |
+| Name | committable | p_nom (MW) | marginal_cost (currency/MWh) | p_min_pu | min_up_time | min_down_time | up_time_before | ramp_limit_up | ramp_limit_down | ramp_limit_start_up | ramp_limit_shut_down | start_up_cost (currency) | shut_down_cost (currency) |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| coal | on | 10000 | 20 | 0.3 | 3 | 2 | 1 | 1 | 1 | 1 | 1 | 200 | 150 |
+| gas | on | 1000 | 70 | 0.1 | 3 | | 2 | | | | | 50 | 20 |
 
 ![Rolling horizon load](images/walkthroughs/pypsa-unit-commitment/31-rolling-load.png)
 
@@ -250,43 +287,69 @@ Under **Advanced → PyPSA** switching on **Linearised unit commitment** also tu
 
 ## Results
 
-"Status" is each committable generator's on/off series, read from the series page's
-**Download → CSV**.
+Each series is read from the series page's **Download CSV**. For a series, the row gives
+the largest difference between the UI's value and upstream's at any timestep, so 0 is an
+exact match; the series themselves are listed below the table.
 
-| Case | Quantity | Value |
-|---|---|---|
-| Minimum part load | Objective | 356,000 |
-| | coal p / status | 4000, 6000, 5000, 0 / 1, 1, 1, 0 |
-| | gas p / status | 0, 0, 0, 800 / 0, 0, 0, 1 |
-| Minimum up time | Objective | 306,150 |
-| | coal p / status | 3900, 0, 4900, 3000 / 1, 0, 1, 1 |
-| | gas p / status | 100, 800, 100, 0 / 1, 1, 1, 0 |
-| Minimum down time | Objective | 486,000 |
-| | coal p / status | 0, 0, 3000, 8000 / 0, 0, 1, 1 |
-| | gas p / status | 3000, 800, 0, 0 / 1, 1, 0, 0 |
-| Start-up and shut-down costs | Objective | 491,025 |
-| | coal start_up / shut_down | 0, 0, 1, 0 / 1, 0, 0, 0 |
-| | gas shut_down | 0, 0, 1, 0 |
-| | coal Start-up opex / gas Shut-down opex | 5,000 / 25 |
-| | coal / gas Opex | 225,000 / 266,025 |
-| | coal_start_ups (formula chart) | 1 |
-| Time-varying costs | Objective | 40 |
-| | cheap-committable start_up / shut_down | 1, 1, 0, 0, 0 / 0, 0, 0, 0, 1 |
-| Ramp limits | Objective | 950,000 |
-| | coal p | 4000, 5000, 6000, 7000, 5000, 3000 |
-| | gas p | 0, 2000, 1000, 0, 2000, 0 |
-| Ramp limits with expansion | Objective | 1.675 × 10⁶ (1,675,000 in the solver log) |
-| | coal p_nom_opt | 5,000 MW |
-| | coal p | 4000, 4500, 5000, 5000, 4000, 3000 |
-| Ramp limits at start-up and shut-down | Objective | 1.149 × 10⁶ (1,149,000 in the solver log) |
-| | coal p / status | 0, 0, 1000, 3000, 4000, 1500, 0 / 0, 0, 1, 1, 1, 1, 0 |
-| | gas p | 0, 200, 6000, 4000, 3000, 500, 0 |
-| Rolling horizon, one window | Objective | 2.227 × 10⁶ |
-| | coal status | 1, 1, 0, 0, then 1, 1, 1, 0, 0 five times, then 1 |
-| | Objective with MIP gap 0.5, same version | 2.227 × 10⁶ |
+| Quantity | Conductor | Upstream | Match |
+|---|---|---|---|
+| Minimum part load: objective | 356,000 | 356000 | yes |
+| Minimum part load: coal p, largest difference (MW) | 0 | 0 | yes |
+| Minimum part load: gas p, largest difference (MW) | 0 | 0 | yes |
+| Minimum part load: coal status, largest difference | 0 | 0 | yes |
+| Minimum part load: gas status, largest difference | 0 | 0 | yes |
+| Minimum part load: coal start_up, 1 with no cost, as upstream | 1 | 1 | yes |
+| Minimum up time: objective | 306,150 | 306150 | yes |
+| Minimum up time: coal status, largest difference | 0 | 0 | yes |
+| Minimum up time: gas status, largest difference | 0 | 0 | yes |
+| Minimum up time: coal p, largest difference (MW) | 0 | 0 | yes |
+| Minimum up time: gas p, largest difference (MW) | 0 | 0 | yes |
+| Minimum down time: objective | 486,000 | 486000 | yes |
+| Minimum down time: coal status, largest difference | 0 | 0 | yes |
+| Minimum down time: gas status, largest difference | 0 | 0 | yes |
+| Minimum down time: coal p, largest difference (MW) | 0 | 0 | yes |
+| Minimum down time: gas p, largest difference (MW) | 0 | 0 | yes |
+| Start-up and shut-down costs: objective | 491,025 | 491025 | yes |
+| Start-up and shut-down costs: coal start_up, largest difference | 0 | 0 | yes |
+| Start-up and shut-down costs: coal shut_down, largest difference | 0 | 0 | yes |
+| Start-up and shut-down costs: gas shut_down, largest difference | 0 | 0 | yes |
+| Start-up and shut-down costs: coal start_up_opex | 5,000 | 5000 | yes |
+| Start-up and shut-down costs: gas shut_down_opex | 25 | 25 | yes |
+| Start-up and shut-down costs: coal opex | 225,000 | 225000 | yes |
+| Start-up and shut-down costs: gas opex | 266,025 | 266025 | yes |
+| Start-up and shut-down costs: coal_start_ups | 1 | 1 | yes |
+| Time-varying costs: objective | 40 | 40 | yes |
+| Time-varying costs: cheap-committable start_up, largest difference | 0 | 0 | yes |
+| Time-varying costs: cheap-committable shut_down, largest difference | 0 | 0 | yes |
+| Ramp limits: objective | 950,000 | 950000 | yes |
+| Ramp limits: coal p, largest difference (MW) | 0 | 0 | yes |
+| Ramp limits: gas p, largest difference (MW) | 0 | 0 | yes |
+| Ramp limits with expansion: objective | 1.675 × 10⁶ | 1675000 | yes |
+| Ramp limits with expansion: coal p_nom_opt (MW) | 5,000 | 5000 | yes |
+| Ramp limits with expansion: coal p, largest difference (MW) | 0 | 0 | yes |
+| Ramp limits at start-up and shut-down: objective | 1.149 × 10⁶ | 1149000 | yes |
+| Ramp limits at start-up and shut-down: coal p, largest difference (MW) | 0 | 0 | yes |
+| Ramp limits at start-up and shut-down: gas p, largest difference (MW) | 0 | 0 | yes |
+| Ramp limits at start-up and shut-down: coal status, largest difference | 0 | 0 | yes |
+| Rolling horizon, one window: objective | 2.227 × 10⁶ | 2227450 | yes |
+| Rolling horizon, one window: coal status, largest difference | 0 | 0 | yes |
+| Rolling horizon, MIP gap 0.5, same version: objective | 2.227 × 10⁶ | 2227450 | yes |
+
+The series compared:
+
+- Minimum part load: coal p 4000, 6000, 5000, 0; gas p 0, 0, 0, 800; coal status 1, 1, 1, 0; gas status 0, 0, 0, 1.
+- Minimum up time: coal p 3900, 0, 4900, 3000; gas p 100, 800, 100, 0; coal status 1, 0, 1, 1; gas status 1, 1, 1, 0.
+- Minimum down time: coal p 0, 0, 3000, 8000; gas p 3000, 800, 0, 0; coal status 0, 0, 1, 1; gas status 1, 1, 0, 0.
+- Start-up and shut-down costs: coal start_up 0, 0, 1, 0; coal shut_down 1, 0, 0, 0; gas shut_down 0, 0, 1, 0.
+- Time-varying costs: cheap-committable start_up 1, 1, 0, 0, 0; shut_down 0, 0, 0, 0, 1.
+- Ramp limits: coal p 4000, 5000, 6000, 7000, 5000, 3000; gas p 0, 2000, 1000, 0, 2000, 0.
+- Ramp limits with expansion: coal p 4000, 4500, 5000, 5000, 4000, 3000.
+- Ramp limits at start-up and shut-down: coal p 0, 0, 1000, 3000, 4000, 1500, 0; gas p 0, 200, 6000, 4000, 3000, 500, 0; coal status 0, 0, 1, 1, 1, 1, 0.
+- Rolling horizon: coal status 1, 1, 0, 0, then 1, 1, 1, 0, 0 five times, then 1.
 
 In the time-varying case, cheap-committable's last hour can be on or off at the same cost:
-10 of stand-by cost, or 0.1 MW from expensive-fallback at 100, cost the same.
+10 of stand-by cost, or 0.1 MW from expensive-fallback at 100, cost the same. The UI has it
+off (status 0, 1, 1, 1, 0) where upstream has it on, so its status and p are not compared.
 
 > **💡 Key learnings**
 >
@@ -305,17 +368,3 @@ In the time-varying case, cheap-committable's last hour can be on or off at the 
 >   perfect foresight case. Here the 30 hours are solved as one window, with perfect
 >   foresight; on this short, repeating load the six windows of a rolling horizon would
 >   cost the same, but on a longer, less regular profile they need not.
-
-## Bugs
-
-- [#2762](https://github.com/transition-zero/tz-ps-conductor/issues/2762) The Default algorithm passes solver=hipo, which HiGHS ignores with a warning on every MIP solve (open)
-- [#2767](https://github.com/transition-zero/tz-ps-conductor/issues/2767) Start up and Shut down read 1 when they carry no cost, with no note (open)
-
-## Missing features
-
-- [#1413](https://github.com/transition-zero/tz-ps-conductor/issues/1413) Support PyPSA's other optimisation methods (rolling horizon, SCLOPF, MGA, AC power-flow check, …) (open)
-
-## Hard to do
-
-- [#2369](https://github.com/transition-zero/tz-ps-conductor/issues/2369) A run can give another optimum than PyPSA where the answer is not unique, with nothing to say so (open)
-- [#2754](https://github.com/transition-zero/tz-ps-conductor/issues/2754) The objective is shown to four significant figures only (open)

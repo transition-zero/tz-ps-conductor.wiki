@@ -7,6 +7,17 @@ const NETWORK = "Two-zone market";
 export default async function (w: Walk) {
 	const { page, expect } = w;
 	page.setDefaultTimeout(30_000);
+	const takeShot = w.shot.bind(w);
+	w.shot = async (name, highlight) => {
+		// Scroll-driven fade animations never finish, and the runner waits for them.
+		await page.evaluate(() =>
+			document
+				.getAnimations()
+				.filter((a) => !(a.timeline instanceof DocumentTimeline))
+				.forEach((a) => a.cancel()),
+		);
+		await takeShot(name, highlight);
+	};
 	const main = page.getByRole("main");
 	const tabs = main.getByRole("navigation", { name: "Network" });
 	const types = main.getByRole("navigation", { name: "Component types" });
@@ -30,6 +41,17 @@ export default async function (w: Walk) {
 		await more.click();
 		const item = page.getByRole("menuitem", { name: "Add in a panel…" });
 		if (shots !== undefined) {
+			await expect
+				.poll(() =>
+					item.evaluate((el) => {
+						let opacity = 1;
+						for (let e: Element | null = el; e !== null; e = e.parentElement) {
+							opacity *= Number(getComputedStyle(e).opacity);
+						}
+						return opacity;
+					}),
+				)
+				.toBe(1);
 			await w.shot(shots[1], item);
 		}
 		await item.click();
@@ -64,8 +86,11 @@ export default async function (w: Walk) {
 	// 1. Create the project
 	w.step(
 		"Create the project",
-		"On **Home**, click **New project**. Name: `Quickstart 1`. Click **Create project**.",
+		"Close the welcome dialog with **Go to Home**. On **Home**, click **New project**. Name: `Quickstart 1`. Click **Create project**.",
 	);
+	const welcome = page.getByRole("dialog", { name: "Welcome to Conductor" });
+	await welcome.getByRole("button", { name: "Go to Home" }).click();
+	await expect(welcome).toBeHidden();
 	const newProject = main.getByRole("button", { name: "New project" });
 	await expect(newProject).toBeVisible();
 	await w.shot("01-home", newProject);
@@ -262,13 +287,12 @@ export default async function (w: Walk) {
 	// 9. Read the prices, dispatch and flow
 	w.step(
 		"Read the prices, dispatch and flow",
-		"Click **View results**. Components opens with **Results** on, which adds the outputs as columns after the inputs. Read marginal_price on Buses, p on Generators, and p0 and p1 on Lines.",
+		"Click **View results**. Components opens with the run's outputs in a **Results** group of columns after the inputs. Read marginal_price on Buses, p on Generators, and p0 and p1 on Lines.",
 	);
 	await w.shot("15-view-results", viewResults);
 	await viewResults.click();
 	const buses = main.getByRole("grid", { name: "Buses" });
 	await expect(buses).toBeVisible();
-	await expect(main.getByRole("switch", { name: "Results" })).toBeChecked();
 	// The grid renders a few cells either side of its viewport and pins columns over its
 	// edges, so a rendered cell can still be hidden: this asks what is on top at the
 	// cell's centre.
@@ -337,30 +361,26 @@ export default async function (w: Walk) {
 	// 10. Show the congestion rent
 	w.step(
 		"Show the congestion rent",
-		"On Lines, open **Columns** and, under **Statistics**, tick **Congestion rent**. The column shows the line's congestion rent for the run.",
+		"Open **Statistics** and, beside **Group by**, choose **Component**. Read congestion_rent on the line_1 row.",
 	);
-	const columns = main.getByRole("button", { name: "Columns" });
-	await columns.click();
-	const chooser = page.getByRole("dialog", { name: "Columns" });
-	const rentBox = chooser.getByRole("checkbox", { name: "Show Congestion rent" });
-	await rentBox.scrollIntoViewIfNeeded();
-	await w.shot("19-columns-statistics", rentBox);
-	await rentBox.check();
-	await page.keyboard.press("Escape");
-	await expect(chooser).toBeHidden();
-	const rentColumn = await main
-		.locator('.ag-header-cell[col-id$="congestion_rent"]')
-		.first()
-		.getAttribute("col-id");
+	await tabs.getByRole("link", { name: "Statistics" }).click();
+	const groupBy = main.getByRole("group", { name: "Group by" });
+	const byComponent = groupBy.getByRole("button", { name: "Component", exact: true });
+	await w.shot("19-statistics", byComponent);
+	await byComponent.click();
+	const stats = main.getByRole("grid", { name: "Built-in statistics" });
+	const lineRow = stats.getByRole("row").filter({ hasText: "line_1" });
+	const rentCell = lineRow.locator('[col-id="measure:congestion_rent"]');
+	await expect(rentCell).toContainText(/\d/);
+	await rentCell.scrollIntoViewIfNeeded();
+	const rentHeader = stats.locator('.ag-header-cell[col-id="measure:congestion_rent"]');
+	const rentShown = (await rentCell.innerText()).trim();
 	await w.finding(
 		"#1714",
 		"No built-in congestion rent statistic",
-		async () => rentColumn === null,
+		async () => (await rentHeader.count()) === 0,
 	);
-	const rentShown = await read("line_1", rentColumn ?? "congestion_rent");
 	w.result("Congestion rent", rentShown, 6400.008, 1e-4);
-	const rentCell = main.locator(`[row-id="line_1"] [col-id="${rentColumn}"]`).first();
-	const rentHeader = main.locator(`.ag-header-cell[col-id="${rentColumn}"]`).first();
 	await w.finding(
 		"#2104",
 		"A built-in statistic's header is cut off at 1440 px",
@@ -386,22 +406,28 @@ export default async function (w: Walk) {
 	);
 	await w.shot("20-congestion-rent", rentCell);
 
-	// 11. Check the run summary
+	// 11. Check the results dashboard
 	w.step(
-		"Check the run summary",
-		"Open **Visualisation**. The run summary at the top shows the objective and the peak line loading of 100 %, since the line is congested.",
+		"Check the results dashboard",
+		"Open **Visualisation**, then the **Results** dashboard. The Objective card shows 39,450, and the Line loading card shows line_1 at 1, a loading of 100 %, since the line is congested.",
 	);
 	await tabs.getByRole("link", { name: "Visualisation" }).click();
-	const summary = main.getByRole("region", { name: "Run summary" });
-	const loading = summary.getByRole("figure", { name: "Peak line loading" });
-	await expect(loading).toContainText("%");
-	await expect(summary.getByRole("figure", { name: "Objective" })).toContainText(/\d/);
-	w.result("Peak line loading (%)", await loading.innerText().then((t) => t.replace(/^\D+/, "")), 100, 1e-4);
-	const curtailment = summary.getByRole("figure", { name: "Curtailment" });
+	await page.getByRole("tab", { name: "Results" }).click();
+	await expect(main.getByRole("figure", { name: "Objective" })).toContainText(/\d/);
+	const loading = main.getByRole("region", { name: "Line loading" });
+	await loading.scrollIntoViewIfNeeded();
+	await expect(loading.getByRole("img", { name: "Line loading" })).toBeVisible();
+	await expect(loading).toContainText("line_1");
+	const loadingShown = (await loading.innerText()).match(/\n([\d.]+)\nline_1\n/)?.[1] ?? "";
+	w.result("Peak line loading (fraction)", loadingShown, 1, 1e-4);
+	const curtailment = main.getByRole("region", { name: "Curtailment by carrier" });
+	await curtailment.scrollIntoViewIfNeeded();
+	await expect(curtailment.getByRole("img", { name: "Curtailment by carrier" })).toBeVisible();
 	await w.finding(
 		"#2747",
 		"The run summary calls the unused capacity of dispatchable generators Curtailment (2,000 MWh)",
-		async () => /[1-9][\d,]* MWh/.test(await curtailment.innerText()),
+		async () => /\n2k\n/.test(await curtailment.innerText()),
 	);
-	await w.shot("21-run-summary", loading);
+	await loading.scrollIntoViewIfNeeded();
+	await w.shot("21-line-loading", loading);
 }
