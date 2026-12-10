@@ -4,7 +4,7 @@
 constraint** is a linear rule the solver must keep, such as "wind supplies at least 30% of the
 load". A **custom statistic** is a formula over a solved run's results, such as a capacity
 factor. Both name components and attributes the same way, so what you learn for one works in
-the other. No expression runs code.
+the other. 
 
 ## Examples
 
