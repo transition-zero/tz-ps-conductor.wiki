@@ -96,13 +96,12 @@ Four generators with different buses and costs are quicker as a file. Download [
 
 `generators.csv`:
 
-```csv
-name,bus,p_nom,marginal_cost
-gen_A,zone_1,140,7.5
-gen_B,zone_1,285,6
-gen_C,zone_2,90,14
-gen_D,zone_3,85,10
-```
+| name | bus | p_nom | marginal_cost |
+|---|---|---|---|
+| gen_A | zone_1 | 140 | 7.5 |
+| gen_B | zone_1 | 285 | 6 |
+| gen_C | zone_2 | 90 | 14 |
+| gen_D | zone_3 | 85 | 10 |
 
 ![Import review with each row's values](images/walkthroughs/pypsa-quickstart-2/05-import-generators.png)
 
