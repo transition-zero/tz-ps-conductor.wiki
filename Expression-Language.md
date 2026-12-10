@@ -2,7 +2,7 @@
 
 [Home](Home)
 
-Written against [d5aad1f44](https://github.com/transition-zero/tz-ps-conductor/commit/d5aad1f44) on 20 Nov 2026.
+Written against [fdd69e8b6](https://github.com/transition-zero/tz-ps-conductor/commit/fdd69e8b6) on 10 Dec 2026.
 
 **In short.** Conductor has one small formula language, used in two places. A **custom
 constraint** is a linear rule the solver must keep, such as "wind supplies at least 30% of the
@@ -10,18 +10,78 @@ load". A **custom statistic** is a formula over a solved run's results, such as 
 factor. Both name components and attributes the same way, so what you learn for one works in
 the other. No expression runs code.
 
-```
-sum(Generator[carrier="wind"].p) >= 0.3 * sum(Load.p_set)
-sum(supply(Generator), over=time) / (optimal_capacity(Generator) * total_timestep_weight())
-```
+## Examples
 
-The first line is a constraint. The second is a statistic: each generator's capacity factor.
+Every example is written for a PyPSA network. The quoted names, such as `"Kendal"` and
+`"north"`, stand for the names of your own components and carriers.
+
+### Constraints on named components
+
+| Constraint | Expression |
+| --- | --- |
+| A cap on one generator's capacity | `Generator["Kendal"].p_nom <= 4000` |
+| A line built to at least a given size | `Line["north-south"].s_nom >= 500` |
+| A charger and a discharger sized together | `Link["charger"].p_nom == 0.95 * Link["discharger"].p_nom` |
+| A battery that holds four hours of its output | `Store["battery"].e_nom == 4 * Link["discharger"].p_nom` |
+| A minimum output for one generator, at each timestep | `Generator["gas-1"].p >= 0.4 * Generator["gas-1"].p_nom` |
+| An energy budget for one generator over the horizon | `sum(Generator["Kendal"].p) <= 20000000` |
+
+### Constraints across the system
+
+| Constraint | Expression |
+| --- | --- |
+| Wind and solar supply at least 25% of the load | `sum(Generator[carrier in ("wind", "solar")].p) >= 0.25 * sum(Load.p_set)` |
+| Wind and solar supply at most 70% of the load at each timestep | `sum(Generator[carrier in ("wind", "solar")].p, over=components) <= 0.7 * sum(Load.p_set, over=components)` |
+| A cap on gas energy | `sum(Generator[carrier="gas"].p) <= 1800` |
+| Coal generates no more than gas | `sum(Generator[carrier="coal"].p) <= sum(Generator[carrier="gas"].p)` |
+| A cap on emissions | `sum(Generator.p / Generator.efficiency * Generator.carrier.co2_emissions) <= 1000000` |
+| A cap on solar capacity in one region | `sum(Generator[carrier="solar", bus="south"].p_nom) <= 5000` |
+| Firm capacity 15% above the peak load | `sum(Generator[carrier not in ("wind", "solar")].p_nom) >= 1.15 * max(sum(Load.p_set, over=components))` |
+| Storage power of at least 10% of the wind and solar capacity | `sum(StorageUnit.p_nom) >= 0.1 * sum(Generator[carrier in ("wind", "solar")].p_nom)` |
+| Half of one region's load met by its own generators, at each timestep | `sum(Generator[bus="north"].p, over=components) >= 0.5 * sum(Load[bus="north"].p_set, over=components)` |
+| A minimum output for every gas generator, at each timestep | `Generator[carrier="gas"].p >= 0.3 * Generator[carrier="gas"].p_nom` |
+
+### Statistics for named components
+
+| Statistic | Expression |
+| --- | --- |
+| The energy one generator supplied | `sum(supply(Generator["Kendal"]))` |
+| One generator's capacity factor | `capacity_factor(Generator["Kendal"])` |
+| The capacity the solve added to one generator | `optimal_capacity(Generator["wind-n"]) - installed_capacity(Generator["wind-n"])` |
+| The peak loading of one line, as a share of its capacity | `max(abs(Line["north-south"].p0)) / Line["north-south"].s_nom_opt` |
+| The hours one bus's price was above 100 | `count(Bus["south"].marginal_price > 100)` |
+| The average price difference between two buses | `mean(Bus["north"].marginal_price) - mean(Bus["south"].marginal_price)` |
+| The energy a battery gave back as a share of what it took | `sum(supply(Store["battery"])) / sum(withdrawal(Store["battery"]))` |
+
+### Statistics across the system
+
+| Statistic | Expression |
+| --- | --- |
+| Total system cost | `sum(capex()) + sum(opex())` |
+| The average cost of each MWh of load | `(sum(capex()) + sum(opex())) / sum(withdrawal(Load))` |
+| The wind and solar share of generation | `sum(supply(Generator[carrier in ("wind", "solar")])) / sum(supply(Generator))` |
+| The wind and solar share of the load at each timestep | `sum(supply(Generator[carrier in ("wind", "solar")]), over=components) / sum(withdrawal(Load), over=components)` |
+| The share of the horizon with wind and solar above 25% of the load | `mean(sum(supply(Generator[carrier in ("wind", "solar")]), over=components) > 0.25 * sum(withdrawal(Load), over=components))` |
+| The share of wind and solar energy curtailed | `sum(curtailment(Generator[carrier in ("wind", "solar")])) / (sum(curtailment(Generator[carrier in ("wind", "solar")])) + sum(supply(Generator[carrier in ("wind", "solar")])))` |
+| Total emissions | `sum(supply(Generator) / Generator.efficiency * Generator.carrier.co2_emissions)` |
+| Emissions for each MWh generated | `sum(supply(Generator) / Generator.efficiency * Generator.carrier.co2_emissions) / sum(supply(Generator))` |
+| The peak load | `max(sum(withdrawal(Load), over=components))` |
+| Energy by generator | `sum(supply(Generator), over=time)` |
+| The capacity the solve added, by generator | `optimal_capacity(Generator) - installed_capacity(Generator)` |
+| Each generator's profit | `sum(revenue(Generator), over=time) - sum(opex(Generator), over=time) - capex(Generator)` |
+| The peak loading of each line, as a share of its capacity | `max(abs(Line.p0), over=time) / Line.s_nom_opt` |
+| The price range at each bus | `max(Bus.marginal_price, over=time) - min(Bus.marginal_price, over=time)` |
+| The hours with a price above 100, by bus | `count(Bus.marginal_price > 100, over=time)` |
+| System operating cost at each timestep | `sum(opex(), over=components)` |
+| Total congestion rent | `sum(congestion_rent(Line))` |
+| Market value of wind | `market_value(Generator[carrier like "wind*"])` |
+| Objective for each weighted timestep | `objective() / total_timestep_weight()` |
 
 ## Where you write one
 
 | | Custom constraint | Custom statistic |
 | --- | --- | --- |
-| Where | The **Constraints** section of the network page | **Custom statistics** on the network's Statistics page |
+| Where | **Custom constraints** on the network's Components tab | **Custom statistics** on the network's Statistics tab |
 | What it is | Two sides joined by `==`, `<=` or `>=` | One formula, with no comparison at the top |
 | When it is used | At each solve, as extra rows of the optimisation | On request, against the results of the run you choose |
 | What it gives back | A dual, and whether it was binding | A number, or a table by component, by timestep or both |
@@ -201,24 +261,6 @@ are never converted; the app scales a column for display, and the unit label of 
 statistic is free text.
 
 A statistic cannot name another statistic.
-
-## Examples
-
-| Statistic | Expression |
-| --- | --- |
-| Total system cost | `sum(capex()) + sum(opex())` |
-| Energy by generator | `sum(supply(Generator), over=time)` |
-| System operating cost at each timestep | `sum(opex(), over=components)` |
-| Objective for each weighted timestep | `objective() / total_timestep_weight()` |
-| Timesteps with a price above 100, by bus | `count(Bus.marginal_price > 100, over=time)` |
-| Market value of wind | `sum(supply(Generator[carrier like "wind*"]) * Generator.bus.marginal_price) / sum(supply(Generator[carrier like "wind*"]))` |
-
-| Constraint | Expression |
-| --- | --- |
-| Charger and discharger sized together | `Link["charger"].p_nom == 0.95 * Link["discharger"].p_nom` |
-| A minimum wind share of energy | `sum(Generator[carrier="wind"].p) >= 0.3 * sum(Load.p_set)` |
-| A cap on gas energy | `sum(Generator[carrier="gas"].p) <= 1800` |
-| A cap on solar capacity in one region | `sum(Generator[carrier="solar", bus="SA"].p_nom) <= 5000` |
 
 ## The editor
 
