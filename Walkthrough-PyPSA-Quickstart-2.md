@@ -2,6 +2,34 @@
 
 [All walkthroughs](Walkthroughs)
 
+> **💡 Key learnings**
+>
+> **About the model**
+>
+> - **Power on a meshed network goes where physics sends it, not where it is sold.** In a
+>   triangle of lines, power from zone 1 to zone 3 flows partly the direct way and partly
+>   through zone 2, split by the lines' reactances. Once line_1 is full, sending more to
+>   zone 3 also pushes more onto that line, so the dispatch must work round it.
+> - **A price can sit between the generators' costs.** Zone 2's price, 11.25, is no
+>   generator's cost: it is the cost of a mix of more gen_D and less gen_A that serves one
+>   more MWh at zone 2 without overloading line_1.
+> - **The optimisation uses a linear power flow; an AC power flow checks it.** The linear
+>   model ignores losses and voltages, which keeps the problem fast. Fixing the dispatch
+>   and running an AC power flow shows what it left out: 3.86 MW of losses, about 1% of the
+>   load, covered by the slack generator, reactive power, and voltages that sag towards
+>   the zone with the most load.
+>
+> **Using Conductor**
+>
+> - **Add another name fills in the next name for you** (`zone_2`, `zone_3`), and a value
+>   typed once applies to every row until you click **Separate values**.
+> - **Import CSV… adds many rows of one type at once.** It lists the rows for review
+>   before they reach the draft.
+> - **Fix optimal dispatch is a tick under After the solve.** The solve then writes the
+>   fixed dispatch as a new version, ready for a power flow.
+> - **Method → Power flow runs an AC power flow** on that version. Its extra outputs,
+>   such as q and v_mag_pu, are added to a grid from **Columns**.
+
 ## What it models
 
 PyPSA's [Quickstart 2 - Power Flow](https://github.com/PyPSA/PyPSA/blob/v1.4.0/docs/examples/example-2.ipynb).
@@ -138,60 +166,47 @@ Click **View results**. Generators: gen_A, the slack, now makes 53.861 MW, cover
 
 ## Results
 
-| Quantity | Conductor | Upstream | Match |
-|---|---|---|---|
-| Objective | 2,835 | 2835 | yes |
-| zone_1 marginal_price | 7.5 | 7.5 | yes |
-| zone_2 marginal_price | 11.25 | 11.25 | yes |
-| zone_3 marginal_price | 10 | 10 | yes |
-| zone_1 v_ang after optimising (radians) | 0.015702 | 0.0157024793 | yes |
-| zone_2 v_ang after optimising (radians) | -0.005124 | -0.005123966899 | yes |
-| zone_3 v_ang after optimising (radians) | -0.010579 | -0.0105785124 | yes |
-| gen_A p after optimising | 50 | 50 | yes |
-| gen_B p after optimising | 285 | 285 | yes |
-| gen_C p after optimising | 0 | 0 | yes |
-| gen_D p after optimising | 75 | 75 | yes |
-| line_1 p0 after optimising | 126 | 126 | yes |
-| line_1 p1 after optimising | -126 | -126 | yes |
-| line_2 p0 after optimising | 159 | 159 | yes |
-| line_2 p1 after optimising | -159 | -159 | yes |
-| line_3 p0 after optimising | 66 | 66 | yes |
-| line_3 p1 after optimising | -66 | -66 | yes |
-| gen_A p after power flow | 53.860705 | 53.86070466 | yes |
-| gen_A q after power flow | 7.379326 | 7.379326281 | yes |
-| gen_B p after power flow | 285 | 285 | yes |
-| gen_D p after power flow | 75 | 75 | yes |
-| line_1 p0 after power flow | 124.843189 | 124.8431893 | yes |
-| line_1 p1 after power flow | -123.554834 | -123.5548337 | yes |
-| line_1 q0 after power flow | -1.811567 | -1.811567274 | yes |
-| line_1 q1 after power flow | 4.388279 | 4.38827863 | yes |
-| line_2 p0 after power flow | 164.017515 | 164.0175153 | yes |
-| line_2 p1 after power flow | -161.787249 | -161.7872494 | yes |
-| line_2 q0 after power flow | 9.190894 | 9.190893556 | yes |
-| line_2 q1 after power flow | -4.730362 | -4.730361679 | yes |
-| line_3 p0 after power flow | 63.554834 | 63.55483367 | yes |
-| line_3 p1 after power flow | -63.212751 | -63.21275062 | yes |
-| line_3 q0 after power flow | -4.388279 | -4.388278629 | yes |
-| line_3 q1 after power flow | 4.730362 | 4.730361679 | yes |
-| Losses, sum of p0 + p1 (MW) | 3.860704 | 3.860704666 | yes |
-| zone_1 v_mag_pu after power flow | 1 | 1 | yes |
-| zone_1 v_ang after power flow (radians) | 0 | 0 | yes |
-| zone_2 v_mag_pu after power flow | 0.9902 | 0.9901999827 | yes |
-| zone_2 v_ang after power flow (radians) | -0.020992 | -0.0209922048 | yes |
-| zone_3 v_mag_pu after power flow | 0.985278 | 0.9852781092 | yes |
-| zone_3 v_ang after power flow (radians) | -0.026748 | -0.0267476738 | yes |
+These are the values Conductor shows, and they match PyPSA's own results.
 
-> **💡 Key learnings**
->
-> - **Power on a meshed network goes where physics sends it, not where it is sold.** In a
->   triangle of lines, power from zone 1 to zone 3 flows partly the direct way and partly
->   through zone 2, split by the lines' reactances. Once line_1 is full, sending more to
->   zone 3 also pushes more onto that line, so the dispatch must work round it.
-> - **A price can sit between the generators' costs.** Zone 2's price, 11.25, is no
->   generator's cost: it is the cost of a mix of more gen_D and less gen_A that serves one
->   more MWh at zone 2 without overloading line_1.
-> - **The optimisation uses a linear power flow; an AC power flow checks it.** The linear
->   model ignores losses and voltages, which keeps the problem fast. Fixing the dispatch
->   and running an AC power flow shows what it left out: 3.86 MW of losses, about 1% of the
->   load, covered by the slack generator, reactive power, and voltages that sag towards
->   the zone with the most load.
+| Quantity | Value |
+|---|---|
+| Objective | 2,835 |
+| zone_1 marginal_price | 7.5 |
+| zone_2 marginal_price | 11.25 |
+| zone_3 marginal_price | 10 |
+| zone_1 v_ang after optimising (radians) | 0.015702 |
+| zone_2 v_ang after optimising (radians) | -0.005124 |
+| zone_3 v_ang after optimising (radians) | -0.010579 |
+| gen_A p after optimising | 50 |
+| gen_B p after optimising | 285 |
+| gen_C p after optimising | 0 |
+| gen_D p after optimising | 75 |
+| line_1 p0 after optimising | 126 |
+| line_1 p1 after optimising | -126 |
+| line_2 p0 after optimising | 159 |
+| line_2 p1 after optimising | -159 |
+| line_3 p0 after optimising | 66 |
+| line_3 p1 after optimising | -66 |
+| gen_A p after power flow | 53.860705 |
+| gen_A q after power flow | 7.379326 |
+| gen_B p after power flow | 285 |
+| gen_D p after power flow | 75 |
+| line_1 p0 after power flow | 124.843189 |
+| line_1 p1 after power flow | -123.554834 |
+| line_1 q0 after power flow | -1.811567 |
+| line_1 q1 after power flow | 4.388279 |
+| line_2 p0 after power flow | 164.017515 |
+| line_2 p1 after power flow | -161.787249 |
+| line_2 q0 after power flow | 9.190894 |
+| line_2 q1 after power flow | -4.730362 |
+| line_3 p0 after power flow | 63.554834 |
+| line_3 p1 after power flow | -63.212751 |
+| line_3 q0 after power flow | -4.388279 |
+| line_3 q1 after power flow | 4.730362 |
+| Losses, sum of p0 + p1 (MW) | 3.860704 |
+| zone_1 v_mag_pu after power flow | 1 |
+| zone_1 v_ang after power flow (radians) | 0 |
+| zone_2 v_mag_pu after power flow | 0.9902 |
+| zone_2 v_ang after power flow (radians) | -0.020992 |
+| zone_3 v_mag_pu after power flow | 0.985278 |
+| zone_3 v_ang after power flow (radians) | -0.026748 |

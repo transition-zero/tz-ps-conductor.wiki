@@ -2,6 +2,33 @@
 
 [All walkthroughs](Walkthroughs)
 
+> **💡 Key learnings**
+>
+> **About the model**
+>
+> - **A congested line splits one market into two prices.** Zone 1's generator is cheaper,
+>   but the 400 MW line cannot carry all it could sell. Zone 2 must make its last
+>   1,100 MW itself, so each zone's price is set by its own generator.
+> - **With a quadratic cost, the price is the cost of the last MWh.** Each MWh costs more
+>   than the one before: zone 1's price is 10 + 2 × 0.005 × 900 = 19, zone 2's is
+>   13 + 2 × 0.01 × 1,100 = 35.
+> - **Congestion rent is the value of the bottleneck.** The line moves 400 MW from a price
+>   of 19 to a price of 35, worth 400 × 16 = 6,400 an hour. It is a first measure of what
+>   more transmission between the zones would be worth.
+>
+> **Using Conductor**
+>
+> - **A project holds networks, and each network has a time axis.** Here the axis is a
+>   single hour, set with **Define** when the network is created.
+> - **Changes collect in a draft.** The header counts them, and **Save version** turns
+>   them into a numbered version. A solve always runs on a saved version.
+> - **Add in a panel… adds several components of one type at once.** **Add another name**
+>   adds a row, and **Separate values** gives each row its own value for a field.
+> - **After a solve, View results opens the grids with a Results group of columns**
+>   beside the inputs, such as marginal_price on Buses and p on Generators.
+> - **Built-in statistics are on the Statistics tab.** **Group by** sums them by
+>   component or by carrier; congestion rent is one of them.
+
 ## What it models
 
 PyPSA's [Quickstart 1 - Markets](https://github.com/PyPSA/PyPSA/blob/v1.4.0/docs/examples/example-1.ipynb).
@@ -122,26 +149,16 @@ Open **Visualisation**, then the **Results** dashboard. The Objective card shows
 
 ## Results
 
-| Quantity | Conductor | Upstream | Match |
-|---|---|---|---|
-| Objective | 39,450 | 39450 | yes |
-| gen_1 p (MW) | 900 | 900 | yes |
-| gen_2 p (MW) | 1,100 | 1100 | yes |
-| zone_1 marginal_price | 19.00009 | 19.00009 | yes |
-| zone_2 marginal_price | 35.00011 | 35.00011 | yes |
-| line_1 p0 (MW) | 400 | 400 | yes |
-| line_1 p1 (MW) | -400 | -400 | yes |
-| Congestion rent (currency) | 6,400 | 6400.008 | yes |
-| line_1 loading (fraction) | 1 | 1 | yes |
+These are the values Conductor shows, and they match PyPSA's own results.
 
-> **💡 Key learnings**
->
-> - **A congested line splits one market into two prices.** Zone 1's generator is cheaper,
->   but the 400 MW line cannot carry all it could sell. Zone 2 must make its last
->   1,100 MW itself, so each zone's price is set by its own generator.
-> - **With a quadratic cost, the price is the cost of the last MWh.** Each MWh costs more
->   than the one before: zone 1's price is 10 + 2 × 0.005 × 900 = 19, zone 2's is
->   13 + 2 × 0.01 × 1,100 = 35.
-> - **Congestion rent is the value of the bottleneck.** The line moves 400 MW from a price
->   of 19 to a price of 35, worth 400 × 16 = 6,400 an hour. It is a first measure of what
->   more transmission between the zones would be worth.
+| Quantity | Value |
+|---|---|
+| Objective | 39,450 |
+| gen_1 p (MW) | 900 |
+| gen_2 p (MW) | 1,100 |
+| zone_1 marginal_price | 19.00009 |
+| zone_2 marginal_price | 35.00011 |
+| line_1 p0 (MW) | 400 |
+| line_1 p1 (MW) | -400 |
+| Congestion rent (currency) | 6,400 |
+| line_1 loading (fraction) | 1 |

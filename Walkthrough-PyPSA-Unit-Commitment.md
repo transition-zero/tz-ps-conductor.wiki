@@ -2,6 +2,40 @@
 
 [All walkthroughs](Walkthroughs)
 
+> **💡 Key learnings**
+>
+> **About the model**
+>
+> - **A power plant is not a tap.** Unit commitment adds the on/off decision, and with it
+>   the limits of real plants: a minimum output while on, minimum times on and off, the
+>   cost of starting and stopping, and how fast output can change. Each limit stops the
+>   cheap coal plant from following the load exactly, so dearer gas fills the gaps and the
+>   cost rises.
+> - **On/off decisions make the problem much harder.** Each is a yes or no, which makes a
+>   mixed-integer problem. Its solve time grows fast with the number of plants and
+>   timesteps, and a MIP gap trades a little accuracy for a much faster answer.
+> - **Rolling horizon.** Besides accounting for imperfect forecast horizons in reality,
+>   rolling horizon optimisation can also help manage computational complexity by
+>   breaking up large problems into smaller chunks. The limited foresight leads to
+>   suboptimal operational decisions, resulting in additional system costs compared to the
+>   perfect foresight case. Here the 30 hours are solved as one window, with perfect
+>   foresight; on this short, repeating load the six windows of a rolling horizon would
+>   cost the same, but on a longer, less regular profile they need not.
+>
+> **Using Conductor**
+>
+> - **Network menu → Make a copy… copies a network with its series,** so each case is a
+>   copy and a few edits.
+> - **Right-click a row and choose Edit… to change a component.** Edits and series
+>   changes collect in one draft and save as one version.
+> - **Type a series straight into its panel.** Enter moves down a timestep, and Escape
+>   cancels an edit.
+> - **Outputs that are off by default, such as status and start_up, are ticked in the
+>   columns menu.** On the series page, the attribute in the breadcrumb switches between
+>   them, and **Download CSV** saves the values.
+> - **A solved version can be solved again with other options.** Change one under
+>   **Advanced**, such as **MIP gap**, and **Solve** is on again; no copy is needed.
+
 ## What it models
 
 PyPSA's [Unit Commitment](https://docs.pypsa.org/latest/examples/unit-commitment/)
@@ -287,84 +321,57 @@ Under **Advanced → PyPSA** switching on **Linearised unit commitment** also tu
 
 ## Results
 
-Each series is read from the series page's **Download CSV**. For a series, the row gives
-the largest difference between the UI's value and upstream's at any timestep, so 0 is an
-exact match; the series themselves are listed below the table.
+These are the values Conductor shows, and they match PyPSA's own results.
 
-| Quantity | Conductor | Upstream | Match |
-|---|---|---|---|
-| Minimum part load: objective | 356,000 | 356000 | yes |
-| Minimum part load: coal p, largest difference (MW) | 0 | 0 | yes |
-| Minimum part load: gas p, largest difference (MW) | 0 | 0 | yes |
-| Minimum part load: coal status, largest difference | 0 | 0 | yes |
-| Minimum part load: gas status, largest difference | 0 | 0 | yes |
-| Minimum part load: coal start_up, 1 with no cost, as upstream | 1 | 1 | yes |
-| Minimum up time: objective | 306,150 | 306150 | yes |
-| Minimum up time: coal status, largest difference | 0 | 0 | yes |
-| Minimum up time: gas status, largest difference | 0 | 0 | yes |
-| Minimum up time: coal p, largest difference (MW) | 0 | 0 | yes |
-| Minimum up time: gas p, largest difference (MW) | 0 | 0 | yes |
-| Minimum down time: objective | 486,000 | 486000 | yes |
-| Minimum down time: coal status, largest difference | 0 | 0 | yes |
-| Minimum down time: gas status, largest difference | 0 | 0 | yes |
-| Minimum down time: coal p, largest difference (MW) | 0 | 0 | yes |
-| Minimum down time: gas p, largest difference (MW) | 0 | 0 | yes |
-| Start-up and shut-down costs: objective | 491,025 | 491025 | yes |
-| Start-up and shut-down costs: coal start_up, largest difference | 0 | 0 | yes |
-| Start-up and shut-down costs: coal shut_down, largest difference | 0 | 0 | yes |
-| Start-up and shut-down costs: gas shut_down, largest difference | 0 | 0 | yes |
-| Start-up and shut-down costs: coal start_up_opex | 5,000 | 5000 | yes |
-| Start-up and shut-down costs: gas shut_down_opex | 25 | 25 | yes |
-| Start-up and shut-down costs: coal opex | 225,000 | 225000 | yes |
-| Start-up and shut-down costs: gas opex | 266,025 | 266025 | yes |
-| Start-up and shut-down costs: coal_start_ups | 1 | 1 | yes |
-| Time-varying costs: objective | 40 | 40 | yes |
-| Time-varying costs: cheap-committable start_up, largest difference | 0 | 0 | yes |
-| Time-varying costs: cheap-committable shut_down, largest difference | 0 | 0 | yes |
-| Ramp limits: objective | 950,000 | 950000 | yes |
-| Ramp limits: coal p, largest difference (MW) | 0 | 0 | yes |
-| Ramp limits: gas p, largest difference (MW) | 0 | 0 | yes |
-| Ramp limits with expansion: objective | 1.675 × 10⁶ | 1675000 | yes |
-| Ramp limits with expansion: coal p_nom_opt (MW) | 5,000 | 5000 | yes |
-| Ramp limits with expansion: coal p, largest difference (MW) | 0 | 0 | yes |
-| Ramp limits at start-up and shut-down: objective | 1.149 × 10⁶ | 1149000 | yes |
-| Ramp limits at start-up and shut-down: coal p, largest difference (MW) | 0 | 0 | yes |
-| Ramp limits at start-up and shut-down: gas p, largest difference (MW) | 0 | 0 | yes |
-| Ramp limits at start-up and shut-down: coal status, largest difference | 0 | 0 | yes |
-| Rolling horizon, one window: objective | 2.227 × 10⁶ | 2227450 | yes |
-| Rolling horizon, one window: coal status, largest difference | 0 | 0 | yes |
-| Rolling horizon, MIP gap 0.5, same version: objective | 2.227 × 10⁶ | 2227450 | yes |
+| Case | Quantity | Value |
+|---|---|---|
+| Minimum part load | Objective | 356,000 |
+| Minimum up time | Objective | 306,150 |
+| Minimum down time | Objective | 486,000 |
+| Start-up and shut-down costs | Objective | 491,025 |
+| Start-up and shut-down costs | coal start_up_opex | 5,000 |
+| Start-up and shut-down costs | gas shut_down_opex | 25 |
+| Start-up and shut-down costs | coal opex | 225,000 |
+| Start-up and shut-down costs | gas opex | 266,025 |
+| Start-up and shut-down costs | coal_start_ups | 1 |
+| Time-varying costs | Objective | 40 |
+| Ramp limits | Objective | 950,000 |
+| Ramp limits with expansion | Objective | 1.675 × 10⁶ |
+| Ramp limits with expansion | coal p_nom_opt (MW) | 5,000 |
+| Ramp limits at start-up and shut-down | Objective | 1.149 × 10⁶ |
+| Rolling horizon | Objective | 2.227 × 10⁶ |
+| Rolling horizon, MIP gap 0.5 | Objective | 2.227 × 10⁶ |
 
-The series compared:
+Series, one column per timestep, read with the series page's **Download CSV**:
 
-- Minimum part load: coal p 4000, 6000, 5000, 0; gas p 0, 0, 0, 800; coal status 1, 1, 1, 0; gas status 0, 0, 0, 1.
-- Minimum up time: coal p 3900, 0, 4900, 3000; gas p 100, 800, 100, 0; coal status 1, 0, 1, 1; gas status 1, 1, 1, 0.
-- Minimum down time: coal p 0, 0, 3000, 8000; gas p 3000, 800, 0, 0; coal status 0, 0, 1, 1; gas status 1, 1, 0, 0.
-- Start-up and shut-down costs: coal start_up 0, 0, 1, 0; coal shut_down 1, 0, 0, 0; gas shut_down 0, 0, 1, 0.
-- Time-varying costs: cheap-committable start_up 1, 1, 0, 0, 0; shut_down 0, 0, 0, 0, 1.
-- Ramp limits: coal p 4000, 5000, 6000, 7000, 5000, 3000; gas p 0, 2000, 1000, 0, 2000, 0.
-- Ramp limits with expansion: coal p 4000, 4500, 5000, 5000, 4000, 3000.
-- Ramp limits at start-up and shut-down: coal p 0, 0, 1000, 3000, 4000, 1500, 0; gas p 0, 200, 6000, 4000, 3000, 500, 0; coal status 0, 0, 1, 1, 1, 1, 0.
-- Rolling horizon: coal status 1, 1, 0, 0, then 1, 1, 1, 0, 0 five times, then 1.
+| Case | Series | 1 | 2 | 3 | 4 | 5 | 6 | 7 |
+|---|---|---|---|---|---|---|---|---|
+| Minimum part load | coal p (MW) | 4000 | 6000 | 5000 | 0 |  |  |  |
+| Minimum part load | gas p (MW) | 0 | 0 | 0 | 800 |  |  |  |
+| Minimum part load | coal status | 1 | 1 | 1 | 0 |  |  |  |
+| Minimum part load | gas status | 0 | 0 | 0 | 1 |  |  |  |
+| Minimum up time | coal p (MW) | 3900 | 0 | 4900 | 3000 |  |  |  |
+| Minimum up time | gas p (MW) | 100 | 800 | 100 | 0 |  |  |  |
+| Minimum up time | coal status | 1 | 0 | 1 | 1 |  |  |  |
+| Minimum up time | gas status | 1 | 1 | 1 | 0 |  |  |  |
+| Minimum down time | coal p (MW) | 0 | 0 | 3000 | 8000 |  |  |  |
+| Minimum down time | gas p (MW) | 3000 | 800 | 0 | 0 |  |  |  |
+| Minimum down time | coal status | 0 | 0 | 1 | 1 |  |  |  |
+| Minimum down time | gas status | 1 | 1 | 0 | 0 |  |  |  |
+| Start-up and shut-down costs | coal start_up | 0 | 0 | 1 | 0 |  |  |  |
+| Start-up and shut-down costs | coal shut_down | 1 | 0 | 0 | 0 |  |  |  |
+| Start-up and shut-down costs | gas shut_down | 0 | 0 | 1 | 0 |  |  |  |
+| Time-varying costs | cheap-committable start_up | 1 | 1 | 0 | 0 | 0 |  |  |
+| Time-varying costs | cheap-committable shut_down | 0 | 0 | 0 | 0 | 1 |  |  |
+| Ramp limits | coal p (MW) | 4000 | 5000 | 6000 | 7000 | 5000 | 3000 |  |
+| Ramp limits | gas p (MW) | 0 | 2000 | 1000 | 0 | 2000 | 0 |  |
+| Ramp limits with expansion | coal p (MW) | 4000 | 4500 | 5000 | 5000 | 4000 | 3000 |  |
+| Ramp limits at start-up and shut-down | coal p (MW) | 0 | 0 | 1000 | 3000 | 4000 | 1500 | 0 |
+| Ramp limits at start-up and shut-down | gas p (MW) | 0 | 200 | 6000 | 4000 | 3000 | 500 | 0 |
+| Ramp limits at start-up and shut-down | coal status | 0 | 0 | 1 | 1 | 1 | 1 | 0 |
+
+Rolling horizon, coal status over the 30 timesteps: 1, 1, 0, 0, then 1, 1, 1, 0, 0 five times, then 1.
 
 In the time-varying case, cheap-committable's last hour can be on or off at the same cost:
-10 of stand-by cost, or 0.1 MW from expensive-fallback at 100, cost the same. The UI has it
-off (status 0, 1, 1, 1, 0) where upstream has it on, so its status and p are not compared.
-
-> **💡 Key learnings**
->
-> - **A power plant is not a tap.** Unit commitment adds the on/off decision, and with it
->   the limits of real plants: a minimum output while on, minimum times on and off, the
->   cost of starting and stopping, and how fast output can change. Each limit stops the
->   cheap coal plant from following the load exactly, so dearer gas fills the gaps and the
->   cost rises.
-> - **On/off decisions make the problem much harder.** Each is a yes or no, which makes a
->   mixed-integer problem. Its solve time grows fast with the number of plants and
->   timesteps, and a MIP gap trades a little accuracy for a much faster answer.
-> - **Rolling horizon.** Besides accounting for imperfect forecast horizons in reality,
->   rolling horizon optimisation can also help manage computational complexity by
->   breaking up large problems into smaller chunks. The limited foresight leads to
->   suboptimal operational decisions, resulting in additional system costs compared to the
->   perfect foresight case. Here the 30 hours are solved as one window, with perfect
->   foresight; on this short, repeating load the six windows of a rolling horizon would
->   cost the same, but on a longer, less regular profile they need not.
+10 of stand-by cost, or 0.1 MW from expensive-fallback at 100, cost the same. Conductor has
+it off (status 0, 1, 1, 1, 0); PyPSA's own run has it on.

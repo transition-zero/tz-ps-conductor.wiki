@@ -2,6 +2,40 @@
 
 [All walkthroughs](Walkthroughs)
 
+> **💡 Key learnings**
+>
+> **About the model**
+>
+> - **A system run on wind and solar needs storage at two time scales.** The battery
+>   shifts solar from day to night. Hydrogen, made by electrolysis, held in an underground
+>   store and burnt in a turbine, shifts energy between seasons: the store fills from
+>   February to October and empties over the winter.
+> - **Cheap to store a lot, dear to move it fast.** Hydrogen loses most of its energy on
+>   the round trip (0.62 × 0.41, about 25% comes back), but its store is cheap per MWh, so
+>   it holds 3.7 TWh, about 87 times the battery's 42 GWh (14 GW for 3 hours). The battery
+>   is efficient but dear per MWh, so it covers only a few hours.
+> - **Load shedding is a safety valve with a price.** At 2,000 per MWh it meets about 0.2%
+>   of the demand, in the tightest hours, where building more would cost more than going
+>   without.
+> - **Wind and solar are overbuilt.** About 59 GW of them serve a peak of 10.9 GW, because
+>   they produce only part of the time.
+> - **Snapshot weightings trade detail for speed.** Keeping every third hour and weighting
+>   each 3 makes the problem three times smaller while energy and costs still add up to a
+>   full year, 8,760 hours. The cost is that peaks and swings within the 3 hours are lost.
+>
+> **Using Conductor**
+>
+> - **Weightings → Weight by spacing sets each timestep's weight from the time axis,** so
+>   a 3-hourly model still adds up to a year.
+> - **Import CSV… on Carriers adds every carrier and its colour at once.**
+> - **A cell's Add series opens a series panel,** where **Load CSV** fills the series
+>   from one column of a file.
+> - **Links and Stores are component types like any other.** A chain of electrolysis, a
+>   store and a turbine is two links and a store.
+> - **After an expansion, read sizes from p_nom_opt and e_nom_opt.** The Overview's
+>   Statistics card shows the latest solve's totals and custom statistics; its Installed
+>   capacity card counts p_nom only.
+
 ## What it models
 
 PyPSA's [1-Node Capacity Expansion](https://docs.pypsa.org/latest/examples/capacity-expansion-planning-single-node/)
@@ -219,43 +253,24 @@ Open **Overview**. Its Statistics card shows the built-in totals and `hours_cove
 
 ## Results
 
-| Quantity | Conductor | Upstream | Match |
-|---|---|---|---|
-| Objective | 10,132,586,933.378588 | 10,132,586,933.378593 | yes |
-| Wind p_nom_opt (MW) | 32,583.318314 | 32,583.318314 | yes |
-| Solar p_nom_opt (MW) | 26,089.521123 | 26,089.521123 | yes |
-| Battery p_nom_opt (MW) | 14,047.946668 | 14,047.946668 | yes |
-| Electrolysis p_nom_opt (MW) | 3,118.498489 | 3,118.498489 | yes |
-| Turbine p_nom_opt (MW) | 9,692.63366 | 9,692.63366 | yes |
-| Hydrogen store e_nom_opt (MWh) | 3,672,190.854893 | 3,672,190.854893 | yes |
-| Capex wind | 4,180,646,003 | 4,180,646,002.610683 | yes |
-| Capex solar | 1,684,343,224 | 1,684,343,223.799833 | yes |
-| Capex battery | 1,124,632,795 | 1,124,632,795.068161 | yes |
-| Capex electrolysis | 739,953,812 | 739,953,811.640987 | yes |
-| Capex turbine | 1,424,006,733 | 1,424,006,733.337936 | yes |
-| Capex hydrogen store | 688,179,482 | 688,179,482.253504 | yes |
-| Opex load shedding | 290,824,885 | 290,824,884.667485 | yes |
-| Load withdrawal (MWh) | 66,266,089 | 66,266,088 | yes |
-| Hours covered | 8,760 | 8,760 | yes |
-| Mean electricity price (currency/MWh) | 139.5 | 139.501934 | yes |
+These are the values Conductor shows, and they match PyPSA's own results.
 
-Conductor reproduces the upstream answer. Capex and opex show as whole numbers and the price to one decimal, so they differ from upstream's values only by that rounding.
-
-> **💡 Key learnings**
->
-> - **A system run on wind and solar needs storage at two time scales.** The battery
->   shifts solar from day to night. Hydrogen, made by electrolysis, held in an underground
->   store and burnt in a turbine, shifts energy between seasons: the store fills from
->   February to October and empties over the winter.
-> - **Cheap to store a lot, dear to move it fast.** Hydrogen loses most of its energy on
->   the round trip (0.62 × 0.41, about 25% comes back), but its store is cheap per MWh, so
->   it holds 3.7 TWh, about 87 times the battery's 42 GWh (14 GW for 3 hours). The battery
->   is efficient but dear per MWh, so it covers only a few hours.
-> - **Load shedding is a safety valve with a price.** At 2,000 per MWh it meets about 0.2%
->   of the demand, in the tightest hours, where building more would cost more than going
->   without.
-> - **Wind and solar are overbuilt.** About 59 GW of them serve a peak of 10.9 GW, because
->   they produce only part of the time.
-> - **Snapshot weightings trade detail for speed.** Keeping every third hour and weighting
->   each 3 makes the problem three times smaller while energy and costs still add up to a
->   full year, 8,760 hours. The cost is that peaks and swings within the 3 hours are lost.
+| Quantity | Value |
+|---|---|
+| Objective | 10,132,586,933.378588 |
+| Wind p_nom_opt (MW) | 32,583.318314 |
+| Solar p_nom_opt (MW) | 26,089.521123 |
+| Battery p_nom_opt (MW) | 14,047.946668 |
+| Electrolysis p_nom_opt (MW) | 3,118.498489 |
+| Turbine p_nom_opt (MW) | 9,692.63366 |
+| Hydrogen store e_nom_opt (MWh) | 3,672,190.854893 |
+| Capex wind | 4,180,646,003 |
+| Capex solar | 1,684,343,224 |
+| Capex battery | 1,124,632,795 |
+| Capex electrolysis | 739,953,812 |
+| Capex turbine | 1,424,006,733 |
+| Capex hydrogen store | 688,179,482 |
+| Opex load shedding | 290,824,885 |
+| Load withdrawal (MWh) | 66,266,089 |
+| Hours covered | 8,760 |
+| Mean electricity price (currency/MWh) | 139.5 |

@@ -2,6 +2,40 @@
 
 [All walkthroughs](Walkthroughs)
 
+> **💡 Key learnings**
+>
+> **About the model**
+>
+> - **Wind and solar alone are an expensive system.** With nothing to store energy or
+>   move it between regions, each region must meet its own load hour by hour,
+>   by overbuilding wind and solar or by shedding load at 3,000 AUD/MWh: the average cost is about 227 AUD/MWh.
+> - **Storage is the biggest saving.** Adding batteries for the daily cycle and hydrogen
+>   for longer gaps cuts the total cost by more than half, from 31.6 to 14.0 bn AUD, and
+>   the average cost to about 101 AUD/MWh.
+> - **Transmission shares the weather.** The wind and sun differ between regions at any
+>   one time, so HVDC links let one region's surplus cover another's shortfall. They cut
+>   the cost again, to 13.0 bn AUD and about 93 AUD/MWh.
+> - **Solving in stages shows what each option is worth.** Each stage is one more
+>   technology on the same network, and the fall in the objective is its value to the
+>   system.
+> - **A dual is the price of a rule.** Each charger is tied to 0.95 times its discharger.
+>   A dual of 0 means the rule costs nothing in that region: it would size them so anyway.
+>   SA's dual of about 2,940 means the rule binds there, and loosening it by 1 MW would
+>   save about that much a year.
+>
+> **Using Conductor**
+>
+> - **Every component type has Import CSV…,** so a whole stage of a model can be built
+>   from files.
+> - **Import a sheet loads many series at once.** It matches the file's columns to
+>   components by name, and can fit an hourly file to a 3-hourly time axis.
+> - **Save a version per stage.** Each stage's inputs and results stay in the network's
+>   history.
+> - **Custom constraints use the same expression language as custom statistics.** After
+>   the solve, each shows its dual on **Custom constraints**.
+> - **A link's p0 cell opens its flow over time.** A negative value is flow from bus1 to
+>   bus0.
+
 ## What it models
 
 PyPSA's [3-Node Capacity Expansion](https://docs.pypsa.org/latest/examples/3-node-cem/)
@@ -305,54 +339,35 @@ On **Links**, click the VIC-NSW row's p0 series. A negative p0 is flow from NSW 
 
 ## Results
 
-| Quantity | Conductor | Upstream | Match |
-|---|---|---|---|
-| Stage 1 objective | 31,635,086,948.605247 | 31635086948.60535 | yes |
-| Stage 1 wind VIC (MW) | 55,072.771739 | 55072.772 | yes |
-| Stage 1 wind SA (MW) | 12,037.052632 | 12037.053 | yes |
-| Stage 1 wind NSW (MW) | 84,753.221154 | 84753.221 | yes |
-| Stage 1 average cost | 226.572105 | 226.572105 | yes |
-| Stage 1 VIC mean price | 250.439589 | 250.439589 | yes |
-| Stage 2 objective | 14,034,045,471.28482 | 14034045471.284824 | yes |
-| Stage 2 NSW battery charger (MW) | 11,425.153082 | 11425.153 | yes |
-| Stage 2 NSW battery discharger (MW) | 12,026.476928 | 12026.477 | yes |
-| Stage 2 VIC hydrogen store (MWh) | 3,022,369.74385 | 3022369.743849 | yes |
-| Stage 2 VIC hydrogen store, optimal_energy_capacity on Statistics (MWh) | 3,022,370 | 3022369.743849 | yes |
-| Stage 2 charger dual VIC | 0 | 0 | yes |
-| Stage 2 charger dual SA | 2,939.550557 | 2939.550557 | yes |
-| Stage 2 charger dual NSW | 0 | 0 | yes |
-| Stage 2 average cost | 100.512549 | 100.512549 | yes |
-| Stage 2 VIC mean price | 97.886648 | 97.886648 | yes |
-| Stage 3 objective | 12,984,993,665.649261 | 12984993665.649216 | yes |
-| Stage 3 HVDC VIC-NSW (MW) | 2,512.595216 | 2512.595216 | yes |
-| Stage 3 HVDC VIC-SA (MW) | 2,349.643925 | 2349.643925 | yes |
-| Stage 3 HVDC NSW-SA (MW) | 434.719022 | 434.719022 | yes |
-| Stage 3 charger dual VIC | 1,896.184199 | 1896.184199 | yes |
-| Stage 3 charger dual SA | 849.89539 | 849.89539 | yes |
-| Stage 3 charger dual NSW | 0 | 0 | yes |
-| Stage 3 average cost | 92.999186 | 92.999186 | yes |
-| Stage 3 VIC mean price | 89.725646 | 89.725646 | yes |
+These are the values Conductor shows, and they match PyPSA's own results.
 
-Conductor reproduces every upstream value to the precision it shows.
+| Quantity | Value |
+|---|---|
+| Stage 1 objective | 31,635,086,948.605247 |
+| Stage 1 wind VIC (MW) | 55,072.771739 |
+| Stage 1 wind SA (MW) | 12,037.052632 |
+| Stage 1 wind NSW (MW) | 84,753.221154 |
+| Stage 1 average cost | 226.572105 |
+| Stage 1 VIC mean price | 250.439589 |
+| Stage 2 objective | 14,034,045,471.28482 |
+| Stage 2 NSW battery charger (MW) | 11,425.153082 |
+| Stage 2 NSW battery discharger (MW) | 12,026.476928 |
+| Stage 2 VIC hydrogen store (MWh) | 3,022,369.74385 |
+| Stage 2 VIC hydrogen store, optimal_energy_capacity on Statistics (MWh) | 3,022,370 |
+| Stage 2 charger dual VIC | 0 |
+| Stage 2 charger dual SA | 2,939.550557 |
+| Stage 2 charger dual NSW | 0 |
+| Stage 2 average cost | 100.512549 |
+| Stage 2 VIC mean price | 97.886648 |
+| Stage 3 objective | 12,984,993,665.649261 |
+| Stage 3 HVDC VIC-NSW (MW) | 2,512.595216 |
+| Stage 3 HVDC VIC-SA (MW) | 2,349.643925 |
+| Stage 3 HVDC NSW-SA (MW) | 434.719022 |
+| Stage 3 charger dual VIC | 1,896.184199 |
+| Stage 3 charger dual SA | 849.89539 |
+| Stage 3 charger dual NSW | 0 |
+| Stage 3 average cost | 92.999186 |
+| Stage 3 VIC mean price | 89.725646 |
 
 The HVDC links are lossless and cost nothing to run, so many flow patterns reach the same
 cost, and the flow on each link can differ from one solve to another.
-
-> **💡 Key learnings**
->
-> - **Wind and solar alone are an expensive system.** With nothing to store energy or
->   move it between regions, each region must meet its own load hour by hour,
->   by overbuilding wind and solar or by shedding load at 3,000 AUD/MWh: the average cost is about 227 AUD/MWh.
-> - **Storage is the biggest saving.** Adding batteries for the daily cycle and hydrogen
->   for longer gaps cuts the total cost by more than half, from 31.6 to 14.0 bn AUD, and
->   the average cost to about 101 AUD/MWh.
-> - **Transmission shares the weather.** The wind and sun differ between regions at any
->   one time, so HVDC links let one region's surplus cover another's shortfall. They cut
->   the cost again, to 13.0 bn AUD and about 93 AUD/MWh.
-> - **Solving in stages shows what each option is worth.** Each stage is one more
->   technology on the same network, and the fall in the objective is its value to the
->   system.
-> - **A dual is the price of a rule.** Each charger is tied to 0.95 times its discharger.
->   A dual of 0 means the rule costs nothing in that region: it would size them so anyway.
->   SA's dual of about 2,940 means the rule binds there, and loosening it by 1 MW would
->   save about that much a year.

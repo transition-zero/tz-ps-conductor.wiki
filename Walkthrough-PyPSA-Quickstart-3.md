@@ -2,6 +2,35 @@
 
 [All walkthroughs](Walkthroughs)
 
+> **💡 Key learnings**
+>
+> **About the model**
+>
+> - **Solar is built far beyond the demand.** A 100 MW load gets 710 MW of solar, because
+>   solar produces only part of the day and less in winter. The surplus at noon is either
+>   stored or curtailed.
+> - **Storage turns daytime solar into night-time supply.** The 4-hour battery, 343 MW,
+>   charges at midday and discharges at night, so the grid supplies only about 2% of the
+>   energy, mostly in winter.
+> - **Building beats buying.** Grid power costs 120 per MWh; with solar and the battery the
+>   average cost falls to about 47.
+> - **Investment and running costs are compared over the same year.** An overnight cost
+>   is spread over the lifetime at the discount rate, an annuity, so one year of capacity
+>   can be weighed against one year of grid purchases.
+>
+> **Using Conductor**
+>
+> - **A time axis can come straight from a CSV.** **Upload CSV** reads its timestamp
+>   column, here 8,760 hours.
+> - **A series can be loaded while a component is added.** **Load CSV** beside a field
+>   fills it from one column of a file.
+> - **A capital cost can be given as overnight_cost, discount_rate and lifetime** in the
+>   form's **Costs** section, in place of an annualised capital_cost.
+> - **The Solve page rounds the objective;** the **Solver log** below it has the full
+>   value.
+> - **Add custom statistic writes your own result as a formula.** It shows the value with
+>   its unit as you type, and **Save** keeps it with the network.
+
 ## What it models
 
 PyPSA's [Quickstart 3 - Investments & Storage](https://github.com/PyPSA/PyPSA/blob/v1.2.4/docs/examples/example-3.ipynb).
@@ -170,33 +199,21 @@ Open **Visualisation → Results**: **Dispatch over time by carrier** shows grid
 
 ## Results
 
-| Quantity | Conductor | Upstream | Match |
-|---|---|---|---|
-| Objective (Outcome) | 4.129 × 10⁷ | 41292841.86 | yes |
-| Objective (solver log) | 4.1292841859e+07 | 41292841.86 | yes |
-| Solar p_nom_opt (MW) | 709.685014 | 709.685014 | yes |
-| Battery p_nom_opt (MW) | 342.58008 | 342.58008 | yes |
-| Solar capex (currency) | 20,141,558 | 20141558.26 | yes |
-| Battery capex (currency) | 18,716,312 | 18716311.84 | yes |
-| Grid opex (currency) | 2,434,972 | 2434971.72 | yes |
-| Grid energy (MWh) | 20,291 | 20291.43 | yes |
-| Average cost (currency/MWh) | 47.137947 | 47.137947 | yes |
-| Grid mean dispatch (MW) | 2.316 | 2.316373 | yes |
-| Battery state of charge, most (MWh) | 1,370 | 1370.32032 | yes |
+These are the values Conductor shows, and they match PyPSA's own results.
+
+| Quantity | Value |
+|---|---|
+| Objective (Outcome) | 4.129 × 10⁷ |
+| Objective (solver log) | 4.1292841859e+07 |
+| Solar p_nom_opt (MW) | 709.685014 |
+| Battery p_nom_opt (MW) | 342.58008 |
+| Solar capex (currency) | 20,141,558 |
+| Battery capex (currency) | 18,716,312 |
+| Grid opex (currency) | 2,434,972 |
+| Grid energy (MWh) | 20,291 |
+| Average cost (currency/MWh) | 47.137947 |
+| Grid mean dispatch (MW) | 2.316 |
+| Battery state of charge, most (MWh) | 1,370 |
 
 Curtailed solar costs nothing, so more than one dispatch reaches the same cost, and the
 solar energy can differ from one solve to another.
-
-> **💡 Key learnings**
->
-> - **Solar is built far beyond the demand.** A 100 MW load gets 710 MW of solar, because
->   solar produces only part of the day and less in winter. The surplus at noon is either
->   stored or curtailed.
-> - **Storage turns daytime solar into night-time supply.** The 4-hour battery, 343 MW,
->   charges at midday and discharges at night, so the grid supplies only about 2% of the
->   energy, mostly in winter.
-> - **Building beats buying.** Grid power costs 120 per MWh; with solar and the battery the
->   average cost falls to about 47.
-> - **Investment and running costs are compared over the same year.** An overnight cost
->   is spread over the lifetime at the discount rate, an annuity, so one year of capacity
->   can be weighed against one year of grid purchases.
