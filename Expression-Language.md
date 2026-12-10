@@ -1,9 +1,5 @@
 # The expression language
 
-[Home](Home)
-
-Written against [fdd69e8b6](https://github.com/transition-zero/tz-ps-conductor/commit/fdd69e8b6) on 10 Dec 2026.
-
 **In short.** Conductor has one small formula language, used in two places. A **custom
 constraint** is a linear rule the solver must keep, such as "wind supplies at least 30% of the
 load". A **custom statistic** is a formula over a solved run's results, such as a capacity
