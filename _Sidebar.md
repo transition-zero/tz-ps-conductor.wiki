@@ -6,6 +6,7 @@
   - [Quickstart 1](Walkthrough-PyPSA-Quickstart-1)
   - [Quickstart 2](Walkthrough-PyPSA-Quickstart-2)
   - [Quickstart 3](Walkthrough-PyPSA-Quickstart-3)
+  - [Quick start, three buses](Walkthrough-PyPSA-Quick-Start-Three-Buses)
   - [Capacity expansion, single node](Walkthrough-PyPSA-Capacity-Expansion-Single-Node)
   - [Capacity expansion, three nodes](Walkthrough-PyPSA-Capacity-Expansion-Three-Nodes)
   - [Unit commitment](Walkthrough-PyPSA-Unit-Commitment)

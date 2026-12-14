@@ -11,6 +11,7 @@
 | [Quickstart 1](Walkthrough-PyPSA-Quickstart-1) | Two-zone market with a congested line and quadratic costs | Why prices differ between zones, and what congestion rent is |
 | [Quickstart 2](Walkthrough-PyPSA-Quickstart-2) | Three-zone market with linear and AC power flow | How power splits over lines, and what losses and voltages an AC power flow adds |
 | [Quickstart 3](Walkthrough-PyPSA-Quickstart-3) | Solar and battery sizing for a data centre over 8,760 hours | How a model sizes solar and storage against buying from the grid |
+| [Quick start, three buses](Walkthrough-PyPSA-Quick-Start-Three-Buses) | Three buses in a ring with one generator and one load, solved as an AC power flow | How power splits round a ring, and what losses and voltages a power flow gives |
 | [Capacity expansion, single node](Walkthrough-PyPSA-Capacity-Expansion-Single-Node) | Wind, solar, battery and hydrogen for one node over 2,920 3-hour timesteps | Why a renewable system needs both daily and seasonal storage, and how snapshot weightings shrink a model |
 | [Capacity expansion, three nodes](Walkthrough-PyPSA-Capacity-Expansion-Three-Nodes) | Three Australian regions in three stages: renewables, storage, HVDC | What storage and transmission each save, and how to read a constraint's dual |
 | [Unit commitment](Walkthrough-PyPSA-Unit-Commitment) | Coal and gas on one bus in 9 cases: part load, up and down times, start-up and shut-down costs, ramp limits, rolling horizon | How on/off limits on power plants raise the cost, and what a rolling horizon is |
