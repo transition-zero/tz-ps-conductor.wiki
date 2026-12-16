@@ -21,6 +21,9 @@ Every example is written for a PyPSA network. The quoted names, such as `"Kendal
 | A battery that holds four hours of its output | `Store["battery"].e_nom == 4 * Link["discharger"].p_nom` |
 | A minimum output for one generator, at each timestep | `Generator["gas-1"].p >= 0.4 * Generator["gas-1"].p_nom` |
 | An energy budget for one generator over the horizon | `sum(Generator["Kendal"].p) <= 20000000` |
+| An energy budget for one generator in each day | `sum(Generator["gas-1"].p, over=day) <= 1600` |
+| A minimum average output for one generator in each month | `mean(Generator["gas-1"].p, over=month) >= 300` |
+| An energy budget for one generator in every run of 24 timesteps | `sum(Generator["gas-1"].p, over=rolling(24)) <= 1600` |
 
 ### Constraints across the system
 
@@ -29,6 +32,8 @@ Every example is written for a PyPSA network. The quoted names, such as `"Kendal
 | Wind and solar supply at least 25% of the load | `sum(Generator[carrier in ("wind", "solar")].p) >= 0.25 * sum(Load.p_set)` |
 | Wind and solar supply at most 70% of the load at each timestep | `sum(Generator[carrier in ("wind", "solar")].p, over=components) <= 0.7 * sum(Load.p_set, over=components)` |
 | A cap on gas energy | `sum(Generator[carrier="gas"].p) <= 1800` |
+| A cap on gas energy in each day | `sum(sum(Generator[carrier="gas"].p, over=day), over=components) <= 5000` |
+| Gas supplies at most half of the load in each day | `sum(sum(Generator[carrier="gas"].p, over=day), over=components) <= 0.5 * sum(sum(Load.p_set, over=day), over=components)` |
 | Coal generates no more than gas | `sum(Generator[carrier="coal"].p) <= sum(Generator[carrier="gas"].p)` |
 | A cap on emissions | `sum(Generator.p / Generator.efficiency * Generator.carrier.co2_emissions) <= 1000000` |
 | A cap on solar capacity in one region | `sum(Generator[carrier="solar", bus="south"].p_nom) <= 5000` |
@@ -152,6 +157,9 @@ Every value is a grid of **component × timestep**. `Generator.p` has both dimen
 - **`sum` and `mean` collapse.** With nothing more they collapse both dimensions to one
   number. `over=components` collapses the components and keeps time; `over=time` collapses
   time and keeps the components.
+- **A window collapses time into periods.** In a constraint, `over=day`, `over=month` and
+  `over=rolling(N)` give one value for each window and keep the components. See
+  [Windows of timesteps](#windows-of-timesteps-constraints-only).
 - **One written name drops the component dimension.** `Link["charger"].p_nom` is one number.
   A filter that happens to match one component keeps the dimension, so a shape never depends
   on the data.
@@ -167,6 +175,9 @@ So a constraint is one row for each cell its two sides line up on:
 | `Link["charger"].p_nom == 0.95 * Link["discharger"].p_nom` | One |
 | `sum(Generator[carrier="wind"].p, over=components) >= 0.3 * sum(Load.p_set, over=components)` | One for each timestep |
 | `Generator.p <= 0.9 * Generator.p_max_pu * Generator.p_nom` | One for each generator at each timestep |
+| `sum(Generator["gas-1"].p, over=day) <= 1600` | One for each day |
+| `sum(Generator.p, over=day) <= 1600` | One for each generator in each day |
+| `sum(Generator["gas-1"].p, over=rolling(24)) <= 1600` | One for each run of 24 timesteps |
 
 A constraint with many rows reports a dual and a binding flag for each row, summarised on the
 run page (for example, binding in 37 of 8,760 timesteps).
@@ -177,20 +188,84 @@ When `sum`, `mean` or `count` collapses time, each timestep counts for its weigh
 hours it stands for. So `sum(Generator.p)` over time is an energy in MWh, not a sum of MW
 readings, `mean` is a weighted average, and `count` gives weighted timesteps.
 
+A window weights each timestep the same way. So `sum(Generator["gas-1"].p, over=day) <= 1600`
+limits each day to 1,600 MWh, on hourly timesteps and on 3-hourly timesteps with a weighting
+of 3.
+
 A measure over time, such as `supply`, is already an energy and is not weighted again. The
 check keeps the two apart: adding or comparing an energy and a power is refused
 (`supply(Generator) - Generator.p`), and so is a value that would count the hours twice
 (`supply(Generator) * supply(Generator)`).
 
+### Windows of timesteps (constraints only)
+
+In a custom constraint on a PyPSA network, a function can work over a window of timesteps.
+The constraint then has one row for each window.
+
+| Value of `over=` | The constraint has a row for |
+| --- | --- |
+| `day` | Each calendar day |
+| `month` | Each calendar month |
+| `rolling(N)` | Each run of N timesteps in a row |
+
+`sum`, `mean`, `count`, `min` and `max` take a window. `min`, `max` and `count` work over
+inputs only, as they do with `over=time`. `week` and `year` are not windows.
+
+A windowed side can stand against a number, a value with no time, or a side with the same
+window:
+
+```
+sum(Generator["gas-1"].p, over=day) <= 1600
+mean(Generator["gas-1"].p, over=month) >= 300
+sum(Generator["gas-1"].p, over=day) <= 0.5 * sum(Load["demand"].p_set, over=day)
+```
+
+**Days and months**
+
+- Each timestep label must be a date, or a date and a time, and the labels must be in order
+  of time. The check refuses any other label: "`over=day` needs a date for each timestep,
+  and `t0` is not one."
+- A month belongs to one year, so January 2030 and January 2031 are two periods.
+- The results hold a period's value, slack, dual and binding at the period's first timestep.
+- Where the timesteps start or end part-way through a day or month, that period's limit
+  covers only part of it. The check gives a warning, and the solve continues.
+- On a sampled network, where a timestep's weighting stands for many days, a `sum` over a
+  day multiplies by that weighting. The check gives a warning that says how many days of
+  dispatch each limit covers.
+
+**Rolling windows**
+
+- The size is a count of timesteps, not a duration. On 3-hourly timesteps, `rolling(8)`
+  covers 24 hours. The labels do not have to be dates.
+- The row at a timestep holds the window that starts there. The last N-1 timesteps start no
+  whole window, so they have no row.
+- A rolling constraint has no total, because a timestep counts in up to N windows.
+- The size must be at most the count of timesteps. Conductor refuses a larger size. It also
+  refuses a slice or a new time axis that leaves fewer timesteps than the size.
+
+**What a window cannot do**
+
+| Form | Why Conductor refuses it |
+| --- | --- |
+| A windowed side against a side for each timestep, such as `sum(Generator["gas-1"].p, over=day) <= Generator["gas-1"].p` | The two sides have different rows. Reduce the other side with the same window, or over all of time. |
+| Two different windows, such as `over=day` against `over=rolling(24)` | Both sides must use the same window. |
+| A second reduction over time, such as `sum(sum(Generator.p, over=day))` | The outer sum would weight each window again. A reduction over components is allowed. |
+| A window on a value with no time, such as `Generator.p_nom` | A window needs a value over time. |
+| A window in a custom statistic | A window works only in a constraint. |
+| A window on a Calliope network | The check accepts it, and the run fails as invalid, because Calliope cannot build a window yet. |
+
+The full rules, with each message and each warning, are in
+[`backend/README.md`](https://github.com/transition-zero/tz-ps-conductor/blob/main/backend/README.md#windows-of-timesteps-in-a-custom-constraint).
+
 ## Functions
 
 | Function | Gives | In a constraint |
 | --- | --- | --- |
-| `sum(value, over=…)` | The total | Yes |
-| `mean(value, over=…)` | The average. Also takes a condition: the share of cells it holds for | Yes, over values |
-| `min(value, over=…)`, `max(value, over=…)` | The smallest or largest | Over inputs only |
+| `sum(value, over=…)` | The total | Yes, and over a window |
+| `mean(value, over=…)` | The average. Also takes a condition: the share of cells it holds for | Yes, over values, and over a window |
+| `min(value, over=…)`, `max(value, over=…)` | The smallest or largest | Over inputs only, and over a window |
 | `abs(value)` | Each value without its sign | Over inputs only |
-| `count(value, over=…)` | How many values, or how many cells a condition holds for | No |
+| `count(value, over=…)` | How many values, or how many cells a condition holds for | Over inputs only, and over a window. Not with a condition |
 | `where(condition, value, otherwise)` | The value where the condition holds, else `otherwise` | No |
 | `total_timestep_weight()` | The sum of the timestep weightings. `hours()` is its old name and still works | No |
 | `objective()` | The objective value of the solve | No |
@@ -276,7 +351,10 @@ The expression field checks as you type, in the browser, and the server checks a
 
 - **PostgreSQL warehouse.** It does not yet store measures or the duals of a many-row
   constraint, so the app reports them as unavailable there. A solve still succeeds.
-- **No conditions in constraints,** and no rolling sums, new variables or quadratic terms.
+- **No conditions in constraints,** and no new variables or quadratic terms.
+- **A window covers every timestep.** A constraint cannot cover only chosen timesteps, such
+  as the winter months.
+- **No windows on a Calliope network,** and no `week` or `year` window.
 - **No reference chains** and no statistic that names another.
 - **Units are labels.** Nothing checks or converts them beyond the energy and power check above.
 
@@ -286,4 +364,5 @@ The grammar is `contracts/grammar/Expression.g4`, with the function table, the m
 the shared cases beside it. [The HTTP API and the contracts](Architecture-HTTP-API-and-Contracts#the-expression-grammar)
 explains how the Python and TypeScript parsers are generated from it and kept in step. The
 designs are in `docs/specs/`: `2026-10-16-custom-constraints-design.md`,
-`2026-10-27-expressions-and-results-design.md` and `2026-11-07-expression-editor-design.md`.
+`2026-10-27-expressions-and-results-design.md`, `2026-11-07-expression-editor-design.md` and
+`2026-12-11-timestep-windows-in-constraints-design.md`.
