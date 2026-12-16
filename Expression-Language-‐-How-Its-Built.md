@@ -14,7 +14,7 @@ The contract is `contracts/grammar/`:
 
 | File | Holds |
 | --- | --- |
-| `Expression.g4` | An ANTLR grammar. A constraint is `expression sense expression`; a derived value is one expression |
+| `Expression.g4` | An ANTLR grammar. A constraint is `expression sense expression`; a derived value is one expression. The value of `over=` is a `window`: a name, with a size in brackets for `rolling(24)` |
 | `functions.json` | The function table |
 | `messages.json` | Every error message |
 | `cases.json` | Conformance cases |
@@ -31,6 +31,7 @@ Both test suites read `cases.json`, and both word their errors from `messages.js
 - An expression refers to values as `Type[filters].attribute`.
 - The selection is a list of names, or filters such as `carrier = "wind"`.
 - It combines values with arithmetic, and with functions that take `over=` to say which dimension to aggregate.
+- In a constraint, `over=` can also name a window of timesteps: `day`, `month` or `rolling(N)`.
 
 ## Who does what
 
@@ -49,13 +50,34 @@ Each framework declares what a formula may call besides the functions of `functi
 - `Framework.built_ins`: its own formulas, each a `BuiltIn` worked out on request from an expression over `{components}`.
 - `Framework.figures`: its headline numbers, each a `Figure` with an expression.
 
+## Windows of timesteps
+
+A function in a constraint can reduce time into windows: `over=day`, `over=month` or `over=rolling(N)`. [The expression language](Expression-Language#windows-of-timesteps-constraints-only) gives the rules for a modeller. Each layer handles a window as follows:
+
+| Layer | What it does for a window |
+| --- | --- |
+| The grammar | `argument : OVER ASSIGN window`, and `window : name (LPAR NUMBER RPAR)?`. The grammar accepts any name. The parsers decide which names are windows |
+| The parsers | The Python parser puts a `Period` (`day` or `month`) or a `RollingWindow` with its size in `Call.window`, and leaves `Call.over` as `None`. A reader of `over` alone takes `None` for both dimensions, so code must read `window` first. The TypeScript parser holds the same in `window` on its call node |
+| The checks | `Shape` in `tz_ps_expressions/_checks.py` has a `window` field beside `has_components` and `has_time`. Two sides combine only when one has no time, or both have the same window. `frontend-sdk/src/expressions/check.ts` applies the same rule in the browser |
+| The labels | `tz_ps_models/snapshot_windows.py` reads a timestep label as a date. `build_period_keys` gives the day or month of each label, and `build_period_spans` gives each period's length and whether the timesteps cut it short |
+| The warnings | `tz_ps_expressions/problems.py` warns of a period that the timesteps cut short, and of weightings that do not match the lengths of the periods. A warning does not stop a save or a solve |
+| The PyPSA solver | `tz_ps_solver_pypsa/_constraint_cells.py` builds one cell for each window, at the window's first timestep on the snapshot dimension. Two windowed sides therefore align, and the run stores each row at that timestep. A rolling window that the last timestep cuts short gets no cell |
+| The Calliope solver | It builds no window yet. The run fails as invalid, and the message names the window |
+
+A window changes two other things:
+
+- **A change of the time axis checks the constraints again.** `Project.update_timesteps` and `Project.slice_timesteps` refuse a new time axis that a stored constraint cannot use, such as one with fewer timesteps than a rolling window's size.
+- **A rolling constraint has no total.** A timestep counts in several windows, so the results answer no total for its rows.
+
+Both parsers and both checks read the same cases in `cases.json`, so a window that one accepts, the other accepts.
+
 ## The stages an expression passes through
 
 1. **Check.** `tz_ps_conductor/expression_checks.py` takes the framework's lookup and calls the shared check.
    - An error raises `InvalidConstraintsError` or `InvalidDerivedValuesError`.
-   - The check runs on a model built without its series.
+   - The check runs on a model built without its series. A window needs the timestep labels and their weightings, which the model holds without its series.
 2. **Solve.** Each solver parses the constraints again and compiles them.
-   - `tz_ps_solver_pypsa` compiles them onto the linopy model.
+   - `tz_ps_solver_pypsa` compiles them onto the linopy model. A window becomes a sum over each group of timesteps.
    - `tz_ps_files_calliope` compiles them into Calliope maths.
 3. **Read.** `tz_ps_conductor/derived_value_results.py` evaluates a derived value over a stored version's inputs, outputs and measures, for `Project.calculate_derived_values`.
 4. **Query.** `tz_ps_conductor/value_queries.py` answers a formula grouped and reduced, for `Project.read_grouped_values`.

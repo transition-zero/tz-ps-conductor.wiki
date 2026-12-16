@@ -339,13 +339,24 @@ The expression field checks as you type, in the browser, and the server checks a
 
 - **Completion.** Ctrl+Space or Alt+Space opens the list of types, attributes (with units),
   filter keys, values and functions that fit at the cursor. Enter or Tab takes one, and Escape
-  closes the list.
+  closes the list. After `over=` in a constraint, the list offers `components`, `time`, `day`,
+  `month` and `rolling`. In a custom statistic it offers `components` and `time` only.
 - **Colour.** Types, functions, attributes, values and keywords each have a colour.
 - **Problems.** Each error or warning is underlined over its whole range, and the message of
   the one at the cursor shows under the field.
 - **At the cursor.** Under the field the app reads the reference at the cursor in words, shows
   the signature of the function you are inside, and previews the first few values or matched
-  components.
+  components. With the cursor inside the brackets of `rolling(24)` in a constraint, it shows
+  the size of the window: "24 timesteps (24 hours)." It gives the hours where the network's
+  timestep labels are dates that are evenly apart. It also says that a window starts at each
+  timestep, and that a window the last timestep cuts short has no row.
+- **Windows.** The browser checks a window as you type, with the same messages as the server.
+  It underlines:
+  - a size on a name that takes none, such as `day(3)`;
+  - a size that is not a whole number;
+  - two sides with different windows, or a windowed side against a side for each timestep;
+  - a window on a value with no time;
+  - a window in a custom statistic.
 
 ## Limits today
 
