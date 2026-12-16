@@ -1,15 +1,19 @@
 # The expression language
 
-**In short.** Conductor has one small formula language, used in two places. A **custom
-constraint** is a linear rule the solver must keep, such as "wind supplies at least 30% of the
-load". A **custom statistic** is a formula over a solved run's results, such as a capacity
-factor. Both name components and attributes the same way, so what you learn for one works in
-the other. 
+Conductor has one formula language, which you use in two places:
+
+- A **custom constraint** is a linear rule that the solver must keep, such as "wind
+  supplies at least 30% of the load".
+- A **custom statistic** is a formula over the results of a solved run, such as a capacity
+  factor.
+
+Both name components and attributes in the same way. Messages from the check call a
+custom statistic a "derived value".
 
 ## Examples
 
-Every example is written for a PyPSA network. The quoted names, such as `"Kendal"` and
-`"north"`, stand for the names of your own components and carriers.
+Every example is for a PyPSA network. The quoted names, such as `"Kendal"` and
+`"north"`, are placeholders for the names of your own components and carriers.
 
 ### Constraints on named components
 
@@ -23,7 +27,7 @@ Every example is written for a PyPSA network. The quoted names, such as `"Kendal
 | An energy budget for one generator over the horizon | `sum(Generator["Kendal"].p) <= 20000000` |
 | An energy budget for one generator in each day | `sum(Generator["gas-1"].p, over=day) <= 1600` |
 | A minimum average output for one generator in each month | `mean(Generator["gas-1"].p, over=month) >= 300` |
-| An energy budget for one generator in every run of 24 timesteps | `sum(Generator["gas-1"].p, over=rolling(24)) <= 1600` |
+| An energy budget for one generator in every 24 timesteps in a row | `sum(Generator["gas-1"].p, over=rolling(24)) <= 1600` |
 
 ### Constraints across the system
 
@@ -92,9 +96,9 @@ Every example is written for a PyPSA network. The quoted names, such as `"Kendal
 A workflow can also add, change and remove a network's constraints, with the **Add
 constraint**, **Update constraint** and **Remove constraint** steps.
 
-Both are saved on the network, so they are versioned, compared and restored with it. A constraint
-that does not check is refused when it is saved. A filter that matches no component is a warning,
-not an error, because a later component may match it.
+Conductor saves both on the network, so it versions, compares and restores them with the
+network. Conductor refuses to save a constraint that has an error. A filter that matches
+no component gives a warning, not an error, because a component added later can match it.
 
 ## Naming values
 
@@ -109,36 +113,39 @@ A value is a component type, an optional selection in square brackets, and an at
 | `Generator.bus.marginal_price` | For each generator, the price at its bus |
 | `Generator[bus.carrier="AC"].p` | `p` of the generators whose bus has the carrier AC |
 
-The names are the framework's own. On a PyPSA network they are PyPSA's types and attributes.
-On a Calliope network they are `Node`, `Tech` and `TechNode`, filtered by `techs`, `nodes`
-and `carriers`, as in `TechNode[techs="ccgt", carriers="electricity"].flow_out`.
+The names come from the framework. On a PyPSA network they are PyPSA's types and
+attributes. On a Calliope network they are `Node`, `Tech` and `TechNode`, filtered by
+`techs`, `nodes` and `carriers`, as in
+`TechNode[techs="ccgt", carriers="electricity"].flow_out`.
 
-A step through a reference, such as `.bus.`, goes one step only. `Generator.bus.carrier` is
-allowed; a chain of two steps is not.
+A reference to another component, such as `.bus.`, can go one step only. Conductor
+accepts `Generator.bus.carrier` and refuses a chain of two steps.
 
 ### Filters
 
-Several filters separated by commas must all hold. A filter reads input values only.
+A component must match every filter in a comma-separated list. A filter reads input
+values only.
 
-| Filter | Holds when |
+| Filter | Matches when |
 | --- | --- |
 | `carrier="wind"` | The value is exactly `wind` |
 | `carrier!="wind"` | The value is anything else |
 | `carrier in ("wind", "solar")` | The value is one of the list |
 | `carrier not in ("wind", "solar")` | The value is none of the list |
 | `carrier like "wind*"` | The value matches the pattern. `*` is any text, `?` is one character, and case is ignored |
-| `p_nom > 100` | A numeric input compares so. `<`, `<=`, `>` and `>=` take a number |
+| `p_nom > 100` | A numeric input is above 100. `<`, `<=`, `>` and `>=` take a number |
 
-A text value takes either kind of quote. Inside one, `\"`, `\'` and `\\` are the only escapes.
-A quoted name on its own, `Link["charger"]`, is short for `Link[name="charger"]`, and is not
-mixed with other filters.
+A text value takes single or double quotes. Inside the quotes, `\"`, `\'` and `\\` are
+the only escapes. A quoted name on its own, `Link["charger"]`, is short for
+`Link[name="charger"]`. You cannot combine a quoted name with other filters.
 
-On a PyPSA type with two ends, such as a line or a link, `bus` reads `bus0`, and `bus0` and
-`bus1` are filter keys too.
+On a PyPSA type with two ends, such as a line or a link, `bus` reads `bus0`. `bus0` and
+`bus1` are also filter keys.
 
 ### The three kinds of attribute
 
-Each attribute is an input, a variable or a result, and the kind decides where it may stand.
+Each attribute is an input, a variable or a result. The kind decides where you can use
+the attribute.
 
 | Kind | Examples (PyPSA) | In a constraint | In a statistic |
 | --- | --- | --- | --- |
@@ -146,28 +153,29 @@ Each attribute is an input, a variable or a result, and the kind decides where i
 | Variable | `p`, `p0`, `e`, `p_nom`, `s_nom`, `e_nom` | What the solver decides | Its solved value |
 | Result | `marginal_price`, `p_nom_opt`, every measure | Refused | Its solved value |
 
-A constraint that names `Generator.p_nom_opt` is refused with "write `p_nom`", because in a
-constraint the capacity is the variable `p_nom`.
+Conductor refuses a constraint that names `Generator.p_nom_opt`, and the message says
+"Write `Generator.p_nom`". In a constraint, the capacity is the variable `p_nom`.
 
 ## Shapes: components and time
 
-Every value is a grid of **component × timestep**. `Generator.p` has both dimensions;
-`Generator.p_nom` has components only. Three things change a shape.
+Every value is a grid of **component × timestep**. `Generator.p` has both dimensions.
+`Generator.p_nom` has components only. Four things change a shape.
 
-- **`sum` and `mean` collapse.** With nothing more they collapse both dimensions to one
-  number. `over=components` collapses the components and keeps time; `over=time` collapses
-  time and keeps the components.
-- **A window collapses time into periods.** In a constraint, `over=day`, `over=month` and
-  `over=rolling(N)` give one value for each window and keep the components. See
+- **`sum`, `mean`, `min`, `max` and `count` reduce a value.** With no `over=`, they
+  reduce both dimensions to one number. `over=components` reduces the components only,
+  and `over=time` reduces time only.
+- **A window reduces time to one value for each window.** In a constraint, `over=day`,
+  `over=month` and `over=rolling(N)` keep the components. See
   [Windows of timesteps](#windows-of-timesteps-constraints-only).
-- **One written name drops the component dimension.** `Link["charger"].p_nom` is one number.
-  A filter that happens to match one component keeps the dimension, so a shape never depends
-  on the data.
-- **Two sides align by component name and timestep.** A dimension only one side has is
-  repeated across the other. Where the two sides select different components, the ones they
-  share are used, and sides that share none are refused.
+- **One written name removes the component dimension.** `Link["charger"].p_nom` is one
+  number. A filter that matches only one component keeps the dimension, so a shape never
+  depends on the data.
+- **Two sides align by component name and timestep.** Conductor repeats a dimension that
+  only one side has across the other side. Where the two sides select different
+  components, Conductor uses the components that both select. It refuses two sides that
+  share no component.
 
-So a constraint is one row for each cell its two sides line up on:
+A constraint has one row for each cell where its two sides align:
 
 | Constraint | Rows |
 | --- | --- |
@@ -177,73 +185,104 @@ So a constraint is one row for each cell its two sides line up on:
 | `Generator.p <= 0.9 * Generator.p_max_pu * Generator.p_nom` | One for each generator at each timestep |
 | `sum(Generator["gas-1"].p, over=day) <= 1600` | One for each day |
 | `sum(Generator.p, over=day) <= 1600` | One for each generator in each day |
-| `sum(Generator["gas-1"].p, over=rolling(24)) <= 1600` | One for each run of 24 timesteps |
+| `sum(Generator["gas-1"].p, over=rolling(24)) <= 1600` | One for each whole window of 24 timesteps |
 
-A constraint with many rows reports a dual and a binding flag for each row, summarised on the
-run page (for example, binding in 37 of 8,760 timesteps).
+A constraint with many rows reports a dual for each row, and whether each row is binding.
+The run page gives a summary, for example binding in 37 of 8,760 timesteps.
 
 ### Time is weighted
 
-When `sum`, `mean` or `count` collapses time, each timestep counts for its weighting, the
-hours it stands for. So `sum(Generator.p)` over time is an energy in MWh, not a sum of MW
-readings, `mean` is a weighted average, and `count` gives weighted timesteps.
+When a function reduces time, each timestep counts by its weighting. The weighting is
+the hours that the timestep represents.
 
-A window weights each timestep the same way. So `sum(Generator["gas-1"].p, over=day) <= 1600`
-limits each day to 1,600 MWh, on hourly timesteps and on 3-hourly timesteps with a weighting
-of 3.
+- `sum(Generator.p)` is an energy in MWh, not a sum of MW values.
+- `mean` is a weighted average.
+- `count` adds the weightings, so it gives hours, not a count of timesteps.
+- `min` and `max` do not use the weighting.
 
-A measure over time, such as `supply`, is already an energy and is not weighted again. The
-check keeps the two apart: adding or comparing an energy and a power is refused
-(`supply(Generator) - Generator.p`), and so is a value that would count the hours twice
-(`supply(Generator) * supply(Generator)`).
+A window weights each timestep in the same way. `sum(Generator["gas-1"].p, over=day) <= 1600`
+limits each day to 1,600 MWh. This is true on hourly timesteps, and on 3-hourly
+timesteps with a weighting of 3.
+
+A measure over time, such as `supply`, is already an energy, so Conductor does not weight
+it again. The check refuses:
+
+- an energy added to a power or compared with one, such as
+  `supply(Generator) - Generator.p`;
+- a value that would count the hours twice, such as
+  `supply(Generator) * supply(Generator)`.
 
 ### Windows of timesteps (constraints only)
 
-In a custom constraint on a PyPSA network, a function can work over a window of timesteps.
-The constraint then has one row for each window.
+In a custom constraint on a PyPSA network, a function can reduce time over a window of
+timesteps. The constraint then has one row for each window. Where a side keeps
+components, it has one row for each component in each window.
 
 | Value of `over=` | The constraint has a row for |
 | --- | --- |
 | `day` | Each calendar day |
 | `month` | Each calendar month |
-| `rolling(N)` | Each run of N timesteps in a row |
+| `rolling(N)` | Each N timesteps in a row |
 
-`sum`, `mean`, `count`, `min` and `max` take a window. `min`, `max` and `count` work over
-inputs only, as they do with `over=time`. `week` and `year` are not windows.
+`sum`, `mean`, `count`, `min` and `max` take a window. As with `over=time`, `min`, `max`
+and `count` take inputs only.
 
-A windowed side can stand against a number, a value with no time, or a side with the same
-window:
+You can compare a windowed side with:
+
+- a number;
+- a value with no time, such as a capacity or a sum over all of time;
+- a side with the same window.
 
 ```
 sum(Generator["gas-1"].p, over=day) <= 1600
-mean(Generator["gas-1"].p, over=month) >= 300
+sum(Generator["gas-1"].p, over=day) <= 16 * Generator["gas-1"].p_nom
 sum(Generator["gas-1"].p, over=day) <= 0.5 * sum(Load["demand"].p_set, over=day)
 ```
 
-**Days and months**
+To add the components together in each window, put a sum over components around the
+windowed function:
 
-- Each timestep label must be a date, or a date and a time, and the labels must be in order
-  of time. The check refuses any other label: "`over=day` needs a date for each timestep,
-  and `t0` is not one."
-- A month belongs to one year, so January 2030 and January 2031 are two periods.
-- The results hold a period's value, slack, dual and binding at the period's first timestep.
-- Where the timesteps start or end part-way through a day or month, that period's limit
-  covers only part of it. The check gives a warning, and the solve continues.
-- On a sampled network, where a timestep's weighting stands for many days, a `sum` over a
-  day multiplies by that weighting. The check gives a warning that says how many days of
-  dispatch each limit covers.
+```
+sum(sum(Generator[carrier="gas"].p, over=day), over=components) <= 5000
+```
 
-**Rolling windows**
+#### Days and months
+
+- Each timestep label must be a date, or a date and a time, such as `2030-01-01` or
+  `2030-01-01 06:00`. The labels must be in order of time. The check refuses any other
+  label: "`over=day` needs a date for each timestep, and `t0` is not one."
+- A month belongs to one year, so January 2030 and January 2031 are two months.
+- The results hold the value, slack, dual and binding of a day or month at its first
+  timestep. They also hold a total, which is the sum of the rows.
+- The timesteps can start or end part-way through a day or month. The limit of that day
+  or month then covers only the timesteps present. The check gives a warning, and the
+  solve continues. A `>=` limit there can be impossible to meet.
+- On a sampled network, the weighting of a timestep can represent many days. A `sum` or
+  a `count` over a day multiplies by that weighting. The check gives a warning that says
+  how many days of dispatch each limit covers.
+
+#### Rolling windows
 
 - The size is a count of timesteps, not a duration. On 3-hourly timesteps, `rolling(8)`
   covers 24 hours. The labels do not have to be dates.
-- The row at a timestep holds the window that starts there. The last N-1 timesteps start no
-  whole window, so they have no row.
+- The size must be a whole number, from 1 to the count of timesteps in the network.
+  Conductor refuses any other size.
+- A window starts at each timestep, and its row is at that timestep. The last N-1
+  timesteps start no whole window, so they have no row. For example, `rolling(24)` on 48
+  timesteps has 25 rows.
 - A rolling constraint has no total, because a timestep counts in up to N windows.
-- The size must be at most the count of timesteps. Conductor refuses a larger size. It also
-  refuses a slice or a new time axis that leaves fewer timesteps than the size.
+- A rolling `sum` or `count` also multiplies each timestep by its weighting. On a sampled
+  network the check gives no warning for a rolling window.
 
-**What a window cannot do**
+#### When the timesteps change
+
+Conductor checks the constraints again when you slice the timesteps or replace them. It
+refuses a change that breaks a window:
+
+- labels that are not dates, or not in order, for `over=day` or `over=month`;
+- fewer timesteps than the size of a rolling window.
+
+#### What a window cannot do
 
 | Form | Why Conductor refuses it |
 | --- | --- |
@@ -251,6 +290,7 @@ sum(Generator["gas-1"].p, over=day) <= 0.5 * sum(Load["demand"].p_set, over=day)
 | Two different windows, such as `over=day` against `over=rolling(24)` | Both sides must use the same window. |
 | A second reduction over time, such as `sum(sum(Generator.p, over=day))` | The outer sum would weight each window again. A reduction over components is allowed. |
 | A window on a value with no time, such as `Generator.p_nom` | A window needs a value over time. |
+| `over=week` or `over=year` | Only `day`, `month` and `rolling(N)` are windows. |
 | A window in a custom statistic | A window works only in a constraint. |
 | A window on a Calliope network | The check accepts it, and the run fails as invalid, because Calliope cannot build a window yet. |
 
@@ -262,7 +302,7 @@ The full rules, with each message and each warning, are in
 | Function | Gives | In a constraint |
 | --- | --- | --- |
 | `sum(value, over=…)` | The total | Yes, and over a window |
-| `mean(value, over=…)` | The average. Also takes a condition: the share of cells it holds for | Yes, over values, and over a window |
+| `mean(value, over=…)` | The average. Also takes a condition: the share of cells it holds for | Yes, and over a window. Not with a condition |
 | `min(value, over=…)`, `max(value, over=…)` | The smallest or largest | Over inputs only, and over a window |
 | `abs(value)` | Each value without its sign | Over inputs only |
 | `count(value, over=…)` | How many values, or how many cells a condition holds for | Over inputs only, and over a window. Not with a condition |
@@ -272,19 +312,21 @@ The full rules, with each message and each warning, are in
 
 ### What a constraint may hold
 
-A constraint must be linear, so:
+A constraint must be linear:
 
-- A variable may be multiplied or divided only by an input or a number. Two variables
-  multiplied are refused. A division by an input that is zero fails the run, naming the
-  constraint.
-- `>` and `<` are refused: an optimiser cannot hold a strict inequality, so write `>=` or
-  `<=`. A single `=` is refused; write `==`.
-- A result, a measure and a condition are refused.
+- You can multiply or divide a variable only by an input or a number. Conductor refuses
+  two variables multiplied together.
+- A division by an input that is zero fails the run. The failure names the constraint.
+- Conductor refuses `>` and `<`, because an optimiser cannot hold a strict inequality.
+  Write `>=` or `<=`.
+- Conductor refuses a single `=`. Write `==`.
+- Conductor refuses a result, a measure and a condition.
 
 ### Conditions (statistics only)
 
-A comparison is a condition, and it stands only inside `count`, `mean` or `where`. Conditions
-join with `and`, `or` and `not`, and compare with `==`, `!=`, `<`, `<=`, `>` and `>=`.
+A comparison is a condition. You can use a condition only inside `count`, `mean` or
+`where`. Join conditions with `and`, `or` and `not`. Compare with `==`, `!=`, `<`, `<=`,
+`>` and `>=`.
 
 ```
 count(Bus.marginal_price > 100, over=time)
@@ -292,16 +334,20 @@ mean(where(Bus.marginal_price < 0, Bus.marginal_price), over=time)
 sum(where(Generator.p > 0, Generator.p_nom))
 ```
 
-A `where` with no `otherwise` leaves the other cells out: `sum` adds only the cells kept,
-`mean` averages over them, and a `mean` of none is a gap, not zero. Write
-`where(condition, value, 0)` to fill them. A division by zero is an error, except in a cell
-that `where` leaves out.
+A `where` with no `otherwise` leaves the other cells out:
+
+- `sum` adds only the cells kept.
+- `mean` averages over the cells kept. A `mean` of no cells is a gap, not zero.
+- To fill the other cells, write `where(condition, value, 0)`.
+
+A division by zero is an error, except in a cell that `where` leaves out.
 
 ## Measures (statistics only)
 
-A measure is a result the solve works out and stores for each component, with the framework's
-own calculation. It is written as a function over a selection: `supply(Generator[carrier="wind"])`,
-or `capex()` for every component. A measure takes no `over=`; wrap it in `sum` or `mean`.
+A measure is a result that the solve calculates and stores for each component. The
+framework defines the calculation. Write a measure as a function over a selection, such
+as `supply(Generator[carrier="wind"])`, or `capex()` for every component. A measure takes
+no `over=`, so put it inside `sum` or `mean`.
 
 | Measure | Gives | Unit (PyPSA) | Over time | Calliope |
 | --- | --- | --- | --- | --- |
@@ -318,7 +364,7 @@ or `capex()` for every component. A measure takes no `over=`; wrap it in `sum` o
 | `congestion_rent` | What a line earned from the price difference between its buses | currency | Yes | No |
 | `load_weighted_price` | A bus's price over the horizon, weighted by what it withdraws | currency/MWh | No | No |
 
-Three more are built in and worked out from the measures on request:
+Conductor has three more, which it calculates from the measures on request:
 
 | Built-in | Gives | Unit (PyPSA) | Calliope |
 | --- | --- | --- | --- |
@@ -326,54 +372,68 @@ Three more are built in and worked out from the measures on request:
 | `curtailment` | The energy a component could have supplied but did not, at each timestep | MWh | No |
 | `market_value` | The average price the supply earned: revenue over supply | currency/MWh | No |
 
-Calliope reports no prices, so the priced measures are refused on a Calliope network, and its
-units are the words `power`, `energy` and `cost`, because a Calliope model fixes none. Values
-are never converted; the app scales a column for display, and the unit label of a custom
-statistic is free text.
+On a Calliope network:
+
+- Calliope reports no prices, so Conductor refuses the measures that use a price.
+- The units are the words `power`, `energy` and `cost`, because a Calliope model sets no
+  units.
+
+Conductor never converts a value. The app scales a column for display, and the unit label
+of a custom statistic is free text.
 
 A statistic cannot name another statistic.
 
 ## The editor
 
-The expression field checks as you type, in the browser, and the server checks again on save.
+The browser checks the expression as you type. The server checks it again when you save.
 
-- **Completion.** Ctrl+Space or Alt+Space opens the list of types, attributes (with units),
-  filter keys, values and functions that fit at the cursor. Enter or Tab takes one, and Escape
-  closes the list. After `over=` in a constraint, the list offers `components`, `time`, `day`,
-  `month` and `rolling`. In a custom statistic it offers `components` and `time` only.
+- **Completion.** Ctrl+Space or Alt+Space opens a list of what fits at the cursor: types,
+  attributes (with units), filter keys, values and functions. Enter or Tab takes an item,
+  and Escape closes the list. After `over=` in a constraint, the list offers
+  `components`, `time`, `day`, `month` and `rolling`. In a custom statistic it offers
+  `components` and `time` only.
 - **Colour.** Types, functions, attributes, values and keywords each have a colour.
-- **Problems.** Each error or warning is underlined over its whole range, and the message of
-  the one at the cursor shows under the field.
-- **At the cursor.** Under the field the app reads the reference at the cursor in words, shows
-  the signature of the function you are inside, and previews the first few values or matched
-  components. With the cursor inside the brackets of `rolling(24)` in a constraint, it shows
-  the size of the window: "24 timesteps (24 hours)." It gives the hours where the network's
-  timestep labels are dates that are evenly apart. It also says that a window starts at each
-  timestep, and that a window the last timestep cuts short has no row.
-- **Windows.** The browser checks a window as you type, with the same messages as the server.
-  It underlines:
+- **Problems.** The editor underlines the whole range of each error or warning. The
+  message of the problem at the cursor shows under the field.
+- **At the cursor.** Under the field, the app:
+  - describes the reference at the cursor in words;
+  - shows the signature of the function that holds the cursor;
+  - previews the first few values or matched components.
+- **The size of a rolling window.** Put the cursor inside the brackets of `rolling(24)`
+  in a constraint. The app shows the size: "24 timesteps (24 hours)." It gives the hours
+  only where the timestep labels are dates that are evenly apart. It also says that a
+  window starts at each timestep, and that a window the last timestep cuts short has no
+  row.
+- **Windows.** The browser checks a window with the same messages as the server. It
+  underlines:
   - a size on a name that takes none, such as `day(3)`;
   - a size that is not a whole number;
-  - two sides with different windows, or a windowed side against a side for each timestep;
+  - two sides with different windows, or a windowed side against a side for each
+    timestep;
   - a window on a value with no time;
   - a window in a custom statistic.
 
 ## Limits today
 
-- **PostgreSQL warehouse.** It does not yet store measures or the duals of a many-row
-  constraint, so the app reports them as unavailable there. A solve still succeeds.
+- **PostgreSQL warehouse.** It does not yet store measures or the duals of a constraint
+  with many rows, so the app reports them as unavailable there. A solve still succeeds.
 - **No conditions in constraints,** and no new variables or quadratic terms.
-- **A window covers every timestep.** A constraint cannot cover only chosen timesteps, such
-  as the winter months.
+- **A window covers every timestep.** A constraint cannot cover only chosen timesteps,
+  such as the winter months.
 - **No windows on a Calliope network,** and no `week` or `year` window.
 - **No reference chains** and no statistic that names another.
-- **Units are labels.** Nothing checks or converts them beyond the energy and power check above.
+- **Units are labels.** Conductor checks only that an expression does not mix an energy
+  with a power. It converts no units.
 
 ## For contributors
 
-The grammar is `contracts/grammar/Expression.g4`, with the function table, the messages and
-the shared cases beside it. [The HTTP API and the contracts](Architecture-HTTP-API-and-Contracts#the-expression-grammar)
-explains how the Python and TypeScript parsers are generated from it and kept in step. The
-designs are in `docs/specs/`: `2026-10-16-custom-constraints-design.md`,
-`2026-10-27-expressions-and-results-design.md`, `2026-11-07-expression-editor-design.md` and
-`2026-12-11-timestep-windows-in-constraints-design.md`.
+The grammar is `contracts/grammar/Expression.g4`. The function table, the messages and
+the shared cases are in the same folder.
+[The HTTP API and the contracts](Architecture-HTTP-API-and-Contracts#the-expression-grammar)
+explains how Conductor generates the Python and TypeScript parsers from the grammar and
+keeps them the same. The designs are in `docs/specs/`:
+
+- `2026-10-16-custom-constraints-design.md`
+- `2026-10-27-expressions-and-results-design.md`
+- `2026-11-07-expression-editor-design.md`
+- `2026-12-11-timestep-windows-in-constraints-design.md`
