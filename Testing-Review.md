@@ -149,7 +149,7 @@ flowchart LR
     DAILY --> A11Y["a11y-audit.yml<br/>Lighthouse"]
 ```
 
-- **One definition.** `backend-tests.yml` defines every backend test job once. `backend.yml` and `nightly-release.yml` both call it.
+- **One definition.** `backend-tests.yml` defines every backend test job once. `backend.yml`, `nightly-release.yml` and `release.yml` call it.
 - **Pull requests run Linux on the floor Python.** A `windows` or `macos` label on a pull request from this repository adds that leg, on the floor Python. This review did not measure how often the labels are used. The dedicated `memory` job runs only when the calling workflow asks for it, and only the nightly asks.
 - **Suites by path.** `ci.yml` calls each suite whose `push: paths:` the pull request's changes match, and its `tests` job passes only if every needed suite passed. A suite's test jobs skip a draft pull request into a branch other than `main`. `lint.yml`, `secret-scan.yml` and `dco.yml` are unfiltered.
 - **Desktop is the exception on platforms.** `desktop.yml` runs on Windows, Ubuntu and GitHub's `macos-15` for each pull request from this repository that touches `desktop/**`, and on Windows and Ubuntu for one from a fork.

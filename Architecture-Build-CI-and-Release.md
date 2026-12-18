@@ -138,9 +138,9 @@ flowchart TB
 | `ci.yml` | Every pull request | The `changes` job lists the files that the pull request changes, and `ci_changes.py` matches them against each suite's `push: paths:`. `ci.yml` calls each suite that is needed. `tests` passes only if every needed suite passed |
 | `backend-main.yml` | Push to `main` on the backend's paths | `backend.yml`, then opens, updates or closes the `main-tests` issue and posts a failure, or the first pass after one, to Slack |
 | `backend.yml` | Called by `ci.yml` and `backend-main.yml` | The backend tests on Linux with the oldest supported Python, through `backend-tests.yml`; the drift checks through `backend-drift.yml`; on a push, the maintainability report |
-| `backend-tests.yml` | Called by `backend.yml` and `nightly-release.yml` | The unit suites (`libs` and `tests`, two shards each); the acceptance scenarios on git and SQLite (four shards), on PostgreSQL (four shards, Linux) and through the Python API (Linux); the Calliope tests in a job of their own, on one leg only; the `pypsa_weightings` notebooks (Linux); the `memory` tests only when the caller asks |
-| `backend-drift.yml` | Called by `backend.yml` and `nightly-release.yml` | The PyPSA and Calliope registry drift and narrowing checks, the release-manifest check, and the grammar drift check |
-| `backend-reads-the-last-release-data.yml` | Called by `nightly-release.yml` | Fills a storage root with the last published release, then reads it with this build |
+| `backend-tests.yml` | Called by `backend.yml`, `nightly-release.yml` and `release.yml` | The unit suites (`libs` and `tests`, two shards each); the acceptance scenarios on git and SQLite (four shards), on PostgreSQL (four shards, Linux) and through the Python API (Linux); the Calliope tests in a job of their own, on one leg only; the `pypsa_weightings` notebooks (Linux); the `memory` tests only when the caller asks |
+| `backend-drift.yml` | Called by `backend.yml`, `nightly-release.yml` and `release.yml` | The PyPSA and Calliope registry drift and narrowing checks, the release-manifest check, and the grammar drift check |
+| `backend-reads-the-last-release-data.yml` | Called by `nightly-release.yml` and `release.yml` | Fills a storage root with the last published release, then reads it with this build |
 | `maintainability.yml` | Pull requests from this repository that touch `backend/` | The maintainability report as a sticky comment |
 | `frontend.yml` | Called by `ci.yml`; push to `main` on `frontend/`, `frontend-sdk/`, `contracts/` | Typecheck, build, `mocks-check`, a diff of the committed route tree, and Vitest in three shards |
 | `frontend-sdk.yml` | Called by `ci.yml`; push to `main` on `frontend-sdk/`, `contracts/`, `frontend/pnpm-lock.yaml` | `make drift` (regenerate the client and parser and compare), `lock-check`, typecheck, lint, test |
@@ -235,7 +235,8 @@ flowchart TB
     N5 --> N6["Post to Slack, keep the newest 7"]
   end
   subgraph Manual["release.yml, started by hand from main"]
-    R1["Plan the version from the tags"] --> R2["build-wheel.yml"]
+    R1["Plan the version from the tags"] --> RT["Drift checks, backend tests on Linux, Windows and macOS, the read of the last release's data, and the frontend suites"]
+    RT -->|"all pass"| R2["build-wheel.yml"]
     R2 --> R3["desktop.yml"]
     R3 --> R4{"prerelease input"}
     R4 -->|"rc or beta"| R5["Publish a pre-release"]
@@ -265,7 +266,13 @@ What both workflows guarantee:
 - **No tag without the builds.** The job that creates the tag and the release depends on the wheel and on the desktop builds chosen for that run, so a failed build leaves no tag. Pruning, the Pages deploy and the Slack post run after publishing.
 - **Signed builds.** Both workflows call `desktop.yml` with `sign` set when they run from `main`, so every published release has a signed Windows app and a signed and notarised macOS app. The signing jobs run in the `release` environment, which admits only `main`.
 - **The Mac is checked first.** A signing call checks the self-hosted Mac first: `desktop.yml`'s `mac-runner` job waits up to a minute for it and fails when it is offline, so nothing is released. The nightly checks the Mac at the start, in parallel with planning, and runs its macOS tests only if the Mac is online.
-- **Only the nightly runs the backend test suite.** `release.yml` builds and smoke-tests the wheel and the desktop apps, and does not run the cross-platform backend tests first.
+- **Tests before the build.** `release.yml` runs these test legs before it builds anything:
+  - the drift checks;
+  - the backend tests on Linux with every supported Python, and on Windows and `macos-15` with the oldest, each with the `memory` tests;
+  - the read of a storage root that the last published release filled;
+  - the frontend, frontend SDK and end-to-end suites.
+
+  A failed or skipped leg releases nothing. A dry run runs the same legs.
 - **One at a time.** Each workflow has a concurrency group, since two runs would compute the same version from the same tags.
 - **A dry run.** `dry_run=true` builds and smoke-tests everything from any branch and publishes nothing. The desktop artefacts are kept for 14 days, and the wheel and sdist for the repository default of 90 days. A dry run from `main` also signs and notarises, so signing can be tested before a release.
 - **Pruning.** A stable release deletes its own release candidates and betas with their tags, and the nightly keeps the newest seven nightlies.
@@ -308,6 +315,5 @@ The plan allows one review an hour, and CodeRabbit reviews every push. So each p
 
 - **`README.md` gives the wrong Node version.** It says Node 22.18 and "CI uses 22". `frontend/` and `frontend-sdk/` need 24, and their workflows use 24.
 - **`README.md` understates what `make check` runs.** It says lint, tests, typecheck and build. `make check` also runs the SDK's `drift` and `lock-check` and the frontend's `mocks-check`.
-- **A manual release does not run the backend tests** (`release.yml`).
 - **Releases depend on one self-hosted Mac.** If it is offline the nightly releases nothing, and `desktop.yml` needs the `RUNNER_STATUS_TOKEN` secret to check it.
 - **The Linux executable keeps the product's former name,** `tz-ps-composer-desktop` in `desktop/electron-builder.yml`.
